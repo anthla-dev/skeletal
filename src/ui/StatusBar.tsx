@@ -47,7 +47,8 @@ export function StatusBar({ workspace, language }: Props) {
   const views = useStore(workspace.views);
   const run = useStore(workspace.run);
   const tests = useStore(workspace.problem, (p) => p.tests);
-  const { errors, warnings } = countDiagnostics(run.compile?.diagnostics ?? []);
+  const diagnostics = useStore(workspace.diagnostics);
+  const { errors, warnings } = countDiagnostics(diagnostics);
   const test = testStatus(run, (id) => tests.findIndex((t) => t.id === id) + 1);
   return (
     <footer className="status-bar">

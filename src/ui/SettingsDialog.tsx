@@ -158,6 +158,11 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
               onChange={(e) => onPrefsChange({ minimap: e.target.checked })} />
             Show the minimap beside the code
           </label>
+          <label className="check">
+            <input type="checkbox" checked={prefs.squiggles}
+              onChange={(e) => onPrefsChange({ squiggles: e.target.checked })} />
+            Underline errors and warnings as you type
+          </label>
           <div className="fields">
             <span className="field-label" id="set-tab-label">Tab size</span>
             <div className="choices" role="radiogroup" aria-labelledby="set-tab-label">

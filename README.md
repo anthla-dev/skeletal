@@ -15,11 +15,16 @@ Live site: https://skeletal.pages.dev
 | Download the code as a `.cpp` file | Ctrl/⌘ + S |
 | Open the terminal, or fold away the area it's in | Ctrl + ` |
 
+- **Errors as you type.** Once you change the code, Clang checks it whenever you stop typing for half a second, and underlines errors and warnings in the editor as VS Code does. Hover over an underline for the message. The status bar's counts follow the latest check; Output still shows the last **Run**'s build.
+  - The first check downloads the compiler, about 45 MB once, so the first underlines take a few seconds. Opening the site downloads nothing until you change the code or press **Run**.
+  - Code that starts with `#include <bits/stdc++.h>` is checked in about 0.15 s. Other includes are read from source each time, which can take up to about 3 s; Skeletal then waits as long as the last check took before starting the next one.
+  - Nothing is checked while cases run, so checks don't slow the timed runs. A check that is still going when you press **Run** is finished first if it's quick, or stopped if it's slow.
+  - Turn it off in **Settings** under Editor. Underlines then come only from **Run**, as before.
 - **C++23 or C++20:** pick the standard from the menu just before the problem name, at the top left. New problems start with C++23, and the choice is saved with the problem.
 - **Leave Expected output empty** to just run a case. It shows as "Ran without a check", and **Use as expected output** copies the program's output into the case. The button is turned off when the output was longer than 64 KB, because only the first 64 KB is kept.
 - **Settings** (top right) holds three kinds of options. Each group has **Reset to defaults**, which is greyed out when nothing in it has changed.
   - For the open problem: the time limit, the memory limit, and how output is compared (tokens with whitespace ignored, tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact). These are saved with the problem. Resetting them leaves the code, the cases and the name alone.
-  - For the editor: autocomplete suggestions, automatic closing of brackets and quotes, the minimap beside the code, tab size (2 or 4 spaces), font size, and the starting template. **Edit template** opens a window where you can change the code new problems start with, then **Save** it or **Restore default**. These are remembered in this browser. Resetting asks first if you have a custom template.
+  - For the editor: autocomplete suggestions, automatic closing of brackets and quotes, the minimap beside the code, underlining errors as you type, tab size (2 or 4 spaces), font size, and the starting template. **Edit template** opens a window where you can change the code new problems start with, then **Save** it or **Restore default**. These are remembered in this browser. Resetting asks first if you have a custom template.
   - The panels: switches to turn off **Test cases**, **Output** and **Terminal** if you don't use them. The editor and the Explorer always stay. A panel you turn off is gone everywhere: Ctrl/⌘ + Enter doesn't run with Test cases off, a failed compile doesn't open Output when it's off, Ctrl + ` does nothing with Terminal off, and the status bar leaves out what it would show. Turning off Test cases stops a run in progress, and turning off Terminal stops whatever is running in it. A panel you turn back on comes back in its usual place. These switches are remembered in this browser. **Reset to defaults** turns every panel back on and puts the Explorer back on the left, the test cases on the right, and the output and terminal at the bottom; **Reset layout** on a tab's right-click menu moves the panels back but leaves the switches alone.
 - **Download .cpp** saves the editor's code as a file named after the problem, or `Untitled-problem.cpp` if it has no name, ready to submit.
 - **New problem** clears the code, the cases, the files and the problem's settings. If there is anything to lose, it asks first. It also stops anything running in the terminal, forgets compiled programs, and starts the editor's undo history afresh, so nothing from the old problem can come back.
@@ -41,7 +46,7 @@ Live site: https://skeletal.pages.dev
   - **Moving views.** Drag a tab onto another tab to put it there, or within its own row to reorder. Drag it near the left, right or bottom edge of the editor to open it in that side bar or panel. You can also right-click a tab and choose where to move it. The terminal keeps everything on it when it moves.
   - **Folding.** The arrow at the right of each tab row folds that area away: the bottom panel folds down to its tabs, and a side bar folds to a strip of icons. Click an icon to open it again. Dragging an edge resizes an area, and dragging it most of the way closed folds it.
   - Ctrl + ` shows the terminal wherever it is, and pressing it again folds that area. The layout is remembered in this browser.
-- **The status bar** at the bottom shows the compiler's error and warning counts and the last result. Click either to show its view. With Output turned off the counts stay but can't be clicked, and with Test cases turned off the last result isn't shown. On the right are the cursor's line and column, the tab size and the C++ standard.
+- **The status bar** at the bottom shows the error and warning counts from the latest check or build, and the last result. Click either to show its view. With Output turned off the counts stay but can't be clicked, and with Test cases turned off the last result isn't shown. On the right are the cursor's line and column, the tab size and the C++ standard.
 - **Looks like VS Code.** The page uses VS Code's Dark 2026 colours and the code editor uses VS Code's Dark+ theme, with syntax colours that match what VS Code shows for C++ in Dark+ with the C/C++ extension. The editor uses VS Code's default font for your system (Consolas on Windows, Menlo on macOS, Droid Sans Mono on Linux) at its default size (14 px, or 12 px on macOS) and line height, with the same gutter, breadcrumbs, minimap and sticky scroll. The terminal uses the same font. Sizes and colours were checked against VS Code 1.150 itself, side by side in the same window size: the panels, tabs, status bar and editor line up to the pixel.
 - **Terminal.** The terminal compiles and runs with real GCC 16.2 on [Compiler Explorer](https://godbolt.org/), a free public service, so what `g++` prints, warnings and sanitizer reports included, is g++'s own. The editor's code is the file `main.cpp`. Type `help` in the terminal for a summary.
   - `g++ main.cpp -o main -O2 -Wall -Wextra -Wshadow -D_GLIBCXX_DEBUG -fsanitize=address,undefined -g` compiles with your flags, passed to g++ as they are. `c++` works too. While it waits, a dim line says `compiling main.cpp on godbolt.org…`. Like `g++`, a compile that has nothing to report prints nothing: the next `$` means the program is ready. g++'s messages name your file, as they would on your own machine.
@@ -235,6 +240,9 @@ Every program runs in a background worker that is shut down when its case ends, 
   - Otherwise, or if Clang rejects it (which takes under 0.1 s), the code is compiled from source as before. The programs are byte-for-byte the same either way.
   - The browser downloads it at low priority alongside the compiler. A compile waits for it at most 3 s, once.
   - A Run's compile went from about 4 s to about 1 s in Chromium.
+- **Checking as you type.** `src/services/live-check.ts` waits for a pause, then sends the code to the same compile worker with `-fsyntax-only` and the warning flags a Run uses (`checkArgs` in `src/core/toolchain.ts`), so the precompiled header applies and the messages match a build's. Results for code that has changed since are dropped, and a newer check follows.
+  - Checks and builds share one queue in `src/services/compiler.ts`. A build skips any check queued before it. If a check is already running, the build waits for it when the precompiled header applies (at most about 0.2 s); otherwise it stops the worker, since restarting the compiler costs about 0.6 s and the check could take 3 s.
+  - The workspace holds checks while a run compiles or runs its cases, and takes the run's own compiler messages as the check for that code.
 - **ThinLTO.** Without link-time optimization, large zero-filled global arrays made builds very slow: a 38 MiB array took 37 s. Full LTO fixed that but cut the deepest reachable recursion by about a quarter, so builds use ThinLTO (`-flto=thin`).
 - **Stack overflow.** The linker places the stack at the bottom of memory, growing toward address 0. An overflow wrapped the stack pointer to the top of the 4 GiB address space, which crashed the whole Chrome tab.
   - `src/core/stackcheck.ts` rewrites each compiled program to check the stack pointer after every change. An overflow then stops the program with "stack overflow".
@@ -302,7 +310,7 @@ TypeScript runs with `noUncheckedIndexedAccess`, so reading `list[i]` or a regul
 | Command | What it runs | Time |
 | --- | --- | --- |
 | `npm test` | The unit tests in Node, including the ones that compile real programs | under a minute |
-| `npm run test:browser` | `src/**/*.browser.test.ts` in headless Chromium: the judge with real programs (every verdict, stopping, warm-up and fast I/O), and saving to IndexedDB | about a minute |
+| `npm run test:browser` | `src/**/*.browser.test.ts` in headless Chromium: the judge with real programs (every verdict, stopping, warm-up and fast I/O), checks and builds sharing the compiler, and saving to IndexedDB | about a minute |
 | `npm run test:e2e` | Builds the site, serves it as Cloudflare would, and drives it with Playwright | about two minutes |
 | `npm run bench` | Times each program in `bench/programs/` natively with `g++ -O2` and in Skeletal, prints the table, and fails if any program runs past the time allowance or the two Floyd–Warshall shapes differ by more than 35% | a few minutes |
 
@@ -327,7 +335,8 @@ The browser commands need Playwright's Chromium once: `npx playwright install ch
 | `src/workers/stdc++.h` | The stand-in `<bits/stdc++.h>` |
 | `src/workers/fast-io.cpp` | Fast `cin` and `cout`, linked into every program |
 | `src/services/store.ts`, `workspace.ts` | Stores, and the workspace: the page's state and every action on it |
-| `src/services/judge.ts`, `compiler.ts` | Runs each case in its own worker and enforces the limits; queues and caches compiles |
+| `src/services/judge.ts`, `compiler.ts` | Runs each case in its own worker and enforces the limits; queues and caches compiles, and runs syntax checks between them |
+| `src/services/live-check.ts` | Checks the code for errors as you type |
 | `src/services/shell.ts`, `explorer.ts` | The terminal's commands and line editing, and sending compiles and runs to Compiler Explorer |
 | `src/services/storage.ts`, `platform.ts`, `download.ts` | Saving in this browser, the system's editor font and modifier key, and downloading the code |
 | `src/ui/App.tsx` and the other components | The title bar, the draggable areas (`Workbench`, `Area`), editor tabs and breadcrumbs, the Test cases, Output and Explorer views, the status bar, and the settings and template windows |
@@ -340,7 +349,7 @@ The browser commands need Playwright's Chromium once: `npx playwright install ch
 | `src/**/*.test.ts` | Tests, each next to the code it tests. `fuzz.test.ts` throws random input at every parser and loader, `stackcheck.test.ts`, `toolchain.test.ts` and `fast-io.test.ts` compile real programs, and the tests in `src/services/` stand in small fakes for the compiler, the workers, the browser's storage and Compiler Explorer |
 | `src/**/*.browser.test.ts` | Tests that run in Chromium with the real compiler, workers and IndexedDB |
 | `src/core/toolchain.test-support.ts` | Compiles real programs for the tests |
-| `e2e/*.spec.ts`, `playwright.config.ts` | End-to-end tests of the built site: running cases, compile errors in the editor, saving across a reload, stopping a run, the terminal (with Compiler Explorer faked), and the VS Code look |
+| `e2e/*.spec.ts`, `playwright.config.ts` | End-to-end tests of the built site: running cases, compile errors in the editor, underlines as you type, saving across a reload, stopping a run, the terminal (with Compiler Explorer faked), and the VS Code look |
 | `bench/`, `e2e/bench.bench.ts` | The benchmark programs, and the harness that times each one natively and in Skeletal |
 | `.github/workflows/bench.yml` | Runs the benchmark every night and shows the table in the run's summary |
 | `public/_headers` | Cloudflare rules: the security headers and cross-origin isolation for every page, and a year-long cache for the compiler |

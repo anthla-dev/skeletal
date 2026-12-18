@@ -13,6 +13,22 @@ const fake = vi.hoisted(() => ({
   scheduled: 0,
   runs: [] as { tests: string[]; emit: (event: unknown) => void; cancelled: boolean }[],
   downloads: [] as { name: string; text: string }[],
+  live: {
+    calls: [] as string[],
+    report: (_checked: { source: string; std: string; diagnostics: unknown[] }) => {},
+  },
+}));
+
+vi.mock('./live-check', () => ({
+  createLiveCheck: (report: typeof fake.live.report) => {
+    fake.live.report = report;
+    return {
+      edited: (source: string, std: string) => fake.live.calls.push(`edited ${source} ${std}`),
+      known: (source: string, std: string) => fake.live.calls.push(`known ${source} ${std}`),
+      hold: (busy: boolean) => fake.live.calls.push(`hold ${busy}`),
+      enable: (on: boolean) => fake.live.calls.push(`enable ${on}`),
+    };
+  },
 }));
 
 vi.mock('./storage', async (original) => ({
@@ -55,6 +71,7 @@ beforeEach(() => {
   fake.scheduled = 0;
   fake.runs = [];
   fake.downloads = [];
+  fake.live.calls = [];
   vi.stubGlobal('window', { innerWidth: WIDTH, addEventListener: () => {} });
   vi.stubGlobal('document', { addEventListener: () => {}, visibilityState: 'visible' });
 });
@@ -273,6 +290,39 @@ describe('workspace', () => {
     expect(fake.downloads).toHaveLength(1);
     expect(fake.downloads[0]!.text).toBe('code');
     expect(fake.downloads[0]!.name).toMatch(/\.cpp$/);
+  });
+
+  it('checks the code as it changes, holds off during a run, and keeps marks only for the current code', () => {
+    const w = createWorkspace(NOTHING_SAVED);
+    const error = { line: 2, column: 1, severity: 'error' as const, message: 'expected expression' };
+    expect(fake.live.calls).toEqual(['enable true']);
+    w.edit({ source: 'int x = ;' });
+    w.updateCase(w.problem.get().tests[0]!.id, { input: '1' });
+    w.edit({ std: 'c++20' });
+    expect(fake.live.calls.slice(1)).toEqual(['edited int x = ; c++23', 'edited int x = ; c++20']);
+    fake.live.report({ source: 'int x = ;', std: 'c++23', diagnostics: [error] });
+    expect(w.diagnostics.get()).toEqual([]);
+    fake.live.report({ source: 'int x = ;', std: 'c++20', diagnostics: [error] });
+    expect(w.diagnostics.get()).toEqual([error]);
+
+    fake.live.calls = [];
+    w.runCases('all');
+    fake.runs[0]!.emit({ ...compiled(true), result: { ...(compiled(true) as { result: CompileResult }).result, diagnostics: [] } });
+    fake.runs[0]!.emit(finished);
+    expect(fake.live.calls).toEqual(['hold true', 'known int x = ; c++20', 'hold false']);
+    expect(w.diagnostics.get()).toEqual([]);
+
+    fake.live.calls = [];
+    w.runCases('all');
+    w.edit({ source: 'int y;' });
+    fake.runs[1]!.emit({ ...compiled(false), result: { ...(compiled(false) as { result: CompileResult }).result, diagnostics: [error] } });
+    expect(w.diagnostics.get()).toEqual([]);
+    expect(fake.live.calls).not.toContain('known int x = ; c++20');
+
+    w.updatePrefs({ squiggles: false });
+    expect(fake.live.calls.at(-1)).toBe('enable false');
+    w.newProblem();
+    expect(w.diagnostics.get()).toEqual([]);
   });
 
   it('lets the terminal read and write the problem', () => {

@@ -18,7 +18,7 @@ export interface ProgramExit {
 
 export type CompilerRequest =
   | { type: 'init'; modules: [string, WebAssembly.Module][]; resources: ArrayBuffer | null }
-  | { type: 'compile'; id: number; source: string; args: string[]; name: string };
+  | { type: 'compile'; id: number; source: string; args: string[]; name: string; check: boolean };
 
 export type CompilerMessage =
   | { type: 'module'; url: string; module: WebAssembly.Module }

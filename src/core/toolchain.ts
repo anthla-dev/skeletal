@@ -24,9 +24,11 @@ export const FAST_IO_SYMBOLS = [
 
 const RUNTIME_LINK_FLAGS = [RUNTIME, ...FAST_IO_SYMBOLS.map((symbol) => `-Wl,--wrap=${symbol}`)];
 
-const LIBRARY_FLAGS = ['-fno-exceptions', '-I.', '-lc-printscan-long-double'];
+const HEADER_FLAGS = ['-fno-exceptions', '-I.'];
 
-const GCC_EXTENSION_FLAGS = ['-Wno-vla-cxx-extension'];
+const LIBRARY_FLAGS = [...HEADER_FLAGS, '-lc-printscan-long-double'];
+
+const WARNING_FLAGS = ['-Wall', '-Wextra', '-Wno-vla-cxx-extension', '-DONLINE_JUDGE'];
 
 const memoryFlags = (memoryMb: number) => [
   `-Wl,-z,stack-size=${stackMb(memoryMb) * MB}`,
@@ -35,6 +37,8 @@ const memoryFlags = (memoryMb: number) => [
 
 export const clangArgs = (memoryMb: number, std: Standard) => [
   'clang++', SOURCE, '-o', PROGRAM, `-std=${std}`,
-  '-O2', '-flto=thin', '-Wall', '-Wextra', ...GCC_EXTENSION_FLAGS, '-DONLINE_JUDGE', ...LIBRARY_FLAGS,
+  '-O2', '-flto=thin', ...WARNING_FLAGS, ...LIBRARY_FLAGS,
   ...RUNTIME_LINK_FLAGS, ...memoryFlags(memoryMb),
 ];
+
+export const checkArgs = (std: Standard) => ['clang++', SOURCE, '-fsyntax-only', `-std=${std}`, '-O2', ...WARNING_FLAGS, ...HEADER_FLAGS];

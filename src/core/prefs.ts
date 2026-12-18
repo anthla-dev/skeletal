@@ -6,6 +6,7 @@ export interface EditorPrefs {
   autocomplete: boolean;
   autoClose: boolean;
   minimap: boolean;
+  squiggles: boolean;
   fontSize: number;
   tabSize: TabSize;
   template: string | null;
@@ -41,6 +42,7 @@ export const defaultPrefs = (fontSize: number): EditorPrefs => ({
   autocomplete: true,
   autoClose: true,
   minimap: true,
+  squiggles: true,
   fontSize,
   tabSize: 4,
   template: null,
@@ -55,6 +57,7 @@ export function normalizePrefs(saved: unknown, defaults: EditorPrefs): EditorPre
     autocomplete: typeof s.autocomplete === 'boolean' ? s.autocomplete : defaults.autocomplete,
     autoClose: typeof s.autoClose === 'boolean' ? s.autoClose : defaults.autoClose,
     minimap: typeof s.minimap === 'boolean' ? s.minimap : defaults.minimap,
+    squiggles: typeof s.squiggles === 'boolean' ? s.squiggles : defaults.squiggles,
     fontSize: Number.isInteger(fontSize) && fontSize >= FONT_SIZE.min && fontSize <= FONT_SIZE.max ? fontSize : defaults.fontSize,
     tabSize: s.tabSize === 2 ? 2 : defaults.tabSize,
     template: typeof s.template === 'string' && s.template.length <= LIMITS.templateChars ? s.template : null,

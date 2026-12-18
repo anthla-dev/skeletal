@@ -115,16 +115,16 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
     resources = e.data.resources;
     return;
   }
-  const { id, source, args, name } = e.data;
+  const { id, source, args, name, check } = e.data;
   const t0 = performance.now();
   let dec = new TextDecoder();
   let log = '';
   const sink = (b: Uint8Array | null) => { if (b) log += dec.decode(b, { stream: true }); };
   try {
-    const [{ runClang }, fastIo] = await Promise.all([load(), runtimeObject()]);
+    const [{ runClang }, fastIo] = await Promise.all([load(), check ? null : runtimeObject()]);
     send({ type: 'compiling', id });
     const headers = { 'stdc++.h': STDCXX_H };
-    const inputs = { [name]: source, [RUNTIME]: fastIo };
+    const inputs = fastIo ? { [name]: source, [RUNTIME]: fastIo } : { [name]: source };
     const pch = await pchFor(pchStandard(source, args, pchStandards, headerNames), runClang);
     const viaPch = pch && await runClang(withPch(args), { ...inputs, bits: { ...headers, 'stdc++.h.pch': pch } }, { stdout: sink, stderr: sink })
       .catch((err: unknown) => {
@@ -134,6 +134,10 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
         return null;
       });
     const out = viaPch || await runClang(args, { ...inputs, bits: headers }, { stdout: sink, stderr: sink });
+    if (check) {
+      send({ type: 'compiled', id, ok: true, wasm: null, log, ms: Math.round(performance.now() - t0), reason: null });
+      return;
+    }
     const wasm = addStackCheck(out[PROGRAM]) ?? out[PROGRAM];
     send({ type: 'compiled', id, ok: true, wasm, log, ms: Math.round(performance.now() - t0), reason: null }, [wasm.buffer]);
   } catch (err) {

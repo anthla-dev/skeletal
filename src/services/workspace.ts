@@ -1,3 +1,4 @@
+import type { Diagnostic } from '../core/diagnostics';
 import { SOURCE, downloadName, fileText, nextInputName } from '../core/files';
 import {
   ALL_VIEWS, defaultLayout, isEnabled, normalizeEnabledViews, normalizeLayout, reveal, withViews, type OptionalView, type ViewId,
@@ -14,6 +15,7 @@ import { sameScopes, type Scope } from '../core/symbols';
 import { ONLY_SOURCE, closeTab, normalizeTabs, openTab, renameTab } from '../core/tabs';
 import { downloadText } from './download';
 import { startRun, type RunHandle } from './judge';
+import { createLiveCheck } from './live-check';
 import { DEFAULT_FONT_SIZE } from './platform';
 import type { ShellHost } from './shell';
 import { LOCAL_KEYS, createSaver, readLocal, writeLocal, type SaveStatus, type SavedWorkspace } from './storage';
@@ -51,6 +53,7 @@ export function createWorkspace(saved: SavedWorkspace) {
   const fresh = freshProblem(startingCode(prefs.get()));
   const problem = persist(createStore(restoreProblem(saved.saved, fresh) ?? fresh), saver.schedule);
   const run = createStore<RunState>(IDLE_RUN);
+  const diagnostics = createStore<readonly Diagnostic[]>([]);
   const cursor = createStore<CursorState>({ line: 1, column: 1, selected: 0, scopes: [] });
   const generation = createStore(0);
   const editor = createStore<EditorRequests>({
@@ -64,6 +67,27 @@ export function createWorkspace(saved: SavedWorkspace) {
   });
 
   let active: { token: object; handle: RunHandle } | null = null;
+
+  const isCurrent = (source: string, std: string) => problem.get().source === source && problem.get().std === std;
+  const live = createLiveCheck((checked) => {
+    if (isCurrent(checked.source, checked.std)) diagnostics.set(checked.diagnostics);
+  });
+  live.enable(prefs.get().squiggles);
+  prefs.subscribe(() => live.enable(prefs.get().squiggles));
+  let busy = false;
+  run.subscribe(() => {
+    const next = run.get().phase === 'compiling' || run.get().phase === 'running';
+    if (next !== busy) live.hold((busy = next));
+  });
+  let checkedSource = problem.get().source;
+  let checkedStd = problem.get().std;
+  problem.subscribe(() => {
+    const { source, std } = problem.get();
+    if (source === checkedSource && std === checkedStd) return;
+    checkedSource = source;
+    checkedStd = std;
+    live.edited(source, std);
+  });
 
   const edit = (patch: Partial<Problem>) => problem.update((p) => ({ ...p, ...patch }));
   const revealInEditor = (at: Reveal | null) => editor.update((e) => ({ ...e, reveal: at }));
@@ -102,6 +126,7 @@ export function createWorkspace(saved: SavedWorkspace) {
     layout,
     tabs,
     run,
+    diagnostics,
     cursor,
     generation,
     editor,
@@ -113,6 +138,7 @@ export function createWorkspace(saved: SavedWorkspace) {
     newProblem() {
       cancelRun();
       run.set(IDLE_RUN);
+      diagnostics.set([]);
       const next = freshProblem(startingCode(prefs.get()));
       problem.set(next);
       tabs.set(ONLY_SOURCE);
@@ -133,6 +159,10 @@ export function createWorkspace(saved: SavedWorkspace) {
         if (active?.token !== token) return;
         if (event.type === 'finished' || event.type === 'failed') active = null;
         if (event.type === 'compiled' && !event.result.ok) showView('output');
+        if (event.type === 'compiled' && !event.result.reason && isCurrent(p.source, p.std)) {
+          diagnostics.set(event.result.diagnostics);
+          live.known(p.source, p.std);
+        }
         run.update((s) => applyRunEvent(s, event));
       });
       active = { token, handle };
