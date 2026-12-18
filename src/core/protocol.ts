@@ -28,8 +28,13 @@ export type CompilerMessage =
 
 export interface RunJob {
   module: WebAssembly.Module;
+  args: string[];
   input: Uint8Array;
+  stdin: SharedArrayBuffer | null;
+  stdout: SharedArrayBuffer | null;
+  files: Record<string, Uint8Array>;
   outputLimit: number;
+  keepStdout: number;
   expected: string | null;
   checker: Checker;
   eps: number;

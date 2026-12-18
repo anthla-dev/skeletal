@@ -21,6 +21,10 @@ const NOT_SAVED: Record<Exclude<SaveStatus, 'saved'>, { label: string; detail: s
     label: 'Not saved',
     detail: 'Your latest changes couldn’t be stored, so a reload might lose them. The next change tries again. Download your code to be safe.',
   },
+  elsewhere: {
+    label: 'Not saved: open in another tab',
+    detail: 'Skeletal is open in another tab, and only one tab saves. Use this tab to load what the other tab saved and save from here instead.',
+  },
 };
 
 export function TitleBar({ workspace, onSettings }: { workspace: Workspace; onSettings: () => void }) {
@@ -59,6 +63,9 @@ export function TitleBar({ workspace, onSettings }: { workspace: Workspace; onSe
           <span className="save-warning" role="status" title={NOT_SAVED[saveStatus].detail}>
             <Icon name="warning" />{NOT_SAVED[saveStatus].label}
           </span>
+        )}
+        {saveStatus === 'elsewhere' && (
+          <button type="button" className="tb-button take-over" onClick={workspace.takeOver}>Use this tab</button>
         )}
       </div>
 

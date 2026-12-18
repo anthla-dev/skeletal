@@ -35,8 +35,8 @@ const memoryFlags = (memoryMb: number) => [
   `-Wl,--max-memory=${maxMemoryBytes(memoryMb)}`,
 ];
 
-export const clangArgs = (memoryMb: number, std: Standard) => [
-  'clang++', SOURCE, '-o', PROGRAM, `-std=${std}`,
+export const clangArgs = (memoryMb: number, std: Standard, file = SOURCE) => [
+  'clang++', file, '-o', PROGRAM, `-std=${std}`,
   '-O2', '-flto=thin', ...WARNING_FLAGS, ...LIBRARY_FLAGS,
   ...RUNTIME_LINK_FLAGS, ...memoryFlags(memoryMb),
 ];

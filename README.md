@@ -20,6 +20,13 @@ Live site: https://skeletal.pages.dev
   - Code that starts with `#include <bits/stdc++.h>` is checked in about 0.15 s. Other includes are read from source each time, which can take up to about 3 s; Skeletal then waits as long as the last check took before starting the next one.
   - Nothing is checked while cases run, so checks don't slow the timed runs. A check that is still going when you press **Run** is finished first if it's quick, or stopped if it's slow.
   - Turn it off in **Settings** under Editor. Underlines then come only from **Run**, as before.
+- **Stress testing.** Add `gen.cpp`, which prints a random input, and `brute.cpp`, a slow solution you trust, with the **+** beside the editor tabs. **Stress test** at the top of Test cases then runs `gen.cpp`, `brute.cpp` and `main.cpp` in turn until `main.cpp` disagrees with `brute.cpp` or crashes, up to 1,000 runs or 60 seconds.
+  - `gen.cpp` gets the run number as `argv[1]`, so seed with it, as in `mt19937 rng(atoi(argv[1]))`. Its input can be up to 1 MB.
+  - The first input that breaks `main.cpp` becomes a new case, with `brute.cpp`'s output as expected, and runs straight away so you see the diff. If `brute.cpp` itself crashes, its input still becomes a case, with no expected output. If Test cases is full, the input goes in a file named `stress-in` instead.
+  - Output is compared with the problem's Compare mode. **Stop** ends a stress test.
+- **Interactive problems.** Set Compare output to **Interactive, with interactor.cpp** in Settings and add a file named `interactor.cpp`. Each case then runs `main.cpp` and the interactor together: what one prints, the other reads.
+  - The interactor reads the case's input from the file `input.txt` and its answer, if you typed one, from `answer.txt`. It exits with 0 to accept, or with 1 or 2 to reject; what it prints to `cerr` is shown with the verdict.
+  - As on Codeforces, flush after each line you print (`endl`, `cout.flush()` or `fflush(stdout)`). If both programs end up waiting for each other, the case gets **ILE**, idleness limit exceeded.
 - **C++23 or C++20:** pick the standard from the menu just before the problem name, at the top left. New problems start with C++23, and the choice is saved with the problem.
 - **Leave Expected output empty** to just run a case. It shows as "Ran without a check", and **Use as expected output** copies the program's output into the case. The button is turned off when the output was longer than 64 KB, because only the first 64 KB is kept.
 - **Settings** (top right) holds three kinds of options. Each group has **Reset to defaults**, which is greyed out when nothing in it has changed.
@@ -30,7 +37,7 @@ Live site: https://skeletal.pages.dev
 - **New problem** clears the code, the cases, the files and the problem's settings. If there is anything to lose, it asks first. It also stops anything running in the terminal, forgets compiled programs, and starts the editor's undo history afresh, so nothing from the old problem can come back.
 - **Your work is saved in this browser.** The code, the cases, the problem's name and its settings are saved as you type, and come back when you reload or reopen the site. Run results aren't kept, so run again after a reload.
   - Saved work stays in this browser on this device. Clearing the site's data, or browsing in a private window and closing it, deletes it.
-  - If the site is open in two tabs, the tab you changed last is what's saved.
+  - Only one tab saves at a time. A second tab shows **Not saved: open in another tab**. **Use this tab** loads what the other tab saved and saves from this tab from then on; the other tab then shows the notice instead.
   - If the browser won't let the site store data, or storage is full, the bar shows **Not saved** next to the problem name. Hover over it for the reason, and download your code before you leave.
 - **Files and editor tabs.** Like tourist's `in1` open next to `sol.cpp`, test inputs can sit in tabs beside `main.cpp`.
   - The **+** at the right of the editor's tabs makes a new file named `in1` (then `in2`, …) and opens it, so you can paste a test straight in. The terminal reads it with `./main < in1`.
@@ -199,6 +206,8 @@ Each case is then checked in this order:
 4. **RE:** the program crashed. The reason names the cause: out-of-bounds access (SIGSEGV), division by zero (SIGFPE), abort or failed assert (SIGABRT), stack overflow, recursion too deep for the browser, or a non-zero exit code.
 5. **AC or WA:** decided by the Compare mode. On WA, the diff shows the lines around the first mismatch.
 
+In an interactive problem, **ILE** comes first, when both programs were waiting for each other. Then whichever of the two finished first decides: an interactor that rejected the answer before your program ended gives **WA**; otherwise the checks above apply to your program, then the interactor's exit code gives **AC** (0) or **WA** (1 or 2). An interactor that crashes, runs out of time or exits with another code gives **Judge error**.
+
 A case with no expected output is shown as **Ran** instead of AC or WA. A case skipped because the run reached its 2-minute budget is shown as **Stopped**.
 
 ## Limits
@@ -240,6 +249,11 @@ Every program runs in a background worker that is shut down when its case ends, 
   - Otherwise, or if Clang rejects it (which takes under 0.1 s), the code is compiled from source as before. The programs are byte-for-byte the same either way.
   - The browser downloads it at low priority alongside the compiler. A compile waits for it at most 3 s, once.
   - A Run's compile went from about 4 s to about 1 s in Chromium.
+- **Programs talking to each other.** `src/services/runner.ts` starts each program in its own worker and stops it at the time limit; the judge and the stress test both use it.
+  - For an interactive case it starts `main.cpp` and the interactor together, joined by two pipes in `src/core/pipe.ts`. Each pipe is a 64 KB ring buffer in a `SharedArrayBuffer`. A program that reads from an empty pipe, or writes to a full one, sleeps with `Atomics.wait` until the other side moves, so `cin` blocks just as it does on a judge. `SharedArrayBuffer` needs the cross-origin isolation headers in `public/_headers`.
+  - The pipes are reported to WebAssembly as plain files, so the C library buffers output until a flush, as it does with a judge's pipes.
+  - Every 100 ms the page checks whether both programs are waiting on each other with nothing moving. If so, both are stopped and the case gets ILE.
+  - With small programs, a stress test manages about 15 rounds a second. Each round starts three workers, which share the three compiled modules.
 - **Checking as you type.** `src/services/live-check.ts` waits for a pause, then sends the code to the same compile worker with `-fsyntax-only` and the warning flags a Run uses (`checkArgs` in `src/core/toolchain.ts`), so the precompiled header applies and the messages match a build's. Results for code that has changed since are dropped, and a newer check follows.
   - Checks and builds share one queue in `src/services/compiler.ts`. A build skips any check queued before it. If a check is already running, the build waits for it when the precompiled header applies (at most about 0.2 s); otherwise it stops the worker, since restarting the compiler costs about 0.6 s and the check could take 3 s.
   - The workspace holds checks while a run compiles or runs its cases, and takes the run's own compiler messages as the check for that code.
@@ -310,7 +324,7 @@ TypeScript runs with `noUncheckedIndexedAccess`, so reading `list[i]` or a regul
 | Command | What it runs | Time |
 | --- | --- | --- |
 | `npm test` | The unit tests in Node, including the ones that compile real programs | under a minute |
-| `npm run test:browser` | `src/**/*.browser.test.ts` in headless Chromium: the judge with real programs (every verdict, stopping, warm-up and fast I/O), checks and builds sharing the compiler, and saving to IndexedDB | about a minute |
+| `npm run test:browser` | `src/**/*.browser.test.ts` in headless Chromium: the judge with real programs (every verdict, stopping, warm-up, fast I/O and interactive problems), stress tests, checks and builds sharing the compiler, saving to IndexedDB, and one tab saving at a time | about two minutes |
 | `npm run test:e2e` | Builds the site, serves it as Cloudflare would, and drives it with Playwright | about two minutes |
 | `npm run bench` | Times each program in `bench/programs/` natively with `g++ -O2` and in Skeletal, prints the table, and fails if any program runs past the time allowance or the two Floyd–Warshall shapes differ by more than 35% | a few minutes |
 
@@ -331,11 +345,13 @@ The browser commands need Playwright's Chromium once: `npx playwright install ch
 | `src/core/protocol.ts` | The messages to and from each worker |
 | `src/core/layout.ts`, `tabs.ts`, `prefs.ts`, `symbols.ts` | Which views are turned on and in which area, the open editor tabs, editor settings and the starting template, and the function or type around the cursor |
 | `src/workers/compile.worker.ts` | Runs Clang and loads the toolchain |
-| `src/workers/run.worker.ts`, `wasi.ts` | Run one test case and check its output; run a WebAssembly program with WASI |
+| `src/workers/run.worker.ts`, `wasi.ts` | Run one program and check its output; run a WebAssembly program with WASI, with pipes and files when asked |
 | `src/workers/stdc++.h` | The stand-in `<bits/stdc++.h>` |
 | `src/workers/fast-io.cpp` | Fast `cin` and `cout`, linked into every program |
 | `src/services/store.ts`, `workspace.ts` | Stores, and the workspace: the page's state and every action on it |
-| `src/services/judge.ts`, `compiler.ts` | Runs each case in its own worker and enforces the limits; queues and caches compiles, and runs syntax checks between them |
+| `src/services/judge.ts`, `compiler.ts` | Judges each case, interactive ones with the interactor; queues and caches compiles, and runs syntax checks between them |
+| `src/services/runner.ts`, `src/core/pipe.ts` | Runs a program in its own worker and stops it at the limit, and joins two programs with pipes |
+| `src/services/stress.ts` | Runs `gen.cpp`, `brute.cpp` and `main.cpp` until they disagree |
 | `src/services/live-check.ts` | Checks the code for errors as you type |
 | `src/services/shell.ts`, `explorer.ts` | The terminal's commands and line editing, and sending compiles and runs to Compiler Explorer |
 | `src/services/storage.ts`, `platform.ts`, `download.ts` | Saving in this browser, the system's editor font and modifier key, and downloading the code |
@@ -349,7 +365,7 @@ The browser commands need Playwright's Chromium once: `npx playwright install ch
 | `src/**/*.test.ts` | Tests, each next to the code it tests. `fuzz.test.ts` throws random input at every parser and loader, `stackcheck.test.ts`, `toolchain.test.ts` and `fast-io.test.ts` compile real programs, and the tests in `src/services/` stand in small fakes for the compiler, the workers, the browser's storage and Compiler Explorer |
 | `src/**/*.browser.test.ts` | Tests that run in Chromium with the real compiler, workers and IndexedDB |
 | `src/core/toolchain.test-support.ts` | Compiles real programs for the tests |
-| `e2e/*.spec.ts`, `playwright.config.ts` | End-to-end tests of the built site: running cases, compile errors in the editor, underlines as you type, saving across a reload, stopping a run, the terminal (with Compiler Explorer faked), and the VS Code look |
+| `e2e/*.spec.ts`, `playwright.config.ts` | End-to-end tests of the built site: running cases, compile errors in the editor, underlines as you type, saving across a reload, stopping a run, stress tests, an interactive problem, two tabs, the terminal (with Compiler Explorer faked), and the VS Code look |
 | `bench/`, `e2e/bench.bench.ts` | The benchmark programs, and the harness that times each one natively and in Skeletal |
 | `.github/workflows/bench.yml` | Runs the benchmark every night and shows the table in the run's summary |
 | `public/_headers` | Cloudflare rules: the security headers and cross-origin isolation for every page, and a year-long cache for the compiler |
@@ -363,4 +379,4 @@ The browser commands need Playwright's Chromium once: `npx playwright install ch
 
 - Languages other than C++
 - Importing problems from Codeforces
-- Interactive problems
+- `testlib.h` checkers and interactors

@@ -12,6 +12,7 @@ interface Props {
   test: TestCase;
   state?: CaseState;
   canRemove: boolean;
+  interactive: boolean;
   onChange: (patch: Partial<TestCase>) => void;
   onRemove: () => void;
   onRun: () => void;
@@ -33,7 +34,7 @@ function SizeNote({ text }: { text: string }) {
   );
 }
 
-export function CaseCard({ ref, index, test, state, canRemove, onChange, onRemove, onRun, onUseOutput }: Props) {
+export function CaseCard({ ref, index, test, state, canRemove, interactive, onChange, onRemove, onRun, onUseOutput }: Props) {
   const result = state?.status === 'done' ? state.result : null;
   const tone = result ? verdictTone(result.verdict) : state ? state.status : 'idle';
   const failed = result && isFailure(result.verdict);
@@ -67,7 +68,7 @@ export function CaseCard({ ref, index, test, state, canRemove, onChange, onRemov
 
       <div className="io">
         <label>
-          <span>Input</span>
+          <span>{interactive ? 'Input, for the interactor as input.txt' : 'Input'}</span>
           <textarea
             spellCheck={false}
             rows={rowsFor(test.input)}
@@ -78,12 +79,12 @@ export function CaseCard({ ref, index, test, state, canRemove, onChange, onRemov
           <SizeNote text={test.input} />
         </label>
         <label>
-          <span>Expected output</span>
+          <span>{interactive ? 'Answer, for the interactor as answer.txt' : 'Expected output'}</span>
           <textarea
             spellCheck={false}
             rows={rowsFor(test.expected)}
             value={test.expected ?? ''}
-            placeholder="Leave empty to run without checking"
+            placeholder={interactive ? 'Optional' : 'Leave empty to run without checking'}
             maxLength={LIMITS.caseChars}
             onChange={(e) => onChange({ expected: e.target.value })}
           />

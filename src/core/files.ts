@@ -4,6 +4,12 @@ export type Files = Record<string, string>;
 
 export const SOURCE = 'main.cpp';
 
+export const INTERACTOR = 'interactor.cpp';
+
+export const GENERATOR = 'gen.cpp';
+
+export const BRUTE = 'brute.cpp';
+
 export const isFileName = (name: string) => /^[\w.+-]{1,64}$/.test(name) && name !== '.' && name !== '..' && name !== '__proto__';
 
 export const isCpp = (name: string) => /\.(cpp|cc|cxx|c\+\+)$/i.test(name);

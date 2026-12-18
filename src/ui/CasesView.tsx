@@ -1,21 +1,35 @@
+import { BRUTE, GENERATOR, hasFile } from '../core/files';
 import { LIMITS } from '../core/limits';
 import { isBusy } from '../core/run';
 import { MOD_KEY } from '../services/platform';
-import type { Workspace } from '../services/workspace';
+import { isStressing, type StressState, type Workspace } from '../services/workspace';
 import { CaseCard } from './CaseCard';
 import type { CaseCards } from './hooks/useAddCase';
 import { useStore } from './hooks/useStore';
 import { Icon } from './Icon';
 import { VerdictStrip } from './VerdictStrip';
 
+function stressStatus(stress: StressState): string | null {
+  if (stress.phase === 'compiling') return `Stress test: compiling main.cpp, ${BRUTE} and ${GENERATOR}…`;
+  if (stress.phase === 'running') return `Stress test: ${stress.runs} random ${stress.runs === 1 ? 'test' : 'tests'} matched ${BRUTE} so far…`;
+  return stress.message;
+}
+
 export function CasesView({ workspace, cards, onAdd }: { workspace: Workspace; cards: CaseCards; onAdd: () => void }) {
   const problem = useStore(workspace.problem);
   const run = useStore(workspace.run);
+  const stress = useStore(workspace.stress);
   const full = problem.tests.length >= LIMITS.maxCases;
+  const busy = isBusy(run) || isStressing(stress);
+  const missing = [GENERATOR, BRUTE].filter((name) => !hasFile(problem.files, name));
+  const stressBlocked = problem.checker === 'interactive'
+    ? 'Stress tests don’t work with an interactor'
+    : missing.length ? `Add ${missing.join(' and ')} to stress test: ${GENERATOR} prints a random input for the seed in argv[1], ${BRUTE} solves it slowly but surely` : null;
+  const status = stressStatus(stress);
   return (
     <>
       <div className="cases-toolbar">
-        {isBusy(run) ? (
+        {busy ? (
           <button type="button" className="run stop" onClick={workspace.stop}><Icon name="debug-stop" />Stop</button>
         ) : (
           <button type="button" className="run" onClick={() => workspace.runCases('all')} title={`${MOD_KEY}+Enter`}>
@@ -23,7 +37,17 @@ export function CasesView({ workspace, cards, onAdd }: { workspace: Workspace; c
           </button>
         )}
         <span className="toolbar-hint">{MOD_KEY}+Enter</span>
+        <button
+          type="button"
+          className="ghost stress"
+          onClick={workspace.stressTest}
+          disabled={busy || stressBlocked !== null}
+          title={stressBlocked ?? `Run ${GENERATOR}, ${BRUTE} and main.cpp on up to ${LIMITS.stressRuns} random inputs until they disagree`}
+        >
+          <Icon name="beaker" />Stress test
+        </button>
       </div>
+      {status && <p className={`stress-status${stress.found ? ' found' : ''}`} role="status">{status}</p>}
       <VerdictStrip run={run} tests={problem.tests} std={problem.std} />
       <div className="cases">
         {problem.tests.map((t, i) => (
@@ -34,6 +58,7 @@ export function CasesView({ workspace, cards, onAdd }: { workspace: Workspace; c
             test={t}
             state={run.cases[t.id]}
             canRemove={problem.tests.length > 1}
+            interactive={problem.checker === 'interactive'}
             onChange={(patch) => workspace.updateCase(t.id, patch)}
             onRemove={() => workspace.removeCase(t.id)}
             onRun={() => workspace.runCases({ caseId: t.id })}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { freshProblem, type Problem } from '../core/problem';
 import { restoreProblem, toSaved } from '../core/saved-problem';
-import { createSaver, loadSavedWorkspace, LOCAL_KEYS, writeLocal } from './storage';
+import { claimWriter, createSaver, loadSavedWorkspace, LOCAL_KEYS, writeLocal } from './storage';
 
 const problem = (source: string): Problem => ({ ...freshProblem(source), name: 'Storage', tests: [{ id: 'a', input: '1 2', expected: '3' }] });
 
@@ -34,5 +34,28 @@ describe('saving in this browser’s IndexedDB', () => {
     const loaded = await loadSavedWorkspace();
     expect(loaded.fromBackup).toBe(true);
     expect(restoreProblem(loaded.saved, freshProblem(''))?.source).toBe('newer');
+  });
+
+  it('lets one tab save at a time, until another takes over', async () => {
+    const first: boolean[] = [];
+    const second: boolean[] = [];
+    claimWriter((on) => first.push(on));
+    await expect.poll(() => first).toEqual([true]);
+    claimWriter((on) => second.push(on));
+    await expect.poll(() => second).toEqual([false]);
+    claimWriter((on) => second.push(on), true);
+    await expect.poll(() => second).toEqual([false, true]);
+    await expect.poll(() => first).toEqual([true, false]);
+  });
+
+  it('saves nothing while another tab is the one saving', async () => {
+    const statuses: string[] = [];
+    const saver = createSaver(true, (s) => statuses.push(s));
+    saver.setWriter(false);
+    saver.schedule(problem('ignored'));
+    saver.flush();
+    saver.hide();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(statuses).toEqual([]);
   });
 });

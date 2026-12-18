@@ -6,7 +6,7 @@ import { startRun } from './judge';
 type Request = Parameters<typeof startRun>[0];
 
 const request = (source: string, tests: TestCase[], patch: Partial<Request> = {}): Request => ({
-  std: 'c++23', source, tests, timeLimitMs: 2000, memoryLimitMb: 256, checker: 'tokens', eps: 1e-6, ...patch,
+  std: 'c++23', source, tests, timeLimitMs: 2000, memoryLimitMb: 256, checker: 'tokens', eps: 1e-6, files: {}, ...patch,
 });
 
 const cases = (...inputs: [string, string | null][]): TestCase[] => inputs.map(([input, expected], i) => ({ id: `c${i}`, input, expected }));
@@ -108,5 +108,85 @@ int main() { std::ios::sync_with_stdio(false); std::cin.tie(nullptr); int n; std
     const [result] = results(await judge(request(source, cases([input, null]), { timeLimitMs: 10_000 })));
     expect(result?.verdict).toBe('RAN');
     expect(result?.timeMs).toBeLessThan(1500);
+  });
+
+  describe('interactive problems', () => {
+    const INTERACTOR = `#include <bits/stdc++.h>
+using namespace std;
+int main() {
+    ifstream in("input.txt");
+    int secret, limit;
+    in >> secret >> limit;
+    int queries = 0, x;
+    string op;
+    while (cin >> op >> x) {
+        if (op == "?") {
+            if (++queries > limit) { cerr << "wrong answer: more than " << limit << " queries"; return 1; }
+            cout << (x < secret ? ">" : x > secret ? "<" : "=") << endl;
+        } else {
+            if (x == secret) { cerr << "ok, found " << x << " in " << queries << " queries"; return 0; }
+            cerr << "wrong answer: " << x << " is not " << secret;
+            return 1;
+        }
+    }
+    cerr << "wrong answer: no final answer";
+    return 2;
+}`;
+
+    const guesser = (flush: string, setup = '') => `#include <bits/stdc++.h>
+using namespace std;
+int main() {
+    ${setup}
+    int lo = 1, hi = 1000;
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        cout << "? " << mid << ${flush};
+        string reply;
+        cin >> reply;
+        if (reply == "=") { lo = hi = mid; break; }
+        if (reply == ">") lo = mid + 1; else hi = mid - 1;
+    }
+    cout << "! " << lo << ${flush};
+}`;
+
+    const interactive = (source: string, tests: TestCase[], files: Record<string, string> = { 'interactor.cpp': INTERACTOR }) =>
+      request(source, tests, { checker: 'interactive', files });
+
+    it('accepts a program the interactor accepts, and shows what the interactor said', async () => {
+      const events = await judge(interactive(guesser('endl'), cases(['42 10', null], ['1000 10', null], ['1 10', null])));
+      expect(results(events).map((r) => r.verdict)).toEqual(['AC', 'AC', 'AC']);
+      expect(results(events)[0]?.checkMessage).toMatch(/^ok, found 42 in \d+ queries$/);
+      expect(results(events)[0]?.stdout).toContain('! 42');
+    });
+
+    it('works with fast streams as long as the program flushes', async () => {
+      const events = await judge(interactive(guesser("'\\n' << flush", 'ios::sync_with_stdio(false); cin.tie(nullptr);'), cases(['777 10', null])));
+      expect(results(events).map((r) => r.verdict)).toEqual(['AC']);
+    });
+
+    it('gives Idleness limit exceeded when the program forgets to flush', async () => {
+      const events = await judge(interactive(guesser("'\\n'", 'ios::sync_with_stdio(false); cin.tie(nullptr);'), cases(['42 10', null])));
+      const [result] = results(events);
+      expect(result?.verdict).toBe('ILE');
+      expect(result?.reason).toMatch(/flush/);
+      expect(result?.timeMs).toBeLessThan(2000);
+    });
+
+    it('gives Wrong answer with the interactor’s message when it rejects the answer', async () => {
+      const events = await judge(interactive(guesser('endl'), cases(['42 3', null])));
+      const [result] = results(events);
+      expect(result?.verdict).toBe('WA');
+      expect(result?.checkMessage).toBe('wrong answer: more than 3 queries');
+    });
+
+    it('reports the program’s own runtime error', async () => {
+      const events = await judge(interactive('#include <bits/stdc++.h>\nint main() { std::cout << "? 1" << std::endl; std::abort(); }', cases(['42 10', null])));
+      expect(results(events)[0]?.verdict).toBe('RE');
+    });
+
+    it('stops with a clear message when there is no interactor', async () => {
+      const events = await judge(interactive(guesser('endl'), cases(['42 10', null]), {}));
+      expect(events.at(-1)).toMatchObject({ type: 'failed', message: expect.stringContaining('interactor.cpp') });
+    });
   });
 });

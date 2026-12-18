@@ -1,14 +1,15 @@
-import { classify, type ObservedRun } from '../core/classify';
+import { classify } from '../core/classify';
 import { parseDiagnostics } from '../core/diagnostics';
+import { INTERACTOR, fileText } from '../core/files';
 import { LIMITS, MB, clamp, killAfterMs, programMemoryKb, stackMb } from '../core/limits';
 import type { Problem, TestCase } from '../core/problem';
-import type { RunJob, RunnerMessage } from '../core/protocol';
 import type { CaseResult, RunEvent } from '../core/run';
 import { clangArgs } from '../core/toolchain';
 import { isFailure, overallVerdict, type Verdict } from '../core/verdicts';
 import { compile } from './compiler';
+import { plainJob, startInteraction, startProgram, type ProgramRun } from './runner';
 
-type RunRequest = Pick<Problem, 'std' | 'source' | 'tests' | 'timeLimitMs' | 'memoryLimitMb' | 'checker' | 'eps'>;
+type RunRequest = Pick<Problem, 'std' | 'source' | 'tests' | 'timeLimitMs' | 'memoryLimitMb' | 'checker' | 'eps' | 'files'>;
 
 export interface RunHandle {
   cancel: () => void;
@@ -19,17 +20,8 @@ interface Control {
   abort: (() => void) | null;
 }
 
-type CaseRun = Omit<ObservedRun, 'memoryKb' | 'stderr'> & {
-  memoryBytes: number;
-  stdout: Uint8Array;
-  stderr: Uint8Array;
-  stdoutBytes: number;
-  check: Extract<RunnerMessage, { type: 'result' }>['check'];
-  diff: CaseResult['diff'];
-};
-
-const START_TIMEOUT_MS = 30_000;
-const CHECK_TIMEOUT_MS = 60_000;
+const SEND_STDOUT = 256 * 1024;
+const INTERACTOR_MESSAGE_CHARS = 2000;
 const COMPILE_LOG_CHARS = 256 * 1024;
 const PRIME_MS = 100;
 const SETTLE_MS = 150;
@@ -38,50 +30,42 @@ const WARM_PROGRAMS = 4;
 
 const warmPrograms = new Map<string, WebAssembly.Module>();
 
-function runCase(control: Control, module: WebAssembly.Module, request: RunRequest, test: TestCase, stopAfterMs: number | null = null): Promise<CaseRun> {
-  const w = new Worker(new URL('../workers/run.worker.ts', import.meta.url), { type: 'module' });
-  const empty = new Uint8Array(0);
-  const blank: CaseRun = {
-    exit: 0, trap: null, wallMs: 0, memoryBytes: 0, timedOut: false, error: null,
-    stdout: empty, stderr: empty, stdoutBytes: 0, check: null, diff: null,
-  };
-  return new Promise((resolve) => {
-    let startedAt = 0;
-    const finish = (r: Partial<CaseRun>) => {
-      clearTimeout(timer);
-      w.terminate();
-      control.abort = null;
-      resolve({ ...blank, ...r });
-    };
-    let timer = setTimeout(() => finish({ error: `the program did not start within ${START_TIMEOUT_MS / 1000} s` }), START_TIMEOUT_MS);
-    control.abort = () => finish({ error: 'cancelled' });
-    w.onmessage = (e: MessageEvent<RunnerMessage>) => {
-      const m = e.data;
-      if (m.type === 'started') {
-        clearTimeout(timer);
-        startedAt = performance.now();
-        timer = stopAfterMs === null
-          ? setTimeout(() => finish({ timedOut: true, wallMs: Math.round(performance.now() - startedAt) }), killAfterMs(request.timeLimitMs))
-          : setTimeout(() => finish({}), stopAfterMs);
-      } else if (m.type === 'finished') {
-        clearTimeout(timer);
-        timer = setTimeout(() => finish({ error: `comparing the output took longer than ${CHECK_TIMEOUT_MS / 1000} s` }), CHECK_TIMEOUT_MS);
-      } else {
-        finish(m);
-      }
-    };
-    w.onerror = (e) => finish({ error: e.message || 'the runner worker crashed' });
-    const text = test.input.replace(/\r\n/g, '\n');
-    const job: RunJob = {
-      module,
-      input: new TextEncoder().encode(text && !text.endsWith('\n') ? `${text}\n` : text),
-      outputLimit: stopAfterMs === null ? LIMITS.outputBytes : PRIME_OUTPUT_BYTES,
-      expected: stopAfterMs === null ? test.expected : null,
-      checker: request.checker,
-      eps: request.eps,
-    };
-    w.postMessage(job);
+const caseInput = (test: TestCase) => {
+  const text = test.input.replace(/\r\n/g, '\n');
+  return new TextEncoder().encode(text && !text.endsWith('\n') ? `${text}\n` : text);
+};
+
+function runCase(control: Control, module: WebAssembly.Module, request: RunRequest, test: TestCase, stopAfterMs: number | null = null): Promise<ProgramRun> {
+  const program = startProgram(plainJob({
+    module,
+    input: caseInput(test),
+    outputLimit: stopAfterMs === null ? LIMITS.outputBytes : PRIME_OUTPUT_BYTES,
+    keepStdout: SEND_STDOUT,
+    expected: stopAfterMs === null ? test.expected : null,
+    checker: request.checker,
+    eps: request.eps,
+  }), { killAfterMs: killAfterMs(request.timeLimitMs), stopAfterMs });
+  control.abort = () => program.stop({ error: 'cancelled' });
+  return program.done.finally(() => {
+    control.abort = null;
   });
+}
+
+async function interact(control: Control, module: WebAssembly.Module, interactor: WebAssembly.Module, request: RunRequest, test: TestCase) {
+  const job = { input: new Uint8Array(0), outputLimit: LIMITS.outputBytes, keepStdout: SEND_STDOUT, expected: null, checker: request.checker, eps: request.eps };
+  const files = { 'input.txt': caseInput(test), 'answer.txt': new TextEncoder().encode(test.expected ?? '') };
+  const run = startInteraction(
+    plainJob({ ...job, module }),
+    plainJob({ ...job, module: interactor, files }),
+    { killAfterMs: killAfterMs(request.timeLimitMs), stopAfterMs: null },
+  );
+  control.abort = () => {
+    run.program.stop({ error: 'cancelled' });
+    run.interactor.stop({ error: 'cancelled' });
+  };
+  const [program, judge] = await Promise.all([run.program.done, run.interactor.done]);
+  control.abort = null;
+  return { program, judge };
 }
 
 const tail = (s: string, n: number): [string, boolean] => (s.length <= n ? [s, false] : [`…${s.slice(-n)}`, true]);
@@ -104,24 +88,50 @@ async function warmUp(control: Control, key: string | null, wasm: Uint8Array, re
   return module;
 }
 
-async function judgeCase(control: Control, module: WebAssembly.Module, request: RunRequest, test: TestCase): Promise<CaseResult> {
-  const raw = await runCase(control, module, request, test);
+interface Judged {
+  verdict: Verdict;
+  reason: string;
+  checkMessage: string | null;
+  diff: CaseResult['diff'];
+}
+
+const judged = (verdict: Verdict, reason: string, checkMessage: string | null = null): Judged => ({ verdict, reason, checkMessage, diff: null });
+
+function checkedVerdict(raw: ProgramRun, failed: ReturnType<typeof classify>, test: TestCase): Judged {
+  if (failed) return judged(failed.verdict, failed.reason);
+  if (test.expected === null) return judged('RAN', 'no expected output to compare against');
+  if (!raw.check) return judged('IE', 'the output was not compared');
+  return { ...judged(raw.check.ok ? 'AC' : 'WA', '', raw.check.message), diff: raw.diff };
+}
+
+function interactiveVerdict(raw: ProgramRun, judge: ProgramRun, failed: ReturnType<typeof classify>): Judged {
+  const message = new TextDecoder().decode(judge.stderr).trim().slice(0, INTERACTOR_MESSAGE_CHARS) || null;
+  if (raw.stuck || judge.stuck) {
+    return judged('ILE', 'your program and the interactor were both waiting for the other; flush after each line you print (endl or fflush(stdout))');
+  }
+  const rejected = !judge.error && !judge.timedOut && !judge.trap && (judge.exit === 1 || judge.exit === 2);
+  const wrong = judged('WA', `the interactor rejected the answer (exit code ${judge.exit})`, message);
+  if (rejected && judge.endedAt <= raw.endedAt) return wrong;
+  if (failed) return judged(failed.verdict, failed.reason);
+  if (rejected) return wrong;
+  if (judge.error === 'cancelled') return judged('SKIP', 'cancelled');
+  if (judge.error) return judged('IE', `the interactor failed: ${judge.error}`, message);
+  if (judge.timedOut) return judged('IE', 'the interactor ran past the time limit', message);
+  if (judge.trap) return judged('IE', `the interactor crashed: ${judge.trap.message}`, message);
+  if (judge.exit !== 0) return judged('IE', `the interactor exited with code ${judge.exit}`, message);
+  return judged('AC', '', message);
+}
+
+async function judgeCase(control: Control, module: WebAssembly.Module, interactor: WebAssembly.Module | null, request: RunRequest, test: TestCase): Promise<CaseResult> {
+  const { program: raw, judge } = interactor
+    ? await interact(control, module, interactor, request, test)
+    : { program: await runCase(control, module, request, test), judge: null };
   const decoder = new TextDecoder();
   const stdout = decoder.decode(raw.stdout);
   const stderr = decoder.decode(raw.stderr);
   const memoryKb = programMemoryKb(raw.memoryBytes, request.memoryLimitMb);
   const failed = classify({ ...raw, memoryKb, stderr }, request.timeLimitMs, request.memoryLimitMb);
-  let verdict: Verdict;
-  let reason = '';
-  let checkMessage: string | null = null;
-  let diff: CaseResult['diff'] = null;
-  if (failed) ({ verdict, reason } = failed);
-  else if (test.expected === null) [verdict, reason] = ['RAN', 'no expected output to compare against'];
-  else if (raw.check) {
-    verdict = raw.check.ok ? 'AC' : 'WA';
-    checkMessage = raw.check.message;
-    diff = raw.diff;
-  } else [verdict, reason] = ['IE', 'the output was not compared'];
+  const { verdict, reason, checkMessage, diff } = judge ? interactiveVerdict(raw, judge, failed) : checkedVerdict(raw, failed, test);
   const [shownStderr, stderrTruncated] = tail(stderr, LIMITS.shownStderrChars);
   return {
     id: test.id,
@@ -137,6 +147,21 @@ async function judgeCase(control: Control, module: WebAssembly.Module, request: 
     stderrTruncated,
     diff,
   };
+}
+
+async function compileInteractor(control: Control, request: RunRequest): Promise<WebAssembly.Module> {
+  const source = fileText(request.files, INTERACTOR);
+  if (source === undefined) throw new Error(`an interactive problem needs a file named ${INTERACTOR}; make it with + beside the editor tabs`);
+  const job = compile(source, clangArgs(request.memoryLimitMb, request.std, INTERACTOR), INTERACTOR);
+  control.abort = job.cancel;
+  const built = await job.result;
+  control.abort = null;
+  if (control.cancelled) throw new Error('cancelled');
+  if (!built.ok || !built.wasm) {
+    const first = built.log.split('\n').find((line) => /error:/.test(line));
+    throw new Error(`${INTERACTOR} did not compile${first ? `: ${first.trim()}` : built.reason ? `: ${built.reason}` : ''}`);
+  }
+  return WebAssembly.compile(built.wasm as BufferSource);
 }
 
 async function execute(control: Control, request: RunRequest, emit: (event: RunEvent) => void) {
@@ -177,11 +202,13 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
       emit({ type: 'finished', summary: { verdict: 'CE', passed: 0, total: request.tests.length, maxTimeMs: 0, maxMemoryKb: 0, firstFailed: null } });
       return;
     }
+    const interactive = request.checker === 'interactive';
+    const interactor = interactive ? await compileInteractor(control, request) : null;
     const results: CaseResult[] = [];
     const startedAt = performance.now();
     const [first] = request.tests;
     if (first) emit({ type: 'caseStarted', id: first.id });
-    const module = await warmUp(control, compiled.key, compiled.wasm, request);
+    const module = interactive ? await WebAssembly.compile(compiled.wasm as BufferSource) : await warmUp(control, compiled.key, compiled.wasm, request);
     for (const test of request.tests) {
       let result: CaseResult;
       if (control.cancelled) result = { id: test.id, verdict: 'SKIP', reason: 'cancelled' };
@@ -189,7 +216,7 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
         result = { id: test.id, verdict: 'SKIP', reason: `not run: a run stops starting new cases after ${LIMITS.runBudgetMs / 60_000} minutes` };
       } else {
         if (test !== first) emit({ type: 'caseStarted', id: test.id });
-        result = await judgeCase(control, module, request, test);
+        result = await judgeCase(control, module, interactor, request, test);
       }
       results.push(result);
       emit({ type: 'caseFinished', result });

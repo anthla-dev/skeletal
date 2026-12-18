@@ -14,6 +14,7 @@ export interface SeedProblem {
   timeLimitMs?: number;
   memoryLimitMb?: number;
   std?: 'c++20' | 'c++23';
+  checker?: string;
   files?: Record<string, string>;
 }
 
@@ -29,7 +30,7 @@ export function record(problem: SeedProblem) {
       name: problem.name ?? 'E2E',
       time_limit_ms: problem.timeLimitMs ?? 2000,
       memory_limit_mb: problem.memoryLimitMb ?? 256,
-      checker: 'tokens',
+      checker: problem.checker ?? 'tokens',
       eps: 1e-6,
       std: problem.std ?? 'c++23',
       source: problem.source,

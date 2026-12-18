@@ -13,6 +13,10 @@ const fake = vi.hoisted(() => ({
   scheduled: 0,
   runs: [] as { tests: string[]; emit: (event: unknown) => void; cancelled: boolean }[],
   downloads: [] as { name: string; text: string }[],
+  stresses: [] as { emit: (event: unknown) => void; cancelled: boolean }[],
+  claims: [] as { onChange: (writer: boolean) => void; steal: boolean }[],
+  writer: [] as boolean[],
+  latest: undefined as unknown,
   live: {
     calls: [] as string[],
     report: (_checked: { source: string; std: string; diagnostics: unknown[] }) => {},
@@ -38,7 +42,9 @@ vi.mock('./storage', async (original) => ({
     fake.local.set(key, structuredClone(value));
     fake.writes.push({ key, value });
   },
-  createSaver: () => ({ schedule: () => { fake.scheduled++; }, flush: () => {}, hide: () => {} }),
+  createSaver: () => ({ schedule: () => { fake.scheduled++; }, flush: () => {}, hide: () => {}, setWriter: (on: boolean) => fake.writer.push(on) }),
+  claimWriter: (onChange: (writer: boolean) => void, steal = false) => fake.claims.push({ onChange, steal }),
+  loadSavedWorkspace: async () => ({ available: true, saved: fake.latest, fromBackup: false }),
 }));
 
 vi.mock('./judge', () => ({
@@ -46,6 +52,15 @@ vi.mock('./judge', () => ({
     const run = { tests: request.tests.map((t) => t.id), emit: onEvent, cancelled: false };
     fake.runs.push(run);
     return { cancel: () => { run.cancelled = true; } };
+  },
+}));
+
+vi.mock('./stress', () => ({
+  startStress: (_request: unknown, onEvent: (event: unknown) => void) => {
+    const stress = { emit: onEvent, cancelled: false };
+    fake.stresses.push(stress);
+    onEvent({ type: 'compiling' });
+    return { cancel: () => { stress.cancelled = true; } };
   },
 }));
 
@@ -72,6 +87,10 @@ beforeEach(() => {
   fake.runs = [];
   fake.downloads = [];
   fake.live.calls = [];
+  fake.stresses = [];
+  fake.claims = [];
+  fake.writer = [];
+  fake.latest = undefined;
   vi.stubGlobal('window', { innerWidth: WIDTH, addEventListener: () => {} });
   vi.stubGlobal('document', { addEventListener: () => {}, visibilityState: 'visible' });
 });
@@ -323,6 +342,70 @@ describe('workspace', () => {
     expect(fake.live.calls.at(-1)).toBe('enable false');
     w.newProblem();
     expect(w.diagnostics.get()).toEqual([]);
+  });
+
+  it('stress tests: shows progress, turns a failing input into a case and runs it, and stops on request', () => {
+    const w = createWorkspace(NOTHING_SAVED);
+    w.layout.set({ ...w.layout.get(), right: { ...w.layout.get().right, open: false } });
+    w.stressTest();
+    expect(isVisible(w.layout.get(), 'cases')).toBe(true);
+    expect(w.stress.get().phase).toBe('compiling');
+    expect(fake.live.calls).toContain('hold true');
+    fake.stresses[0]!.emit({ type: 'progress', runs: 7 });
+    expect(w.stress.get()).toMatchObject({ phase: 'running', runs: 7 });
+    fake.stresses[0]!.emit({ type: 'found', run: 8, input: '3\n1 2 3\n', expected: '6\n', verdict: 'WA', reason: 'expected 6, found 5' });
+    expect(w.problem.get().tests.at(-1)).toMatchObject({ input: '3\n1 2 3\n', expected: '6\n' });
+    expect(w.stress.get().message).toBe('Stress run 8: Wrong answer: expected 6, found 5. Its input is now Case 2, with brute.cpp’s output as expected.');
+    expect(fake.runs.at(-1)!.tests).toEqual([w.problem.get().tests[1]!.id]);
+
+    w.stressTest();
+    fake.stresses[1]!.emit({ type: 'progress', runs: 2 });
+    w.stop();
+    expect(fake.stresses[1]!.cancelled).toBe(true);
+    expect(w.stress.get()).toMatchObject({ phase: 'done', message: 'Stopped after 2 matching runs' });
+    fake.stresses[1]!.emit({ type: 'passed', runs: 2, ms: 10 });
+    expect(w.stress.get().message).toBe('Stopped after 2 matching runs');
+
+    w.stressTest();
+    w.runCases('all');
+    expect(fake.stresses[2]!.cancelled).toBe(true);
+  });
+
+  it('keeps a failing stress input in a file when the cases are full', () => {
+    const w = createWorkspace(NOTHING_SAVED);
+    while (w.problem.get().tests.length < 20) w.addCase();
+    w.stressTest();
+    fake.stresses[0]!.emit({ type: 'found', run: 1, input: 'boom', expected: null, verdict: 'IE', reason: 'brute.cpp: crashed' });
+    expect(w.problem.get().files['stress-in']).toBe('boom');
+    expect(w.tabs.get().active).toBe('stress-in');
+    expect(w.stress.get().message).toBe('Stress run 1: brute.cpp: crashed. Test cases is full, so its input is in the file stress-in.');
+    expect(fake.runs).toHaveLength(0);
+  });
+
+  it('saves from one tab at a time, and loads what the other tab saved when this one takes over', async () => {
+    const w = createWorkspace(NOTHING_SAVED);
+    expect(fake.claims).toHaveLength(1);
+    expect(fake.claims[0]!.steal).toBe(false);
+    fake.claims[0]!.onChange(false);
+    expect(w.saveStatus.get()).toBe('elsewhere');
+    expect(fake.writer).toEqual([false]);
+    w.edit({ source: 'mine' });
+    w.runCases('all');
+    fake.latest = toSaved({ ...freshProblem('theirs'), name: 'Theirs' }, 5);
+    w.takeOver();
+    expect(fake.claims[1]!.steal).toBe(true);
+    fake.claims[1]!.onChange(true);
+    await vi.waitFor(() => expect(w.problem.get().source).toBe('theirs'));
+    expect(w.problem.get().name).toBe('Theirs');
+    expect(w.saveStatus.get()).toBe('saved');
+    expect(fake.writer).toEqual([false, true]);
+    expect(fake.runs[0]!.cancelled).toBe(true);
+    expect(w.generation.get()).toBe(1);
+  });
+
+  it('starts out unsaved and asks for no lock when the browser won’t store anything', () => {
+    createWorkspace({ available: false, saved: undefined, fromBackup: false });
+    expect(fake.claims).toHaveLength(0);
   });
 
   it('lets the terminal read and write the problem', () => {
