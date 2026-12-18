@@ -29,7 +29,7 @@ const CHEVRONS: Record<AreaId, { open: IconName; closed: IconName }> = {
   bottom: { open: 'chevron-down', closed: 'chevron-up' },
 };
 
-const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1);
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function Area({ id, area, dragging, hint, renderView, actions, badge, onSelect, onToggle, onDragStart, onDragEnd, onHint, onDrop, onMenu }: Props) {
   const strip = id !== 'bottom' && !area.open;

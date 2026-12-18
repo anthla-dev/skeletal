@@ -2,9 +2,15 @@ export const OVERFLOW_FLAG = '__skeletal_stack_overflow';
 
 class Reader {
   constructor(readonly b: Uint8Array, public p = 0) {}
+  peek(): number {
+    const b = this.b[this.p];
+    if (b === undefined) throw new Error('unexpected end of module');
+    return b;
+  }
   byte(): number {
-    if (this.p >= this.b.length) throw new Error('unexpected end of module');
-    return this.b[this.p++];
+    const b = this.peek();
+    this.p++;
+    return b;
   }
   u32(): number {
     let result = 0, shift = 0, x: number;
@@ -74,7 +80,7 @@ function globalValue(wasm: Uint8Array, globalStart: number, index: number): numb
 }
 
 function skipBlockType(r: Reader): void {
-  const t = r.b[r.p];
+  const t = r.peek();
   if (t === 0x40 || (t >= 0x6f && t <= 0x7f)) r.p++;
   else r.skipLeb();
 }
@@ -121,7 +127,7 @@ function instrumentBody(body: Uint8Array, sp: number, check: number[]): { bytes:
     const op = r.byte();
     let isSpWrite = false;
     if (op === 0x24) { const idx = r.u32(); isSpWrite = idx === sp; } else skipImmediates(r, op);
-    for (let i = start; i < r.p; i++) out.push(body[i]);
+    out.push(...body.subarray(start, r.p));
     if (isSpWrite) { out.push(...check); inserted++; }
   }
   return { bytes: out, inserted };

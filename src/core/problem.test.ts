@@ -24,7 +24,7 @@ describe('problem changes', () => {
   it('adds, edits and removes cases, up to the limit', () => {
     let p = withCase(freshProblem(START), 'x');
     p = withCaseChanged(p, 'x', { input: '5\n' });
-    expect(p.tests.map((t) => [t.id, t.input])).toEqual([[p.tests[0].id, ''], ['x', '5\n']]);
+    expect(p.tests.map((t) => [t.id, t.input])).toEqual([[p.tests[0]!.id, ''], ['x', '5\n']]);
     expect(withoutCase(p, 'x').tests).toHaveLength(1);
     for (let i = 0; i < 30; i++) p = withCase(p, `c${i}`);
     expect(p.tests).toHaveLength(LIMITS.maxCases);

@@ -109,10 +109,10 @@ describe('workspace', () => {
     w.layout.set({ ...w.layout.get(), right: { ...w.layout.get().right, open: false }, bottom: { ...w.layout.get().bottom, active: 'terminal' } });
     w.runCases('all');
     expect(fake.runs).toHaveLength(1);
-    expect(fake.runs[0].tests).toEqual(w.problem.get().tests.map((t) => t.id));
+    expect(fake.runs[0]!.tests).toEqual(w.problem.get().tests.map((t) => t.id));
     expect(w.run.get().phase).toBe('compiling');
     expect(isVisible(w.layout.get(), 'cases')).toBe(true);
-    fake.runs[0].emit(compiled(false));
+    fake.runs[0]!.emit(compiled(false));
     expect(isVisible(w.layout.get(), 'output')).toBe(true);
     expect(w.run.get().compile?.ok).toBe(false);
   });
@@ -122,13 +122,13 @@ describe('workspace', () => {
     w.runCases('all');
     w.runCases('all');
     expect(fake.runs.map((r) => r.cancelled)).toEqual([true, false]);
-    fake.runs[0].emit(compiled(false));
+    fake.runs[0]!.emit(compiled(false));
     expect(w.run.get().compile).toBeNull();
-    fake.runs[1].emit(compiled(true));
-    fake.runs[1].emit(finished);
+    fake.runs[1]!.emit(compiled(true));
+    fake.runs[1]!.emit(finished);
     expect(w.run.get().phase).toBe('done');
     w.stop();
-    expect(fake.runs[1].cancelled).toBe(false);
+    expect(fake.runs[1]!.cancelled).toBe(false);
   });
 
   it('neither runs nor shows a panel that is turned off', () => {
@@ -140,7 +140,7 @@ describe('workspace', () => {
     w.setViewEnabled('cases', true);
     w.setViewEnabled('output', false);
     w.runCases('all');
-    fake.runs[0].emit(compiled(false));
+    fake.runs[0]!.emit(compiled(false));
     expect(w.layout.get().bottom.views).toEqual(['terminal']);
     expect(w.showView('output')).toBe(false);
     expect(w.showView('files')).toBe(true);
@@ -151,10 +151,10 @@ describe('workspace', () => {
     w.runCases('all');
     w.setViewEnabled('output', false);
     w.setViewEnabled('output', true);
-    expect(fake.runs[0].cancelled).toBe(false);
+    expect(fake.runs[0]!.cancelled).toBe(false);
     w.setViewEnabled('cases', false);
-    expect(fake.runs[0].cancelled).toBe(true);
-    fake.runs[0].emit({ type: 'failed', message: 'cancelled' });
+    expect(fake.runs[0]!.cancelled).toBe(true);
+    fake.runs[0]!.emit({ type: 'failed', message: 'cancelled' });
     expect(w.run.get().phase).toBe('done');
     w.setViewEnabled('terminal', false);
     w.layout.set({ ...w.layout.get(), bottom: { ...w.layout.get().bottom, open: false } });
@@ -182,13 +182,13 @@ describe('workspace', () => {
     w.newFile();
     w.runCases('all');
     w.newProblem();
-    expect(fake.runs[0].cancelled).toBe(true);
+    expect(fake.runs[0]!.cancelled).toBe(true);
     expect(w.run.get().phase).toBe('idle');
     expect([w.problem.get().name, w.problem.get().source, w.problem.get().files]).toEqual(['', defaultTemplate(4), {}]);
     expect(w.tabs.get()).toEqual({ open: [], active: 'main.cpp' });
     expect(w.generation.get()).toBe(1);
     expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(4)));
-    fake.runs[0].emit(compiled(true));
+    fake.runs[0]!.emit(compiled(true));
     expect(w.run.get().compile).toBeNull();
   });
 
@@ -213,11 +213,11 @@ describe('workspace', () => {
   it('adds a case and runs one case, or nothing when it is gone', () => {
     const w = createWorkspace(NOTHING_SAVED);
     const id = w.addCase();
-    expect(w.problem.get().tests.map((t) => t.id)).toEqual([w.problem.get().tests[0].id, id]);
+    expect(w.problem.get().tests.map((t) => t.id)).toEqual([w.problem.get().tests[0]!.id, id]);
     w.runCases({ caseId: 'missing' });
     expect(fake.runs).toHaveLength(0);
     w.runCases({ caseId: id });
-    expect(fake.runs[0].tests).toEqual([id]);
+    expect(fake.runs[0]!.tests).toEqual([id]);
   });
 
   it('makes no more files than the limit allows', () => {
@@ -245,13 +245,13 @@ describe('workspace', () => {
 
   it('copies a case’s output into its expected output only once it has run', () => {
     const w = createWorkspace(NOTHING_SAVED);
-    const id = w.problem.get().tests[0].id;
+    const id = w.problem.get().tests[0]!.id;
     w.copyOutputToExpected(id);
-    expect(w.problem.get().tests[0].expected).toBe('');
+    expect(w.problem.get().tests[0]!.expected).toBe('');
     w.runCases('all');
-    fake.runs[0].emit({ type: 'caseFinished', result: { id, verdict: 'RAN', reason: '', stdout: '42\n' } });
+    fake.runs[0]!.emit({ type: 'caseFinished', result: { id, verdict: 'RAN', reason: '', stdout: '42\n' } });
     w.copyOutputToExpected(id);
-    expect(w.problem.get().tests[0].expected).toBe('42\n');
+    expect(w.problem.get().tests[0]!.expected).toBe('42\n');
     w.removeCase(id);
     expect(w.run.get().cases[id]).toBeUndefined();
   });
@@ -271,8 +271,8 @@ describe('workspace', () => {
     w.edit({ name: 'A. Watermelon', source: 'code' });
     w.download();
     expect(fake.downloads).toHaveLength(1);
-    expect(fake.downloads[0].text).toBe('code');
-    expect(fake.downloads[0].name).toMatch(/\.cpp$/);
+    expect(fake.downloads[0]!.text).toBe('code');
+    expect(fake.downloads[0]!.name).toMatch(/\.cpp$/);
   });
 
   it('lets the terminal read and write the problem', () => {

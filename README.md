@@ -122,7 +122,7 @@ Then open the terminal and run `g++ main.cpp -o main && ./main`, type an input a
 
 ### Deploying automatically from GitHub
 
-Every push to `main` runs `.github/workflows/deploy.yml` on GitHub Actions. It installs the dependencies, runs the tests, and deploys. If a test fails, nothing is deployed. Pushes that change only `README.md` or `LICENSE` don't deploy. To deploy by hand, open the repository's **Actions** tab, choose **Deploy**, then **Run workflow**.
+Every push to `main` runs `.github/workflows/deploy.yml` on GitHub Actions. It installs the dependencies, runs the linter and the tests, and deploys. If either fails, nothing is deployed. Pushes that change only `README.md` or `LICENSE` don't deploy. To deploy by hand, open the repository's **Actions** tab, choose **Deploy**, then **Run workflow**.
 
 The workflow needs two repository secrets. Set them up once:
 
@@ -136,9 +136,27 @@ The workflow needs two repository secrets. Set them up once:
 
 3. On GitHub, open the repository's **Settings → Secrets and variables → Actions** and add two repository secrets: `CLOUDFLARE_API_TOKEN` with the token, and `CLOUDFLARE_ACCOUNT_ID` with the account ID.
 
+### Checking a pull request
+
+Every pull request runs `.github/workflows/ci.yml`: the linter, the type check, the tests and a build. When the pull request comes from a branch of this repository, it also uploads the build as a preview and puts the preview's address in the run's summary, under **Actions**. The live site isn't touched. Pull requests from forks get the checks but no preview, because GitHub doesn't give forks the Cloudflare secrets.
+
+Both workflows keep `public/clang` in GitHub's cache, so the compiler is compressed and the headers are precompiled only when the compiler, `src/workers/stdc++.h` or `scripts/prepare-clang.mjs` changes.
+
+Dependabot (`.github/dependabot.yml`) opens a pull request each week for newer npm packages and GitHub Actions, so each update goes through the same checks.
+
 ### Publishing changes
 
 Push to `main`, and the workflow deploys the change. Running `npm run deploy` on your own machine still works too.
+
+Before pushing, the same checks the workflows run are:
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+```
+
+`npm run lint` runs oxlint (`.oxlintrc.json`) with its correctness rules and the React rules that come from the React Compiler, which catch hooks called conditionally, values mutated during render and effects with wrong dependencies.
 
 To check a change online first without touching the live site, upload it as a preview. Build it:
 
@@ -269,6 +287,8 @@ State lives in stores (`src/services/store.ts`). `src/services/workspace.ts` mak
 
 Each failure says what to do instead. To add a rule, add a test there.
 
+TypeScript runs with `noUncheckedIndexedAccess`, so reading `list[i]` or a regular expression's group gives a value that may be missing, and the code must say what happens then. Most of what Skeletal parses comes from what someone typed: terminal commands, compiler flags, test cases and Compiler Explorer's answers.
+
 ## Project layout
 
 | Path | What it is |
@@ -298,7 +318,10 @@ Each failure says what to do instead. To add a rule, add a test there.
 | `src/**/*.test.ts` | Tests, each next to the code it tests. `fuzz.test.ts` throws random input at every parser and loader, `stackcheck.test.ts` and `toolchain.test.ts` compile real programs, and the tests in `src/services/` stand in small fakes for the compiler, the workers, the browser's storage and Compiler Explorer. The React components, the workers and the real Compiler Explorer are checked only by hand in a browser |
 | `public/_headers` | Cloudflare rules: the security headers and cross-origin isolation for every page, and a year-long cache for the compiler |
 | `wrangler.toml` | Cloudflare Pages project name and output folder |
-| `.github/workflows/deploy.yml` | Tests and deploys every push to `main` |
+| `.github/workflows/deploy.yml` | Lints, tests and deploys every push to `main` |
+| `.github/workflows/ci.yml` | Lints, type-checks, tests and builds every pull request, and uploads a preview |
+| `.github/dependabot.yml` | Weekly pull requests for newer npm packages and GitHub Actions |
+| `.oxlintrc.json` | The linter's rules |
 
 ## Not supported yet
 

@@ -6,7 +6,7 @@ export interface Command {
 
 interface Step {
   command: Command;
-  then: '&&' | ';' | null;
+  operator: '&&' | ';' | null;
 }
 
 type Token = { op: string } | { word: string };
@@ -32,8 +32,7 @@ function tokenize(line: string): Token[] | string {
       continue;
     }
     let word = '';
-    while (i < line.length && !' \t;<>|&'.includes(line[i])) {
-      const ch = line[i];
+    for (let ch = line[i]; ch !== undefined && !' \t;<>|&'.includes(ch); ch = line[i]) {
       if (ch === "'") {
         const end = line.indexOf("'", i + 1);
         if (end < 0) return 'unmatched quote';
@@ -65,14 +64,18 @@ export function parse(line: string): Step[] | { error: string } {
   if (typeof tokens === 'string') return { error: tokens };
   const steps: Step[] = [];
   let command: Command = { argv: [], stdin: null, stdout: null };
-  const close = (then: Step['then']) => {
-    if (!command.argv.length) return command.stdin || command.stdout || then ? 'missing command' : null;
-    steps.push({ command, then });
+  const close = (operator: Step['operator']) => {
+    if (!command.argv.length) return command.stdin || command.stdout || operator ? 'missing command' : null;
+    steps.push({ command, operator });
     command = { argv: [], stdin: null, stdout: null };
     return null;
   };
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
+  let skip = false;
+  for (const [i, t] of tokens.entries()) {
+    if (skip) {
+      skip = false;
+      continue;
+    }
     if ('word' in t) {
       command.argv.push(t.word);
       continue;
@@ -82,7 +85,7 @@ export function parse(line: string): Step[] | { error: string } {
       if (!target || !('word' in target)) return { error: `syntax error near ${t.op}` };
       if (t.op === '<') command.stdin = target.word;
       else command.stdout = { file: target.word, append: t.op === '>>' };
-      i++;
+      skip = true;
       continue;
     }
     if (t.op === '&&' || t.op === ';') {
@@ -95,6 +98,6 @@ export function parse(line: string): Step[] | { error: string } {
   }
   const err = close(null);
   if (err) return { error: err };
-  if (steps.length && steps[steps.length - 1].then === '&&') return { error: 'syntax error: nothing after &&' };
+  if (steps.at(-1)?.operator === '&&') return { error: 'syntax error: nothing after &&' };
   return steps;
 }

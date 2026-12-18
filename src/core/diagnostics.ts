@@ -18,10 +18,10 @@ export function parseDiagnostics(log: string): Diagnostic[] {
     const m = LINE.exec(raw.trim());
     if (!m) continue;
     out.push({
-      line: +m[1],
+      line: +m[1]!,
       column: +(m[2] ?? 1),
       severity: /warning\s*:/.test(raw) ? 'warning' : 'error',
-      message: m[3].trim().slice(0, MAX_MESSAGE_CHARS),
+      message: m[3]!.trim().slice(0, MAX_MESSAGE_CHARS),
     });
   }
   return out.slice(0, MAX_DIAGNOSTICS);

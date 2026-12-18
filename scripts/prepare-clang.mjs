@@ -66,7 +66,7 @@ if (!fresh) {
         { stdout: sink, stderr: sink },
       );
     } catch (err) {
-      throw new Error(`precompiling bits/stdc++.h for ${std} failed: ${err}\n${log}`);
+      throw new Error(`precompiling bits/stdc++.h for ${std} failed: ${err}\n${log}`, { cause: err });
     }
     const deps = Buffer.from(built['out.d']).toString().replace(/\\\n/g, ' ').split(/\s+/).filter((d) => d.startsWith('/'));
     for (const dep of deps) for (const n of sources.get(dep)?.toString('latin1').match(/\b[A-Z][A-Z0-9_]*\b/g) ?? []) names.add(n);

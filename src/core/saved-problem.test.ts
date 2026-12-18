@@ -62,7 +62,7 @@ describe('restoreProblem', () => {
     const files = { in1: '1\n', 'a/b': 'x', '..': 'y', big: 'z'.repeat(5 * 1024 * 1024), num: 5 };
     const p = restoreProblem(saved({ source: '', tests: [], files }), fresh)!;
     expect(Object.keys(p.files)).toEqual(['in1', 'big']);
-    expect(p.files.big.length).toBe(4 * 1024 * 1024);
+    expect(p.files.big!.length).toBe(4 * 1024 * 1024);
     expect(restoreProblem(saved({ source: '', tests: [] }), fresh)!.files).toEqual({});
   });
 
@@ -97,7 +97,7 @@ describe('restoreProblem', () => {
     const tests = Array.from({ length: LIMITS.maxCases + 5 }, (_, i) => ({ id: `c${i}`, input: String(i), expected: '' }));
     const p = restoreProblem(saved({ source: '', tests }), fresh)!;
     expect(p.tests).toHaveLength(LIMITS.maxCases);
-    expect(p.tests[0].id).toBe('c0');
+    expect(p.tests[0]!.id).toBe('c0');
   });
 });
 

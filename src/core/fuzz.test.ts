@@ -42,7 +42,7 @@ function randomValue(r: () => number, depth = 0): unknown {
       const o: Record<string, unknown> = {};
       const keys = ['format', 'problem', 'name', 'source', 'tests', 'files', 'id', 'input', 'expected', 'checker', 'eps', 'std',
         'time_limit_ms', 'memory_limit_mb', 'views', 'active', 'open', 'size', 'left', 'right', 'bottom', 'constructor', 'in1'];
-      for (let i = Math.floor(r() * 6); i > 0; i--) o[keys[Math.floor(r() * keys.length)]] = randomValue(r, depth + 1);
+      for (let i = Math.floor(r() * 6); i > 0; i--) o[keys[Math.floor(r() * keys.length)]!] = randomValue(r, depth + 1);
       if (r() < 0.2) Object.defineProperty(o, '__proto__', { value: randomValue(r, depth + 1), enumerable: true });
       return o;
     }
@@ -67,7 +67,7 @@ describe('fuzz: g++ flags', () => {
   it('never throws, never writes over a source, and passes every other argument on', () => {
     const r = rng(2);
     for (let i = 0; i < 20000; i++) {
-      const argv = Array.from({ length: Math.floor(r() * 8) }, () => ALPHABET[Math.floor(r() * ALPHABET.length)]);
+      const argv = Array.from({ length: Math.floor(r() * 8) }, () => ALPHABET[Math.floor(r() * ALPHABET.length)]!);
       const plan = planCompile('g++', argv, ['brute.cpp', 'in1']);
       if ('error' in plan) continue;
       expect([SOURCE, 'brute.cpp']).toContain(plan.source);
@@ -129,8 +129,8 @@ describe('size limits', () => {
     const total = Object.values(p.files).reduce((n, t) => n + t.length, 0);
     expect(total).toBe(LIMITS.totalFileChars);
     expect(Math.max(...Object.values(p.files).map((t) => t.length))).toBe(LIMITS.fileChars);
-    expect(p.tests[0].input.length).toBe(LIMITS.caseChars);
-    expect(p.tests[0].expected!.length).toBe(LIMITS.caseChars);
+    expect(p.tests[0]!.input.length).toBe(LIMITS.caseChars);
+    expect(p.tests[0]!.expected!.length).toBe(LIMITS.caseChars);
     expect(p.name.length).toBe(LIMITS.nameChars);
   });
 

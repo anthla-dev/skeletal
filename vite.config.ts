@@ -25,7 +25,7 @@ const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-E
 
 const security = Object.fromEntries(
   readFileSync('public/_headers', 'utf8')
-    .split('\n/clang/*')[0]
+    .split('\n/clang/*')[0]!
     .split('\n')
     .map((line) => /^\s+([\w-]+):\s*(.+)$/.exec(line))
     .filter((m): m is RegExpExecArray => m !== null)

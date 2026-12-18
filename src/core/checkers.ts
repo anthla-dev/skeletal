@@ -65,9 +65,10 @@ function checkLines(expected: string, actual: string, strip: boolean): CheckResu
     while (al.length && al[al.length - 1] === '') al.pop();
   }
   for (let i = 0; i < Math.min(el.length, al.length); i++) {
-    if (el[i] !== al[i]) {
-      const hint = words(el[i]) === words(al[i]) ? ' (whitespace differs)' : '';
-      return fail(`line ${i + 1} differs${hint}: expected '${short(el[i])}', found '${short(al[i])}'`, i, i);
+    const e = el[i]!, a = al[i]!;
+    if (e !== a) {
+      const hint = words(e) === words(a) ? ' (whitespace differs)' : '';
+      return fail(`line ${i + 1} differs${hint}: expected '${short(e)}', found '${short(a)}'`, i, i);
     }
   }
   if (el.length !== al.length) {

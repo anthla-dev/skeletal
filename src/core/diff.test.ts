@@ -15,10 +15,10 @@ describe('diffWindow', () => {
   it('stops at the first and last lines', () => {
     const top = diffWindow(lines(5), lines(5), 0, 0);
     expect(top.rows.map((r) => r.expectedNo)).toEqual([1, 2, 3, 4, 5]);
-    expect(top.rows[0].anchor).toBe(true);
+    expect(top.rows[0]!.anchor).toBe(true);
     const end = diffWindow(lines(5), lines(5), 4, 4);
     expect(end.rows.map((r) => r.actualNo)).toEqual([1, 2, 3, 4, 5]);
-    expect(end.rows[4].anchor).toBe(true);
+    expect(end.rows[4]!.anchor).toBe(true);
   });
 
   it('counts lines without the final newline, and treats Windows newlines like Unix ones', () => {
@@ -42,9 +42,9 @@ describe('diffWindow', () => {
   });
 
   it('ignores trailing spaces and cuts very long lines', () => {
-    expect(diffWindow('a  \n', 'a\n', 0, 0).rows[0].differs).toBe(false);
-    const long = diffWindow(`${'x'.repeat(300)}\n`, 'y\n', 0, 0).rows[0].expected!;
+    expect(diffWindow('a  \n', 'a\n', 0, 0).rows[0]!.differs).toBe(false);
+    const long = diffWindow(`${'x'.repeat(300)}\n`, 'y\n', 0, 0).rows[0]!.expected!;
     expect([long.length, long.endsWith('…')]).toEqual([240, true]);
-    expect(diffWindow(`${'x'.repeat(240)}\n`, 'y\n', 0, 0).rows[0].expected).toBe('x'.repeat(240));
+    expect(diffWindow(`${'x'.repeat(240)}\n`, 'y\n', 0, 0).rows[0]!.expected).toBe('x'.repeat(240));
   });
 });

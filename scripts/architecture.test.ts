@@ -80,10 +80,11 @@ function layerOf(path: string): Layer {
   return first === 'core' || first === 'workers' || first === 'services' || first === 'ui' ? first : 'root';
 }
 
-const packageName = (spec: string) => (spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]);
+const packageName = (spec: string) => (spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0] ?? spec);
 
 function resolveLocal(from: string, spec: string): string | null {
-  const base = resolve(dirname(from), spec.split('?')[0]);
+  const [file = spec] = spec.split('?');
+  const base = resolve(dirname(from), file);
   return [base, `${base}.ts`, `${base}.tsx`].find((candidate) => existsSync(candidate) && statSync(candidate).isFile()) ?? null;
 }
 
@@ -115,7 +116,7 @@ function isReference(parent: Node | null, key: string) {
 function readSource(path: string): SourceFile {
   const source = readFileSync(path, 'utf8');
   const parsed = parseSync(path, source);
-  if (parsed.errors.length) throw new Error(`${rel(path)} does not parse: ${parsed.errors[0].message}`);
+  if (parsed.errors.length) throw new Error(`${rel(path)} does not parse: ${parsed.errors[0]?.message}`);
   const file: SourceFile = {
     path: rel(path),
     layer: layerOf(path),

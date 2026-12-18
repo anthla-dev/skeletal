@@ -7,6 +7,7 @@
     "dev": "npm run prepare-clang && vite",
     "build": "npm run prepare-clang && npm run typecheck && vite build",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "lint": "oxlint --deny-warnings",
     "prepare-clang": "node scripts/prepare-clang.mjs",
     "test": "vitest run",
     "deploy": "npm run build && npx --yes wrangler@4 pages deploy dist --project-name skeletal --branch main"
@@ -27,6 +28,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "oxc-parser": "^0.163.0",
+    "oxlint": "^1.98.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

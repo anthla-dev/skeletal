@@ -33,7 +33,8 @@ export const startingCode = (prefs: EditorPrefs) => prefs.template ?? defaultTem
 export function startPosition(code: string): { line: number; column: number } | null {
   const lines = code.split('\n');
   const i = lines.findIndex((l) => l.length > 0 && l.trim() === '');
-  return i < 0 ? null : { line: i + 1, column: lines[i].length + 1 };
+  const blank = lines[i];
+  return blank === undefined ? null : { line: i + 1, column: blank.length + 1 };
 }
 
 export const defaultPrefs = (fontSize: number): EditorPrefs => ({

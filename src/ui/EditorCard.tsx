@@ -15,7 +15,7 @@ function edgeAt(e: DragEvent<HTMLElement>): AreaId | null {
   const x = (e.clientX - r.left) / r.width;
   const y = (e.clientY - r.top) / r.height;
   const candidates: [AreaId, number][] = [['left', x], ['right', 1 - x], ['bottom', 1 - y]];
-  const [edge, distance] = candidates.sort((a, b) => a[1] - b[1])[0];
+  const [edge, distance] = candidates.reduce((best, c) => (c[1] < best[1] ? c : best));
   return distance < 0.34 ? edge : null;
 }
 

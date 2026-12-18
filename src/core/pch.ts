@@ -9,7 +9,7 @@ const ADDRESS_SANITIZER = /^-fsanitize=(.*,)?address(,|$)/;
 export function startsWithBitsInclude(source: string): boolean {
   let i = 0;
   while (i < source.length) {
-    const c = source[i];
+    const c = source.charAt(i);
     if (c === '﻿' || /\s/.test(c)) i++;
     else if (source.startsWith('//', i)) {
       const end = source.indexOf('\n', i);
@@ -28,13 +28,14 @@ export function startsWithBitsInclude(source: string): boolean {
 export function pchStandard(source: string, args: string[], standards: ReadonlySet<string>, headerNames: ReadonlySet<string>): string | null {
   let std: string | null = null;
   let optimize = '-O0';
-  for (let i = 2; i < args.length; i++) {
-    const a = args[i];
+  let i = 2;
+  const next = () => args[i++];
+  for (let a = next(); a !== undefined; a = next()) {
     if (a.startsWith('-std=')) std = a.slice('-std='.length);
     else if (a.startsWith('-O')) optimize = a;
     else if (CHANGES_HEADERS.test(a) || ADDRESS_SANITIZER.test(a)) return null;
     else if (/^-[DU]/.test(a)) {
-      const macro = (a.length > 2 ? a.slice(2) : args[++i] ?? '').split('=')[0];
+      const [macro = ''] = (a.length > 2 ? a.slice(2) : next() ?? '').split('=');
       if (!SAFE_MACRO.test(macro) || headerNames.has(macro)) return null;
     }
   }
