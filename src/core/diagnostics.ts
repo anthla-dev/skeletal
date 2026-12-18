@@ -3,6 +3,8 @@ import { SOURCE } from './files';
 export interface Diagnostic {
   line: number;
   column: number;
+  endLine?: number;
+  endColumn?: number;
   severity: 'error' | 'warning';
   message: string;
 }

@@ -56,7 +56,7 @@ The audit covered every path that reads text the user, a saved file or a running
 Not changed, and worth knowing:
 
 - Anything else served from the same origin could read the saved problem. Cloudflare Pages gives every project its own origin.
-- With the site open in two tabs, the last change saved wins.
+- With the site open in two tabs, only one saves: the first tab holds a Web Lock, and the other says so and saves nothing until you choose **Use this tab**, which loads what the first tab saved.
 - The workflows pin their GitHub Actions to commit hashes, so a moved tag can't change what runs. The Cloudflare token is given only to the deploy steps, after the tests, and pull requests from forks never receive it.
 
 ## Reporting a problem

@@ -15,6 +15,14 @@ const fake = vi.hoisted(() => ({
   downloads: [] as { name: string; text: string }[],
   stresses: [] as { emit: (event: unknown) => void; cancelled: boolean }[],
   claims: [] as { onChange: (writer: boolean) => void; steal: boolean }[],
+  clangd: [] as {
+    std: string;
+    source: string;
+    calls: string[];
+    version: number;
+    stopped: boolean;
+    on: { failed: (message: string) => void; diagnostics: (version: number, list: unknown[]) => void };
+  }[],
   writer: [] as boolean[],
   latest: undefined as unknown,
   live: {
@@ -64,6 +72,23 @@ vi.mock('./stress', () => ({
   },
 }));
 
+vi.mock('./clangd', () => ({
+  startClangd: (std: string, source: string, on: (typeof fake.clangd)[number]['on']) => {
+    const c = { std, source, calls: [] as string[], version: 1, stopped: false, on };
+    fake.clangd.push(c);
+    return {
+      version: () => c.version,
+      change: (text: string) => { c.version++; c.calls.push(`change ${text}`); },
+      standard: (next: string) => c.calls.push(`standard ${next}`),
+      completion: async (line: number, column: number, trigger: string | null) => ({ asked: `completion ${line}:${column} ${trigger}` }),
+      hover: async () => ({ asked: 'hover' }),
+      signatureHelp: async () => ({ asked: 'signatureHelp' }),
+      definition: async () => { throw new Error('gone'); },
+      stop: () => { c.stopped = true; },
+    };
+  },
+}));
+
 vi.mock('./download', () => ({
   downloadText: (name: string, text: string) => fake.downloads.push({ name, text }),
 }));
@@ -89,6 +114,7 @@ beforeEach(() => {
   fake.live.calls = [];
   fake.stresses = [];
   fake.claims = [];
+  fake.clangd = [];
   fake.writer = [];
   fake.latest = undefined;
   vi.stubGlobal('window', { innerWidth: WIDTH, addEventListener: () => {} });
@@ -406,6 +432,58 @@ describe('workspace', () => {
   it('starts out unsaved and asks for no lock when the browser won’t store anything', () => {
     createWorkspace({ available: false, saved: undefined, fromBackup: false });
     expect(fake.claims).toHaveLength(0);
+  });
+
+  it('runs clangd when it is turned on, and lets it take over the marks once it is ready', async () => {
+    const w = createWorkspace(NOTHING_SAVED);
+    const range = { start: { line: 1, character: 4 }, end: { line: 1, character: 6 } };
+    expect(fake.clangd).toHaveLength(0);
+    expect(await w.language.hover(1, 1)).toBeNull();
+    w.edit({ source: 'int a;' });
+    w.updatePrefs({ clangd: true });
+    expect(fake.clangd).toHaveLength(1);
+    expect(fake.clangd[0]).toMatchObject({ std: 'c++23', source: 'int a;' });
+    expect(w.intelligence.get()).toEqual({ state: 'loading', message: null });
+    expect(await w.language.hover(1, 1)).toBeNull();
+
+    w.edit({ source: 'int b;' });
+    w.edit({ std: 'c++20' });
+    expect(fake.clangd[0]!.calls).toEqual(['change int b;', 'standard c++20']);
+    fake.clangd[0]!.on.diagnostics(1, [{ range, severity: 1, message: 'old' }]);
+    expect(w.intelligence.get().state).toBe('loading');
+    fake.live.calls = [];
+    fake.clangd[0]!.on.diagnostics(2, [{ range, severity: 1, message: 'bad' }]);
+    expect(w.intelligence.get().state).toBe('ready');
+    expect(w.diagnostics.get()).toEqual([{ line: 2, column: 5, endLine: 2, endColumn: 7, severity: 'error', message: 'bad' }]);
+    expect(fake.live.calls).toContain('enable false');
+
+    expect(await w.language.completion(3, 4, '.')).toEqual({ asked: 'completion 3:4 .' });
+    expect(await w.language.signatureHelp(3, 4)).toEqual({ asked: 'signatureHelp' });
+    expect(await w.language.definition(3, 4)).toBeNull();
+
+    w.runCases('all');
+    w.edit({ source: 'int c;' });
+    w.edit({ source: 'int d;' });
+    expect(fake.clangd[0]!.calls.at(-1)).toBe('standard c++20');
+    expect(await w.language.hover(1, 1)).toBeNull();
+    fake.runs[0]!.emit({ ...compiled(false), result: { ...(compiled(false) as { result: CompileResult }).result, diagnostics: [] } });
+    expect(w.diagnostics.get()).toHaveLength(1);
+    fake.runs[0]!.emit(finished);
+    expect(fake.clangd[0]!.calls.at(-1)).toBe('change int d;');
+    expect(await w.language.hover(1, 1)).toEqual({ asked: 'hover' });
+
+    fake.clangd[0]!.on.diagnostics(fake.clangd[0]!.version, []);
+    fake.clangd[0]!.on.failed('out of memory');
+    expect(w.intelligence.get()).toEqual({ state: 'failed', message: 'out of memory' });
+    expect(fake.live.calls.at(-1)).toBe('enable true');
+    expect(fake.clangd).toHaveLength(1);
+
+    w.updatePrefs({ clangd: false });
+    expect(w.intelligence.get().state).toBe('off');
+    w.updatePrefs({ clangd: true });
+    expect(fake.clangd).toHaveLength(2);
+    w.updatePrefs({ clangd: false });
+    expect(fake.clangd[1]!.stopped).toBe(true);
   });
 
   it('lets the terminal read and write the problem', () => {

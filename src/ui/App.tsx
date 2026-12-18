@@ -150,6 +150,7 @@ export function App({ workspace }: { workspace: Workspace }) {
                 language={isCpp(active) ? CPP : 'plaintext'}
                 value={active === SOURCE ? problem.source : fileText(problem.files, active) ?? ''}
                 markers={active === SOURCE ? markers : NO_MARKERS}
+                lsp={workspace.language}
                 prefs={prefs}
                 reveal={editor.reveal}
                 focusRequest={editor.focus}

@@ -41,4 +41,9 @@ export const clangArgs = (memoryMb: number, std: Standard, file = SOURCE) => [
   ...RUNTIME_LINK_FLAGS, ...memoryFlags(memoryMb),
 ];
 
+export const clangdArgs = (std: Standard, file: string, dir: string) => [
+  'clang++', '--target=wasm32-wasip1', `-std=${std}`, '-O2', ...WARNING_FLAGS, '-fno-exceptions', `-I${dir}`,
+  '-nostdinc', '-isystem', '/usr/include/c++/v1', '-isystem', '/usr/include', '-isystem', '/usr/include/wasm32-wasip1', '-c', file,
+];
+
 export const checkArgs = (std: Standard) => ['clang++', SOURCE, '-fsyntax-only', `-std=${std}`, '-O2', ...WARNING_FLAGS, ...HEADER_FLAGS];

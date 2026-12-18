@@ -4,13 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "npm run prepare-clang && vite",
-    "build": "npm run prepare-clang && npm run typecheck && vite build",
+    "dev": "npm run prepare-clang && npm run prepare-clangd && vite",
+    "build": "npm run prepare-clang && npm run prepare-clangd && npm run typecheck && vite build",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "lint": "oxlint --deny-warnings",
     "prepare-clang": "node scripts/prepare-clang.mjs",
+    "prepare-clangd": "node scripts/prepare-clangd.mjs",
     "test": "vitest run --project node",
-    "test:browser": "npm run prepare-clang && vitest run --project browser",
+    "test:browser": "npm run prepare-clang && npm run prepare-clangd && vitest run --project browser && vitest run --project clangd",
     "test:e2e": "playwright test --project chromium",
     "bench": "playwright test --project bench",
     "deploy": "npm run build && npx --yes wrangler@4 pages deploy dist --project-name skeletal --branch main"
@@ -26,6 +27,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@decompme/clangd-wasm-core": "23.1.5",
     "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.3",

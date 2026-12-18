@@ -29,6 +29,14 @@ function testStatus(run: RunState, caseNumber: (id: string | null) => number): {
   }
 }
 
+function Clangd({ workspace }: { workspace: Workspace }) {
+  const { state, message } = useStore(workspace.intelligence);
+  if (state === 'off') return null;
+  if (state === 'loading') return <span className="status-item" title="clangd is reading the standard headers; it takes about 20 s"><Icon name="loading" className="spin" /> clangd</span>;
+  if (state === 'failed') return <span className="status-item" title={`clangd stopped: ${message ?? 'unknown error'}`}><Icon name="warning" /> clangd</span>;
+  return <span className="status-item" title="clangd is ready"><Icon name="check" /> clangd</span>;
+}
+
 function Position({ workspace, language }: Props) {
   const { line, column, selected } = useStore(workspace.cursor);
   const tabSize = useStore(workspace.prefs, (p) => p.tabSize);
@@ -69,6 +77,7 @@ export function StatusBar({ workspace, language }: Props) {
         )}
       </div>
       <div className="status-side">
+        <Clangd workspace={workspace} />
         <Position workspace={workspace} language={language} />
       </div>
     </footer>

@@ -86,17 +86,17 @@ int main() { std::vector<std::vector<int>> keep; for (int i = 0; i < 1000; i++) 
 
   it('times the same algorithm the same whether its loops sit in main or in a helper, on every case', async () => {
     const floyd = (helper: boolean) => `#include <bits/stdc++.h>
-int d[405][405];
+int d[605][605];
 ${helper ? '__attribute__((noinline)) void relax(int n, int k) { for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) d[i][j] = std::min(d[i][j], d[i][k] + d[k][j]); }' : ''}
 int main() { int n; std::cin >> n; unsigned s = 1;
   for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) { s = s * 1103515245u + 12345u; d[i][j] = i == j ? 0 : (int)((s >> 8) % 1000) + 1; }
   for (int k = 0; k < n; k++) ${helper ? 'relax(n, k);' : 'for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) d[i][j] = std::min(d[i][j], d[i][k] + d[k][j]);'}
   long long sum = 0; for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) sum += d[i][j]; std::cout << sum << '\\n'; }`;
-    const three = cases(['400', null], ['400', null], ['400', null]);
+    const three = cases(['600', null], ['600', null], ['600', null]);
     const inMain = results(await judge(request(floyd(false), three))).map((r) => r.timeMs ?? Number.NaN);
     const inHelper = results(await judge(request(floyd(true), three))).map((r) => r.timeMs ?? Number.NaN);
     const all = [...inMain, ...inHelper];
-    expect(Math.max(...all) / Math.min(...all)).toBeLessThan(1.6);
+    expect(Math.max(...all) / Math.min(...all), `times in ms: main ${inMain.join(', ')}; helper ${inHelper.join(', ')}`).toBeLessThan(1.6);
   });
 
   it('reads and writes a million numbers about as fast as native code', async () => {

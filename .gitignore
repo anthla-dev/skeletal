@@ -5,3 +5,4 @@ public/clang
 test-results
 playwright-report
 .vitest
+public/clangd

@@ -4,6 +4,7 @@ import {
   ALL_VIEWS, defaultLayout, isEnabled, normalizeEnabledViews, normalizeLayout, reveal, withViews, type OptionalView, type ViewId,
 } from '../core/layout';
 import { LIMITS } from '../core/limits';
+import { fromLspDiagnostics } from '../core/lsp';
 import { defaultPrefs, normalizePrefs, startPosition, startingCode, type EditorPrefs } from '../core/prefs';
 import {
   freshProblem, newCaseId, withCase, withCaseChanged, withDefaultSettings, withFile, withRenamedFile, withoutCase,
@@ -14,6 +15,7 @@ import { restoreProblem, savedAt } from '../core/saved-problem';
 import { sameScopes, type Scope } from '../core/symbols';
 import { ONLY_SOURCE, closeTab, normalizeTabs, openTab, renameTab } from '../core/tabs';
 import { VERDICT_LABELS } from '../core/verdicts';
+import { startClangd, type Clangd } from './clangd';
 import { downloadText } from './download';
 import { startRun, type RunHandle } from './judge';
 import { createLiveCheck } from './live-check';
@@ -48,6 +50,11 @@ const IDLE_STRESS: StressState = { phase: 'idle', runs: 0, message: null, found:
 
 export const isStressing = (s: StressState) => s.phase === 'compiling' || s.phase === 'running';
 
+interface Intelligence {
+  state: 'off' | 'loading' | 'ready' | 'failed';
+  message: string | null;
+}
+
 interface EditorRequests {
   reveal: Reveal | null;
   focus: number;
@@ -70,6 +77,7 @@ export function createWorkspace(saved: SavedWorkspace) {
   const run = createStore<RunState>(IDLE_RUN);
   const diagnostics = createStore<readonly Diagnostic[]>([]);
   const stress = createStore<StressState>(IDLE_STRESS);
+  const intelligence = createStore<Intelligence>({ state: 'off', message: null });
   const cursor = createStore<CursorState>({ line: 1, column: 1, selected: 0, scopes: [] });
   const generation = createStore(0);
   const editor = createStore<EditorRequests>({
@@ -94,12 +102,47 @@ export function createWorkspace(saved: SavedWorkspace) {
   const live = createLiveCheck((checked) => {
     if (isCurrent(checked.source, checked.std)) diagnostics.set(checked.diagnostics);
   });
-  live.enable(prefs.get().squiggles);
-  prefs.subscribe(() => live.enable(prefs.get().squiggles));
+  let clangd: Clangd | null = null;
+  const syncClangd = () => {
+    const wanted = prefs.get().clangd;
+    if (wanted && !clangd && intelligence.get().state === 'off') {
+      const { source, std } = problem.get();
+      intelligence.set({ state: 'loading', message: null });
+      const started = startClangd(std, source, {
+        failed: (message) => {
+          if (clangd !== started) return;
+          clangd = null;
+          intelligence.set({ state: 'failed', message });
+        },
+        diagnostics: (version, list) => {
+          if (clangd !== started || version !== started.version()) return;
+          if (intelligence.get().state === 'loading') intelligence.set({ state: 'ready', message: null });
+          if (prefs.get().squiggles) diagnostics.set(fromLspDiagnostics(list));
+        },
+      });
+      clangd = started;
+    } else if (!wanted && intelligence.get().state !== 'off') {
+      clangd?.stop();
+      clangd = null;
+      intelligence.set({ state: 'off', message: null });
+    }
+    live.enable(prefs.get().squiggles && intelligence.get().state !== 'ready');
+  };
+  prefs.subscribe(syncClangd);
+  intelligence.subscribe(syncClangd);
+  syncClangd();
   let busy = false;
+  let clangdBehind = false;
+  const ask = (query: (c: Clangd) => Promise<unknown>): Promise<unknown> =>
+    clangd && !clangdBehind && intelligence.get().state === 'ready' ? query(clangd).catch(() => null) : Promise.resolve(null);
   const holdChecks = () => {
     const next = run.get().phase === 'compiling' || run.get().phase === 'running' || isStressing(stress.get());
-    if (next !== busy) live.hold((busy = next));
+    if (next === busy) return;
+    live.hold((busy = next));
+    if (!busy && clangdBehind) {
+      clangdBehind = false;
+      clangd?.change(problem.get().source);
+    }
   };
   run.subscribe(holdChecks);
   stress.subscribe(holdChecks);
@@ -108,6 +151,9 @@ export function createWorkspace(saved: SavedWorkspace) {
   problem.subscribe(() => {
     const { source, std } = problem.get();
     if (source === checkedSource && std === checkedStd) return;
+    if (std !== checkedStd) clangd?.standard(std);
+    if (source !== checkedSource && busy) clangdBehind = true;
+    else if (source !== checkedSource) clangd?.change(source);
     checkedSource = source;
     checkedStd = std;
     live.edited(source, std);
@@ -168,7 +214,7 @@ export function createWorkspace(saved: SavedWorkspace) {
       if (event.type === 'finished' || event.type === 'failed') active = null;
       if (event.type === 'compiled' && !event.result.ok) showView('output');
       if (event.type === 'compiled' && !event.result.reason && isCurrent(p.source, p.std)) {
-        diagnostics.set(event.result.diagnostics);
+        if (intelligence.get().state !== 'ready') diagnostics.set(event.result.diagnostics);
         live.known(p.source, p.std);
       }
       run.update((s) => applyRunEvent(s, event));
@@ -227,6 +273,7 @@ export function createWorkspace(saved: SavedWorkspace) {
     run,
     diagnostics,
     stress,
+    intelligence,
     cursor,
     generation,
     editor,
@@ -367,6 +414,13 @@ export function createWorkspace(saved: SavedWorkspace) {
     },
 
     terminal,
+
+    language: {
+      completion: (line: number, column: number, trigger: string | null) => ask((c) => c.completion(line, column, trigger)),
+      hover: (line: number, column: number) => ask((c) => c.hover(line, column)),
+      signatureHelp: (line: number, column: number) => ask((c) => c.signatureHelp(line, column)),
+      definition: (line: number, column: number) => ask((c) => c.definition(line, column)),
+    },
   };
 }
 

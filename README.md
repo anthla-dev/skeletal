@@ -20,6 +20,10 @@ Live site: https://skeletal.pages.dev
   - Code that starts with `#include <bits/stdc++.h>` is checked in about 0.15 s. Other includes are read from source each time, which can take up to about 3 s; Skeletal then waits as long as the last check took before starting the next one.
   - Nothing is checked while cases run, so checks don't slow the timed runs. A check that is still going when you press **Run** is finished first if it's quick, or stopped if it's slow.
   - Turn it off in **Settings** under Editor. Underlines then come only from **Run**, as before.
+- **Code intelligence (optional).** Turn on **Code intelligence with clangd** in Settings under Editor for completions that know your types (`v.` lists `vector`'s members), the type and documentation of whatever you hover over, parameter hints as you type a call, and F12 to go to a definition in `main.cpp`. clangd's errors and warnings then replace the as-you-type underlines, marked on the exact characters rather than the whole line.
+  - It downloads 22 MB the first time, then the browser keeps it. Each time the page opens, clangd spends about 20 s reading `<bits/stdc++.h>` before it starts helping; the status bar shows **clangd** with a spinner until then, and the usual underlines keep working meanwhile. After that, an edit is checked in about 1.5 s.
+  - It runs in its own worker and uses a few hundred MB of memory, which is why it is off by default.
+  - Starting up keeps the processor busy for about 35 s in all: the 20 s before the spinner goes, then about 15 s more while clangd indexes the headers. Cases run in that time can take up to 3 times as long as usual, so wait a little after the spinner goes before you judge timing. Once started, clangd is idle until you edit, and Skeletal holds your edits back from it while cases run, so it doesn't slow them.
 - **Stress testing.** Add `gen.cpp`, which prints a random input, and `brute.cpp`, a slow solution you trust, with the **+** beside the editor tabs. **Stress test** at the top of Test cases then runs `gen.cpp`, `brute.cpp` and `main.cpp` in turn until `main.cpp` disagrees with `brute.cpp` or crashes, up to 1,000 runs or 60 seconds.
   - `gen.cpp` gets the run number as `argv[1]`, so seed with it, as in `mt19937 rng(atoi(argv[1]))`. Its input can be up to 1 MB.
   - The first input that breaks `main.cpp` becomes a new case, with `brute.cpp`'s output as expected, and runs straight away so you see the diff. If `brute.cpp` itself crashes, its input still becomes a case, with no expected output. If Test cases is full, the input goes in a file named `stress-in` instead.
@@ -31,7 +35,7 @@ Live site: https://skeletal.pages.dev
 - **Leave Expected output empty** to just run a case. It shows as "Ran without a check", and **Use as expected output** copies the program's output into the case. The button is turned off when the output was longer than 64 KB, because only the first 64 KB is kept.
 - **Settings** (top right) holds three kinds of options. Each group has **Reset to defaults**, which is greyed out when nothing in it has changed.
   - For the open problem: the time limit, the memory limit, and how output is compared (tokens with whitespace ignored, tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact). These are saved with the problem. Resetting them leaves the code, the cases and the name alone.
-  - For the editor: autocomplete suggestions, automatic closing of brackets and quotes, the minimap beside the code, underlining errors as you type, tab size (2 or 4 spaces), font size, and the starting template. **Edit template** opens a window where you can change the code new problems start with, then **Save** it or **Restore default**. These are remembered in this browser. Resetting asks first if you have a custom template.
+  - For the editor: autocomplete suggestions, automatic closing of brackets and quotes, the minimap beside the code, underlining errors as you type, clangd code intelligence, tab size (2 or 4 spaces), font size, and the starting template. **Edit template** opens a window where you can change the code new problems start with, then **Save** it or **Restore default**. These are remembered in this browser. Resetting asks first if you have a custom template.
   - The panels: switches to turn off **Test cases**, **Output** and **Terminal** if you don't use them. The editor and the Explorer always stay. A panel you turn off is gone everywhere: Ctrl/⌘ + Enter doesn't run with Test cases off, a failed compile doesn't open Output when it's off, Ctrl + ` does nothing with Terminal off, and the status bar leaves out what it would show. Turning off Test cases stops a run in progress, and turning off Terminal stops whatever is running in it. A panel you turn back on comes back in its usual place. These switches are remembered in this browser. **Reset to defaults** turns every panel back on and puts the Explorer back on the left, the test cases on the right, and the output and terminal at the bottom; **Reset layout** on a tab's right-click menu moves the panels back but leaves the switches alone.
 - **Download .cpp** saves the editor's code as a file named after the problem, or `Untitled-problem.cpp` if it has no name, ready to submit.
 - **New problem** clears the code, the cases, the files and the problem's settings. If there is anything to lose, it asks first. It also stops anything running in the terminal, forgets compiled programs, and starts the editor's undo history afresh, so nothing from the old problem can come back.
@@ -53,7 +57,7 @@ Live site: https://skeletal.pages.dev
   - **Moving views.** Drag a tab onto another tab to put it there, or within its own row to reorder. Drag it near the left, right or bottom edge of the editor to open it in that side bar or panel. You can also right-click a tab and choose where to move it. The terminal keeps everything on it when it moves.
   - **Folding.** The arrow at the right of each tab row folds that area away: the bottom panel folds down to its tabs, and a side bar folds to a strip of icons. Click an icon to open it again. Dragging an edge resizes an area, and dragging it most of the way closed folds it.
   - Ctrl + ` shows the terminal wherever it is, and pressing it again folds that area. The layout is remembered in this browser.
-- **The status bar** at the bottom shows the error and warning counts from the latest check or build, and the last result. Click either to show its view. With Output turned off the counts stay but can't be clicked, and with Test cases turned off the last result isn't shown. On the right are the cursor's line and column, the tab size and the C++ standard.
+- **The status bar** at the bottom shows the error and warning counts from the latest check or build, and the last result. With clangd on, it also shows whether clangd is starting, ready or stopped (hover for the reason). Click either to show its view. With Output turned off the counts stay but can't be clicked, and with Test cases turned off the last result isn't shown. On the right are the cursor's line and column, the tab size and the C++ standard.
 - **Looks like VS Code.** The page uses VS Code's Dark 2026 colours and the code editor uses VS Code's Dark+ theme, with syntax colours that match what VS Code shows for C++ in Dark+ with the C/C++ extension. The editor uses VS Code's default font for your system (Consolas on Windows, Menlo on macOS, Droid Sans Mono on Linux) at its default size (14 px, or 12 px on macOS) and line height, with the same gutter, breadcrumbs, minimap and sticky scroll. The terminal uses the same font. Sizes and colours were checked against VS Code 1.150 itself, side by side in the same window size: the panels, tabs, status bar and editor line up to the pixel.
 - **Terminal.** The terminal compiles and runs with real GCC 16.2 on [Compiler Explorer](https://godbolt.org/), a free public service, so what `g++` prints, warnings and sanitizer reports included, is g++'s own. The editor's code is the file `main.cpp`. Type `help` in the terminal for a summary.
   - `g++ main.cpp -o main -O2 -Wall -Wextra -Wshadow -D_GLIBCXX_DEBUG -fsanitize=address,undefined -g` compiles with your flags, passed to g++ as they are. `c++` works too. While it waits, a dim line says `compiling main.cpp on godbolt.org…`. Like `g++`, a compile that has nothing to report prints nothing: the next `$` means the program is ready. g++'s messages name your file, as they would on your own machine.
@@ -152,7 +156,7 @@ The workflow needs two repository secrets. Set them up once:
 
 Every pull request runs `.github/workflows/ci.yml`: the linter, the type check, the tests and a build. When the pull request comes from a branch of this repository, it also uploads the build as a preview and puts the preview's address in the run's summary, under **Actions**. The live site isn't touched. Pull requests from forks get the checks but no preview, because GitHub doesn't give forks the Cloudflare secrets.
 
-Both workflows keep `public/clang` in GitHub's cache, so the compiler is compressed and the headers are precompiled only when the compiler, `src/workers/stdc++.h` or `scripts/prepare-clang.mjs` changes.
+Both workflows keep `public/clang` in GitHub's cache, so the compiler is compressed and the headers and fast I/O are precompiled only when the compiler, `src/workers/stdc++.h`, `src/workers/fast-io.cpp` or `scripts/prepare-clang.mjs` changes. `public/clangd` is copied fresh on each build, which takes a few seconds.
 
 Dependabot (`.github/dependabot.yml`) opens a pull request each week for newer npm packages and GitHub Actions, so each update goes through the same checks.
 
@@ -193,6 +197,8 @@ npm update @yowasp/clang
 ```
 
 Then run `npm test` before deploying. The stack-check tests compile real programs with the new compiler and fail if its output can no longer be instrumented.
+
+clangd comes from `@decompme/clangd-wasm-core`, pinned to an exact version. After updating it, run `npm run test:browser` and the end-to-end tests, which start the real clangd.
 
 ## How verdicts are decided
 
@@ -254,6 +260,11 @@ Every program runs in a background worker that is shut down when its case ends, 
   - The pipes are reported to WebAssembly as plain files, so the C library buffers output until a flush, as it does with a judge's pipes.
   - Every 100 ms the page checks whether both programs are waiting on each other with nothing moving. If so, both are stopped and the case gets ILE.
   - With small programs, a stress test manages about 15 rounds a second. Each round starts three workers, which share the three compiled modules.
+- **clangd.** `@decompme/clangd-wasm-core` is clangd built with Emscripten, with threads. `scripts/prepare-clangd.mjs` copies it to `public/clangd/` (the 82 MB `clangd.wasm` gzipped to 22 MB, under Cloudflare's 25 MiB limit) and adds a module version of its loader.
+  - `src/workers/clangd.worker.ts` starts it, writes the C++ and C library headers from the compiler's own `llvm-resources.tar` (already in the browser's cache) and the stand-in `<bits/stdc++.h>` into its in-memory file system, and passes Language Server Protocol messages between it and the page. Its threads are workers loaded from the same site, so the security headers need no change.
+  - clangd sees the code as `/work/main.cpp`, with the flags of a Run (`clangdArgs` in `src/core/toolchain.ts`) sent in its `initialize` request; changing the C++ standard updates them without a restart.
+  - `src/services/clangd.ts` is a small LSP client that keeps clangd's copy of `main.cpp` in step and drops diagnostics for anything but the latest version. The workspace sends it no edits while cases or a stress test run, then sends the latest code when they finish.
+  - Measured with Floyd–Warshall in `main`: cases took about 115 ms with clangd off or idle, and 250 to 340 ms while it was starting up, probably because its work leaves V8 too busy to finish optimizing the program during the warm-up. `src/ui/widgets/intelligence.ts` turns its answers into Monaco's completion, hover, signature help and definition providers for `main.cpp` only, so input files stay plain text.
 - **Checking as you type.** `src/services/live-check.ts` waits for a pause, then sends the code to the same compile worker with `-fsyntax-only` and the warning flags a Run uses (`checkArgs` in `src/core/toolchain.ts`), so the precompiled header applies and the messages match a build's. Results for code that has changed since are dropped, and a newer check follows.
   - Checks and builds share one queue in `src/services/compiler.ts`. A build skips any check queued before it. If a check is already running, the build waits for it when the precompiled header applies (at most about 0.2 s); otherwise it stops the worker, since restarting the compiler costs about 0.6 s and the check could take 3 s.
   - The workspace holds checks while a run compiles or runs its cases, and takes the run's own compiler messages as the check for that code.
@@ -324,7 +335,7 @@ TypeScript runs with `noUncheckedIndexedAccess`, so reading `list[i]` or a regul
 | Command | What it runs | Time |
 | --- | --- | --- |
 | `npm test` | The unit tests in Node, including the ones that compile real programs | under a minute |
-| `npm run test:browser` | `src/**/*.browser.test.ts` in headless Chromium: the judge with real programs (every verdict, stopping, warm-up, fast I/O and interactive problems), stress tests, checks and builds sharing the compiler, saving to IndexedDB, and one tab saving at a time | about two minutes |
+| `npm run test:browser` | `src/**/*.browser.test.ts` in headless Chromium, one file at a time so timing tests have the CPU to themselves, and clangd's test in a browser of its own afterwards: the judge with real programs (every verdict, stopping, warm-up, fast I/O and interactive problems), stress tests, checks and builds sharing the compiler, clangd, saving to IndexedDB, and one tab saving at a time | about three minutes |
 | `npm run test:e2e` | Builds the site, serves it as Cloudflare would, and drives it with Playwright | about two minutes |
 | `npm run bench` | Times each program in `bench/programs/` natively with `g++ -O2` and in Skeletal, prints the table, and fails if any program runs past the time allowance or the two Floyd–Warshall shapes differ by more than 35% | a few minutes |
 
@@ -353,6 +364,8 @@ The browser commands need Playwright's Chromium once: `npx playwright install ch
 | `src/services/runner.ts`, `src/core/pipe.ts` | Runs a program in its own worker and stops it at the limit, and joins two programs with pipes |
 | `src/services/stress.ts` | Runs `gen.cpp`, `brute.cpp` and `main.cpp` until they disagree |
 | `src/services/live-check.ts` | Checks the code for errors as you type |
+| `src/services/clangd.ts`, `src/workers/clangd.worker.ts`, `src/core/lsp.ts`, `src/core/tar.ts` | Runs clangd in a worker and talks to it; reading its messages, turning its diagnostics into marks, and picking the headers it needs |
+| `src/ui/widgets/intelligence.ts` | Connects clangd to the editor |
 | `src/services/shell.ts`, `explorer.ts` | The terminal's commands and line editing, and sending compiles and runs to Compiler Explorer |
 | `src/services/storage.ts`, `platform.ts`, `download.ts` | Saving in this browser, the system's editor font and modifier key, and downloading the code |
 | `src/ui/App.tsx` and the other components | The title bar, the draggable areas (`Workbench`, `Area`), editor tabs and breadcrumbs, the Test cases, Output and Explorer views, the status bar, and the settings and template windows |
@@ -360,15 +373,16 @@ The browser commands need Playwright's Chromium once: `npx playwright install ch
 | `src/ui/widgets/` | The Monaco editors, their theme and a C++ highlighter that colours code the way VS Code does with the C/C++ extension, and the xterm terminal |
 | `src/ui/styles.css` | VS Code's Dark 2026 colours, the editor's Dark+ background and text colours, and every size; the editor and terminal themes read their shared colours from it |
 | `scripts/prepare-clang.mjs` | Copies the compiler into `public/clang/` as gzip files and precompiles `<bits/stdc++.h>`; runs before `dev` and `build` |
+| `scripts/prepare-clangd.mjs` | Copies clangd into `public/clangd/`; runs before `dev` and `build` |
 | `scripts/architecture.test.ts` | Checks the architecture rules above |
 | `scripts/headers.test.ts` | Pins what the security headers allow |
 | `src/**/*.test.ts` | Tests, each next to the code it tests. `fuzz.test.ts` throws random input at every parser and loader, `stackcheck.test.ts`, `toolchain.test.ts` and `fast-io.test.ts` compile real programs, and the tests in `src/services/` stand in small fakes for the compiler, the workers, the browser's storage and Compiler Explorer |
 | `src/**/*.browser.test.ts` | Tests that run in Chromium with the real compiler, workers and IndexedDB |
 | `src/core/toolchain.test-support.ts` | Compiles real programs for the tests |
-| `e2e/*.spec.ts`, `playwright.config.ts` | End-to-end tests of the built site: running cases, compile errors in the editor, underlines as you type, saving across a reload, stopping a run, stress tests, an interactive problem, two tabs, the terminal (with Compiler Explorer faked), and the VS Code look |
+| `e2e/*.spec.ts`, `playwright.config.ts` | End-to-end tests of the built site: running cases, compile errors in the editor, underlines as you type, saving across a reload, stopping a run, stress tests, an interactive problem, two tabs, clangd's completions, hover and parameter hints, the terminal (with Compiler Explorer faked), and the VS Code look |
 | `bench/`, `e2e/bench.bench.ts` | The benchmark programs, and the harness that times each one natively and in Skeletal |
 | `.github/workflows/bench.yml` | Runs the benchmark every night and shows the table in the run's summary |
-| `public/_headers` | Cloudflare rules: the security headers and cross-origin isolation for every page, and a year-long cache for the compiler |
+| `public/_headers` | Cloudflare rules: the security headers and cross-origin isolation for every page, and a year-long cache for the compiler and clangd |
 | `wrangler.toml` | Cloudflare Pages project name and output folder |
 | `.github/workflows/deploy.yml` | Lints, tests and deploys every push to `main` |
 | `.github/workflows/ci.yml` | Lints, type-checks, tests and builds every pull request, uploads a preview, and runs the browser tests |

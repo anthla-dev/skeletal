@@ -1,4 +1,5 @@
 import type { CheckResult } from './checkers';
+import type { LspMessage } from './lsp';
 import type { Checker } from './problem';
 import type { DiffWindow } from './run';
 
@@ -44,3 +45,10 @@ export type RunnerMessage =
   | { type: 'started' }
   | { type: 'finished' }
   | ({ type: 'result'; stdout: Uint8Array; stderr: Uint8Array; stdoutBytes: number; check: CheckResult | null; diff: DiffWindow | null } & ProgramExit);
+
+export type ClangdRequest = { type: 'lsp'; message: LspMessage };
+
+export type ClangdMessage =
+  | { type: 'ready' }
+  | { type: 'failed'; message: string }
+  | { type: 'lsp'; message: LspMessage };
