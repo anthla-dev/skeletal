@@ -8,6 +8,22 @@ export const languageName = (std: Standard) => `${standardLabel(std)} (${CLANG},
 
 export const PROGRAM = 'main.wasm';
 
+export const RUNTIME = 'fast-io.o';
+
+export const RUNTIME_FLAGS = ['-c', '-O2', '-std=c++23', '-fno-exceptions'];
+
+const STREAMS = '_ZNSt3__213basic_';
+const READ = `${STREAMS}istreamIcNS_11char_traitsIcEEErsER`;
+const WRITE = `${STREAMS}ostreamIcNS_11char_traitsIcEEEls`;
+
+export const FAST_IO_SYMBOLS = [
+  ...['s', 't', 'i', 'j', 'l', 'm', 'x', 'y', 'd'].map((type) => `${READ}${type}`),
+  ...['s', 't', 'i', 'j', 'l', 'm', 'x', 'y', 'f', 'd', 'e'].map((type) => `${WRITE}E${type}`),
+  '_ZNSt3__28ios_base15sync_with_stdioEb',
+];
+
+const RUNTIME_LINK_FLAGS = [RUNTIME, ...FAST_IO_SYMBOLS.map((symbol) => `-Wl,--wrap=${symbol}`)];
+
 const LIBRARY_FLAGS = ['-fno-exceptions', '-I.', '-lc-printscan-long-double'];
 
 const GCC_EXTENSION_FLAGS = ['-Wno-vla-cxx-extension'];
@@ -20,5 +36,5 @@ const memoryFlags = (memoryMb: number) => [
 export const clangArgs = (memoryMb: number, std: Standard) => [
   'clang++', SOURCE, '-o', PROGRAM, `-std=${std}`,
   '-O2', '-flto=thin', '-Wall', '-Wextra', ...GCC_EXTENSION_FLAGS, '-DONLINE_JUDGE', ...LIBRARY_FLAGS,
-  ...memoryFlags(memoryMb),
+  ...RUNTIME_LINK_FLAGS, ...memoryFlags(memoryMb),
 ];

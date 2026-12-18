@@ -1,11 +1,12 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { playwright } from '@vitest/browser-playwright';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const clangVersion = JSON.parse(readFileSync('node_modules/@yowasp/clang/package.json', 'utf8')).version;
 const pchManifest = join('public', 'clang', clangVersion, 'pch.json');
-const pch = existsSync(pchManifest) ? JSON.parse(readFileSync(pchManifest, 'utf8')) : { files: {}, names: [] };
+const pch = existsSync(pchManifest) ? JSON.parse(readFileSync(pchManifest, 'utf8')) : { files: {}, names: [], runtime: '' };
 
 const npmDomPurify = resolve('node_modules/dompurify/dist/purify.es.mjs');
 const useNpmDomPurify = {
@@ -40,5 +41,26 @@ export default defineConfig({
   server: { port: 5173, headers: isolation },
   preview: { headers: security },
   build: { chunkSizeWarningLimit: 8000 },
-  test: { environment: 'node', include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'] },
+  test: {
+    projects: [
+      {
+        extends: true,
+        test: { name: 'node', environment: 'node', include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'], exclude: ['src/**/*.browser.test.ts'] },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'browser',
+          include: ['src/**/*.browser.test.ts'],
+          testTimeout: 180_000,
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright({ launchOptions: { executablePath: process.env.CHROME_PATH || undefined } }),
+            instances: [{ browser: 'chromium' }],
+          },
+        },
+      },
+    ],
+  },
 });

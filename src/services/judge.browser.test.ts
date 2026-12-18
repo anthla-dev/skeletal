@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import type { TestCase } from '../core/problem';
+import type { CaseResult, RunEvent } from '../core/run';
+import { startRun } from './judge';
+
+type Request = Parameters<typeof startRun>[0];
+
+const request = (source: string, tests: TestCase[], patch: Partial<Request> = {}): Request => ({
+  std: 'c++23', source, tests, timeLimitMs: 2000, memoryLimitMb: 256, checker: 'tokens', eps: 1e-6, ...patch,
+});
+
+const cases = (...inputs: [string, string | null][]): TestCase[] => inputs.map(([input, expected], i) => ({ id: `c${i}`, input, expected }));
+
+function judge(r: Request, onEvent: (event: RunEvent, cancel: () => void) => void = () => {}): Promise<RunEvent[]> {
+  return new Promise((resolve) => {
+    const events: RunEvent[] = [];
+    const handle = startRun(r, (event) => {
+      events.push(event);
+      onEvent(event, () => handle.cancel());
+      if (event.type === 'finished' || event.type === 'failed') resolve(events);
+    });
+  });
+}
+
+const results = (events: RunEvent[]): CaseResult[] =>
+  events.flatMap((e) => (e.type === 'caseFinished' ? [e.result] : []));
+
+const summary = (events: RunEvent[]) => events.find((e) => e.type === 'finished');
+
+const SUM = `#include <bits/stdc++.h>
+int main() { long long a, b; std::cin >> a >> b; std::cout << a + b << '\\n'; }`;
+
+describe('the judge, running real programs in this browser', () => {
+  it('accepts right answers and shows where a wrong one differs', async () => {
+    const events = await judge(request(SUM, cases(['1 2', '3'], ['5 5', '11'])));
+    const [right, wrong] = results(events);
+    expect(right?.verdict).toBe('AC');
+    expect(wrong?.verdict).toBe('WA');
+    expect(wrong?.diff?.rows.some((row) => row.differs && row.expected === '11' && row.actual === '10')).toBe(true);
+    expect(summary(events)).toMatchObject({ summary: { verdict: 'WA', passed: 1, total: 2 } });
+  });
+
+  it('reports a compile error once, with the line it is on', async () => {
+    const events = await judge(request('int main() { return x; }\n', cases(['', null])));
+    const compiled = events.find((e) => e.type === 'compiled');
+    expect(compiled?.type === 'compiled' && compiled.result.ok).toBe(false);
+    expect(compiled?.type === 'compiled' && compiled.result.diagnostics[0]?.line).toBe(1);
+    expect(summary(events)).toMatchObject({ summary: { verdict: 'CE' } });
+  });
+
+  it('stops an endless loop at the time limit', async () => {
+    const source = 'int main() { volatile unsigned long long x = 0; for (;;) x++; }';
+    const [result] = results(await judge(request(source, cases(['', null]), { timeLimitMs: 100 })));
+    expect(result?.verdict).toBe('TLE');
+  });
+
+  it('names the crash: division by zero, a failed assert and a blown stack', async () => {
+    const source = `#include <bits/stdc++.h>
+char *volatile sink;
+int deep(int d) { char buf[65536]; sink = buf; buf[0] = (char)d; if (d == 0) return 1; int r = deep(d - 1); buf[1] = (char)r; return buf[1] + 1; }
+int main() { int kind; std::cin >> kind; volatile int zero = 0;
+  if (kind == 0) return 10 / zero;
+  if (kind == 1) assert(kind == 2);
+  return deep(2000); }`;
+    const crashes = results(await judge(request(source, cases(['0', null], ['1', null], ['2', null]), { memoryLimitMb: 64 })));
+    expect(crashes.map((r) => r.verdict)).toEqual(['RE', 'RE', 'RE']);
+    expect(crashes[0]?.reason).toContain('SIGFPE');
+    expect(crashes[1]?.reason).toContain('SIGABRT');
+    expect(crashes[2]?.reason).toContain('stack overflow');
+  });
+
+  it('gives MLE when the program allocates past the memory limit', async () => {
+    const source = `#include <bits/stdc++.h>
+int main() { std::vector<std::vector<int>> keep; for (int i = 0; i < 1000; i++) keep.emplace_back(1 << 20, i); std::cout << keep.size(); }`;
+    const [result] = results(await judge(request(source, cases(['', null]), { memoryLimitMb: 64 })));
+    expect(result?.verdict).toBe('MLE');
+  });
+
+  it('skips the rest of the cases once the run is stopped', async () => {
+    const source = 'int main() { volatile unsigned long long x = 0; for (;;) x++; }';
+    const events = await judge(request(source, cases(['', null], ['', null]), { timeLimitMs: 10_000 }), (event, cancel) => {
+      if (event.type === 'caseStarted') setTimeout(cancel, 300);
+    });
+    expect(results(events).map((r) => r.verdict)).toEqual(['SKIP', 'SKIP']);
+  });
+
+  it('times the same algorithm the same whether its loops sit in main or in a helper, on every case', async () => {
+    const floyd = (helper: boolean) => `#include <bits/stdc++.h>
+int d[405][405];
+${helper ? '__attribute__((noinline)) void relax(int n, int k) { for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) d[i][j] = std::min(d[i][j], d[i][k] + d[k][j]); }' : ''}
+int main() { int n; std::cin >> n; unsigned s = 1;
+  for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) { s = s * 1103515245u + 12345u; d[i][j] = i == j ? 0 : (int)((s >> 8) % 1000) + 1; }
+  for (int k = 0; k < n; k++) ${helper ? 'relax(n, k);' : 'for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) d[i][j] = std::min(d[i][j], d[i][k] + d[k][j]);'}
+  long long sum = 0; for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) sum += d[i][j]; std::cout << sum << '\\n'; }`;
+    const three = cases(['400', null], ['400', null], ['400', null]);
+    const inMain = results(await judge(request(floyd(false), three))).map((r) => r.timeMs ?? Number.NaN);
+    const inHelper = results(await judge(request(floyd(true), three))).map((r) => r.timeMs ?? Number.NaN);
+    const all = [...inMain, ...inHelper];
+    expect(Math.max(...all) / Math.min(...all)).toBeLessThan(1.6);
+  });
+
+  it('reads and writes a million numbers about as fast as native code', async () => {
+    const source = `#include <bits/stdc++.h>
+int main() { std::ios::sync_with_stdio(false); std::cin.tie(nullptr); int n; std::cin >> n; long long s = 0;
+  for (int i = 0; i < n; i++) { int x; std::cin >> x; s += x; std::cout << x << '\\n'; } std::cout << s << '\\n'; }`;
+    const n = 500_000;
+    const input = `${n}\n${Array.from({ length: n }, (_, i) => i - 250_000).join(' ')}\n`;
+    const [result] = results(await judge(request(source, cases([input, null]), { timeLimitMs: 10_000 })));
+    expect(result?.verdict).toBe('RAN');
+    expect(result?.timeMs).toBeLessThan(1500);
+  });
+});

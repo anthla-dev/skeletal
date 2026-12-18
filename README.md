@@ -188,7 +188,7 @@ Before any case runs, a compile error gives **CE** for every case, with errors a
 
 Each case is then checked in this order:
 
-1. **TLE:** the run took longer than the time limit × 2. A run is stopped at that limit plus 0.5 s.
+1. **TLE:** the run took longer than the time limit × 3. A run is stopped at that limit plus 0.5 s.
 2. **OLE:** the program printed more than 64 MB.
 3. **MLE:** memory went over the limit, or an allocation failed (`std::bad_alloc`, or an abort within 5% of the limit).
 4. **RE:** the program crashed. The reason names the cause: out-of-bounds access (SIGSEGV), division by zero (SIGFPE), abort or failed assert (SIGABRT), stack overflow, recursion too deep for the browser, or a non-zero exit code.
@@ -202,7 +202,7 @@ Programs run in your own browser tab, so these caps keep one program from hangin
 
 | Limit | Value | Why |
 | --- | --- | --- |
-| Time limit per case | 100 to 10,000 ms | A case is stopped at the time limit × 2 + 0.5 s, so at most 20.5 s |
+| Time limit per case | 100 to 10,000 ms | A case is stopped at the time limit × 3 + 0.5 s, so at most 30.5 s |
 | Memory limit | 16 to 1024 MB | The program's memory is capped at the limit plus its stack (at most 64 MB) |
 | Cases per problem | 20 | |
 | Whole run | 2 minutes | Cases not started by then are skipped, so a run ends within about 2 minutes plus one case |
@@ -219,10 +219,10 @@ Every program runs in a background worker that is shut down when its case ends, 
   - writing through a null pointer doesn't crash;
   - `<bits/stdc++.h>` is a stand-in that includes the common standard headers but no threading headers. In C++23 it also includes `<print>`, `<expected>`, `<mdspan>`, `<flat_map>` and `<flat_set>`;
   - the standard library is LLVM's libc++, which doesn't have `views::enumerate`, `views::chunk`, `views::slide`, `views::stride`, `views::cartesian_product`, `<generator>` or `<stacktrace>` yet. `std::print`, `std::expected`, `ranges::to`, `views::zip`, `views::adjacent`, `ranges::fold_left` and deducing `this` work.
-- **Time:** wall-clock time in your browser, roughly 2× slower than native. The time limit is therefore doubled.
+- **Time:** wall-clock time in your browser. Across the benchmark programs in `bench/`, Skeletal ran between 0.7× and 2.7× as long as native `g++ -O2` on the same machine, and most within 1.5×, so the time limit is tripled. Code dominated by function calls (deep recursion) and `std::sort` are the slowest; GCC optimizes both harder than Clang does for WebAssembly.
 - **Memory:** the figure shown excludes the reserved stack.
 - **Stack:** a quarter of the memory limit, at most 64 MB. In Chrome, simple recursion fails beyond about 13,000 calls.
-- **Browsers:** tested in Chromium only. Firefox and Safari are untested.
+- **Browsers:** the tests run in Chromium. Every pull request also runs the end-to-end tests in Firefox, as a check that doesn't block merging. Safari is untested.
 
 ## How it works
 
@@ -240,6 +240,14 @@ Every program runs in a background worker that is shut down when its case ends, 
   - `src/core/stackcheck.ts` rewrites each compiled program to check the stack pointer after every change. An overflow then stops the program with "stack overflow".
 - **Recursion depth.** Where the browser supports JSPI (`WebAssembly.promising`), the program runs on its own stack. In Chromium this raised the limit from about 7,000 to about 13,000 simple calls.
 - **Output.** Standard output is presented to the program as a file, so it is buffered the way it is when a judge redirects output. Output is compared inside the worker that ran the program, so large outputs don't freeze the page.
+- **Warm-up before timing.** V8 first runs WebAssembly with a quick baseline compiler and optimizes a function once it has been called often enough. It never swaps optimized code into a call that is already running, so a loop written directly in `main` ran start to finish on the baseline code: Floyd–Warshall took about 155 ms on every case with its loops in `main` and about 72 ms with the same loops in a helper, against 61 ms native.
+  - `src/services/judge.ts` now compiles each program to a `WebAssembly.Module` once and hands that same module to every case's worker. Before the first timed case it runs the program on the first case's input for 100 ms in a throwaway worker, stops it, and waits 150 ms for the optimizer to finish. Every case then starts on optimized code: 65 ms in `main`, 72 ms in a helper.
+  - The warm module is kept for the four most recent programs, so running unchanged code again skips the warm-up.
+  - `src/services/judge.browser.test.ts` fails if the two shapes drift apart again.
+- **Fast `cin` and `cout`.** libc++'s number parsing and printing were 10 to 70 times slower in WebAssembly than native: its character lookup is written for SIMD that the WebAssembly build doesn't have. Reading 700,000 integers with `cin` took 2.6 s; `scanf` took 37 ms.
+  - `src/workers/fast-io.cpp` replaces `>>` and `<<` for every integer type, `>>` for `double` and `<<` for floating-point types. The linker swaps them in with `--wrap` (the symbols are listed in `src/core/toolchain.ts`). They read and write the same characters, set the same stream flags and leave the same unread input as libc++; anything else (hex, widths, `showpos`, `hexfloat`) goes to libc++ unchanged. `src/core/fast-io.test.ts` compiles programs with and without it and checks that the output is identical across 41 tricky inputs and every formatting flag.
+  - Like GCC's library, `cin` and `cout` go through C's `stdin` and `stdout` until the program calls `ios::sync_with_stdio(false)`, so mixing them with `scanf` and `printf` keeps working. After that call they read and write in 64 KB blocks.
+  - `scripts/prepare-clang.mjs` compiles it once with the toolchain; every program links it. The same read now takes about 35 ms, and printing 2,000,000 lines went from 1,138 ms to 97 ms.
 - **Unused editor languages.** The `drop-unused-monaco` plugin in `vite.config.ts` replaces Monaco's other languages, its TypeScript, CSS, HTML and JSON services and its language server client with empty modules. Only C++ and plain text are used. The page never loaded them, but the build was 100 files and 14.9 MB; it is now 10 files and 5.2 MB.
 - **DOMPurify.** Monaco imports its own bundled copy of DOMPurify 3.4.17, which has two known `SAFE_FOR_TEMPLATES` bypasses.
   - `overrides` in `package.json` raises Monaco's npm dependency to 3.5.1.
@@ -289,6 +297,19 @@ Each failure says what to do instead. To add a rule, add a test there.
 
 TypeScript runs with `noUncheckedIndexedAccess`, so reading `list[i]` or a regular expression's group gives a value that may be missing, and the code must say what happens then. Most of what Skeletal parses comes from what someone typed: terminal commands, compiler flags, test cases and Compiler Explorer's answers.
 
+## Testing
+
+| Command | What it runs | Time |
+| --- | --- | --- |
+| `npm test` | The unit tests in Node, including the ones that compile real programs | under a minute |
+| `npm run test:browser` | `src/**/*.browser.test.ts` in headless Chromium: the judge with real programs (every verdict, stopping, warm-up and fast I/O), and saving to IndexedDB | about a minute |
+| `npm run test:e2e` | Builds the site, serves it as Cloudflare would, and drives it with Playwright | about two minutes |
+| `npm run bench` | Times each program in `bench/programs/` natively with `g++ -O2` and in Skeletal, prints the table, and fails if any program runs past the time allowance or the two Floyd–Warshall shapes differ by more than 35% | a few minutes |
+
+The browser commands need Playwright's Chromium once: `npx playwright install chromium`. To use a Chrome you already have, set `CHROME_PATH`, for example `CHROME_PATH=/usr/bin/google-chrome npm run test:e2e`. The benchmark also needs `g++`.
+
+`e2e/look.spec.ts` checks the colours and sizes that make Skeletal look like VS Code. It also has a screenshot test, which runs only with `VISUAL=1`, because fonts render differently on each machine. The **visual** job in `ci.yml` records the screenshots on GitHub's runner and uploads them as the `screenshots` artifact. To start comparing against them, download that artifact once and commit its `e2e/look.spec.ts-snapshots` folder.
+
 ## Project layout
 
 | Path | What it is |
@@ -297,13 +318,14 @@ TypeScript runs with `noUncheckedIndexedAccess`, so reading `list[i]` or a regul
 | `src/core/saved-problem.ts` | Writes the saved format and checks everything it reads back |
 | `src/core/run.ts`, `verdicts.ts`, `diagnostics.ts`, `format.ts` | Run events and the state they build, verdict names and their order, compiler messages, and how times and sizes are shown |
 | `src/core/checkers.ts`, `diff.ts`, `classify.ts` | Compare modes, the mismatch diff, and turning what a run observed into a verdict and a reason |
-| `src/core/toolchain.ts`, `pch.ts`, `stackcheck.ts` | Compiler flags, when a compile can use the precompiled header, and the stack-overflow check added to compiled programs |
+| `src/core/toolchain.ts`, `pch.ts`, `stackcheck.ts` | Compiler flags and the stream operators the fast I/O replaces, when a compile can use the precompiled header, and the stack-overflow check added to compiled programs |
 | `src/core/gpp.ts`, `command.ts`, `explorer.ts` | Reading a `g++` command line, parsing terminal commands, and Compiler Explorer's requests and answers |
 | `src/core/protocol.ts` | The messages to and from each worker |
 | `src/core/layout.ts`, `tabs.ts`, `prefs.ts`, `symbols.ts` | Which views are turned on and in which area, the open editor tabs, editor settings and the starting template, and the function or type around the cursor |
 | `src/workers/compile.worker.ts` | Runs Clang and loads the toolchain |
 | `src/workers/run.worker.ts`, `wasi.ts` | Run one test case and check its output; run a WebAssembly program with WASI |
 | `src/workers/stdc++.h` | The stand-in `<bits/stdc++.h>` |
+| `src/workers/fast-io.cpp` | Fast `cin` and `cout`, linked into every program |
 | `src/services/store.ts`, `workspace.ts` | Stores, and the workspace: the page's state and every action on it |
 | `src/services/judge.ts`, `compiler.ts` | Runs each case in its own worker and enforces the limits; queues and caches compiles |
 | `src/services/shell.ts`, `explorer.ts` | The terminal's commands and line editing, and sending compiles and runs to Compiler Explorer |
@@ -315,11 +337,16 @@ TypeScript runs with `noUncheckedIndexedAccess`, so reading `list[i]` or a regul
 | `scripts/prepare-clang.mjs` | Copies the compiler into `public/clang/` as gzip files and precompiles `<bits/stdc++.h>`; runs before `dev` and `build` |
 | `scripts/architecture.test.ts` | Checks the architecture rules above |
 | `scripts/headers.test.ts` | Pins what the security headers allow |
-| `src/**/*.test.ts` | Tests, each next to the code it tests. `fuzz.test.ts` throws random input at every parser and loader, `stackcheck.test.ts` and `toolchain.test.ts` compile real programs, and the tests in `src/services/` stand in small fakes for the compiler, the workers, the browser's storage and Compiler Explorer. The React components, the workers and the real Compiler Explorer are checked only by hand in a browser |
+| `src/**/*.test.ts` | Tests, each next to the code it tests. `fuzz.test.ts` throws random input at every parser and loader, `stackcheck.test.ts`, `toolchain.test.ts` and `fast-io.test.ts` compile real programs, and the tests in `src/services/` stand in small fakes for the compiler, the workers, the browser's storage and Compiler Explorer |
+| `src/**/*.browser.test.ts` | Tests that run in Chromium with the real compiler, workers and IndexedDB |
+| `src/core/toolchain.test-support.ts` | Compiles real programs for the tests |
+| `e2e/*.spec.ts`, `playwright.config.ts` | End-to-end tests of the built site: running cases, compile errors in the editor, saving across a reload, stopping a run, the terminal (with Compiler Explorer faked), and the VS Code look |
+| `bench/`, `e2e/bench.bench.ts` | The benchmark programs, and the harness that times each one natively and in Skeletal |
+| `.github/workflows/bench.yml` | Runs the benchmark every night and shows the table in the run's summary |
 | `public/_headers` | Cloudflare rules: the security headers and cross-origin isolation for every page, and a year-long cache for the compiler |
 | `wrangler.toml` | Cloudflare Pages project name and output folder |
 | `.github/workflows/deploy.yml` | Lints, tests and deploys every push to `main` |
-| `.github/workflows/ci.yml` | Lints, type-checks, tests and builds every pull request, and uploads a preview |
+| `.github/workflows/ci.yml` | Lints, type-checks, tests and builds every pull request, uploads a preview, and runs the browser tests |
 | `.github/dependabot.yml` | Weekly pull requests for newer npm packages and GitHub Actions |
 | `.oxlintrc.json` | The linter's rules |
 

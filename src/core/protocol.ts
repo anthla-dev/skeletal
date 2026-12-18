@@ -27,7 +27,7 @@ export type CompilerMessage =
   | { type: 'compiled'; id: number; ok: boolean; wasm: Uint8Array | null; log: string; ms: number; reason: string | null };
 
 export interface RunJob {
-  wasm: Uint8Array;
+  module: WebAssembly.Module;
   input: Uint8Array;
   outputLimit: number;
   expected: string | null;

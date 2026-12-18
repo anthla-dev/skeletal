@@ -33,10 +33,14 @@ const pchName = (std) => {
   return `stdc++-${std}-${hash}.pch`;
 };
 const files = Object.fromEntries(STANDARDS.map((std) => [std, pchName(std)]));
+const RUNTIME_FLAGS = ['-c', '-O2', '-std=c++23', '-fno-exceptions'];
+const runtimeSource = readFileSync(join('src', 'workers', 'fast-io.cpp'), 'utf8');
+const runtimeName = `fast-io-${createHash('sha256').update([version, ...RUNTIME_FLAGS, runtimeSource].join('\0')).digest('hex').slice(0, 16)}.o`;
 const manifestPath = join(out, 'pch.json');
 const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : null;
 const fresh = JSON.stringify(manifest?.files) === JSON.stringify(files)
-  && Object.values(files).every((f) => existsSync(join(out, `${f}.bin`)));
+  && manifest?.runtime === runtimeName
+  && [...Object.values(files), runtimeName].every((f) => existsSync(join(out, `${f}.bin`)));
 
 function tarFiles(tar) {
   const found = new Map();
@@ -76,8 +80,18 @@ if (!fresh) {
     if (statSync(dst).size >= LIMIT) throw new Error(`${dst} is too big for Cloudflare Pages`);
     console.log(`precompiled bits/stdc++.h for ${std} in ${((Date.now() - started) / 1000).toFixed(0)} s`);
   }
-  const keep = new Set(Object.values(files).map((f) => `${f}.bin`));
-  for (const old of readdirSync(out)) if (/^stdc\+\+-.*\.pch\.bin$/.test(old) && !keep.has(old)) rmSync(join(out, old));
-  writeFileSync(manifestPath, JSON.stringify({ files, names: [...names].sort() }));
+  let log = '';
+  const sink = (bytes) => { if (bytes) log += Buffer.from(bytes).toString(); };
+  let built;
+  try {
+    built = await runClang(['clang++', 'fast-io.cpp', '-o', 'fast-io.o', ...RUNTIME_FLAGS], { 'fast-io.cpp': runtimeSource }, { stdout: sink, stderr: sink });
+  } catch (err) {
+    throw new Error(`compiling src/workers/fast-io.cpp failed: ${err}\n${log}`, { cause: err });
+  }
+  if (log.trim()) throw new Error(`compiling src/workers/fast-io.cpp printed:\n${log}`);
+  writeFileSync(join(out, `${runtimeName}.bin`), gzipSync(built['fast-io.o'], { level: 9 }));
+  const keep = new Set([...Object.values(files), runtimeName].map((f) => `${f}.bin`));
+  for (const old of readdirSync(out)) if (/^(stdc\+\+-.*\.pch|fast-io-.*\.o)\.bin$/.test(old) && !keep.has(old)) rmSync(join(out, old));
+  writeFileSync(manifestPath, JSON.stringify({ files, names: [...names].sort(), runtime: runtimeName }));
 }
 console.log(`clang ${version} ready in ${out}`);

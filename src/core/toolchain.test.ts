@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import * as yowasp from '@yowasp/clang';
-import STDCXX_H from '../workers/stdc++.h?raw';
 import { clangArgs } from './toolchain';
-
-type RunClang = (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<string, unknown>>;
-const { runClang } = yowasp as unknown as { runClang: RunClang };
+import { compileFiles } from './toolchain.test-support';
 
 const VLA_SOURCE = `#include <bits/stdc++.h>
 using namespace std;
@@ -20,10 +16,7 @@ int main() {
 
 describe('the Run button’s compile', () => {
   it('accepts variable-length arrays without a warning, as g++ does', async () => {
-    let log = '';
-    const sink = (b: Uint8Array | null) => { if (b) log += new TextDecoder().decode(b); };
-    await runClang([...clangArgs(256, 'c++23'), '-fsyntax-only', '-Wno-unused-command-line-argument', '-fno-color-diagnostics'],
-      { 'main.cpp': VLA_SOURCE, bits: { 'stdc++.h': STDCXX_H } }, { stdout: sink, stderr: sink });
+    const { log } = await compileFiles(VLA_SOURCE, [...clangArgs(256, 'c++23'), '-fsyntax-only', '-Wno-unused-command-line-argument', '-fno-color-diagnostics']);
     expect(log).toBe('');
     expect(clangArgs(256, 'c++23').indexOf('-Wno-vla-cxx-extension')).toBeGreaterThan(clangArgs(256, 'c++23').indexOf('-Wextra'));
   }, 120_000);

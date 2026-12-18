@@ -1,5 +1,5 @@
 import STDCXX_H from './stdc++.h?raw';
-import { PROGRAM } from '../core/toolchain';
+import { PROGRAM, RUNTIME } from '../core/toolchain';
 import { isPchError, pchStandard, withPch } from '../core/pch';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
 import { addStackCheck } from '../core/stackcheck';
@@ -84,6 +84,21 @@ function fetchPch(std: string): Precompiled {
   return entry;
 }
 
+let runtime: Promise<Uint8Array> | null = null;
+
+function runtimeObject(): Promise<Uint8Array> {
+  runtime ??= realFetch(`${base}${__PCH__.runtime}.bin`)
+    .then(async (res) => {
+      if (!res.ok || !res.body) throw new Error(`could not download ${__PCH__.runtime}.bin (HTTP ${res.status})`);
+      return new Uint8Array(await (await gunzipped(res, {})).arrayBuffer());
+    })
+    .catch((err: unknown) => {
+      runtime = null;
+      throw err;
+    });
+  return runtime;
+}
+
 let toolchainLoaded: Promise<unknown> | null = null;
 async function pchFor(std: string | null, runClang: RunClang): Promise<Uint8Array | null> {
   if (!std) return null;
@@ -106,18 +121,19 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
   let log = '';
   const sink = (b: Uint8Array | null) => { if (b) log += dec.decode(b, { stream: true }); };
   try {
-    const { runClang } = await load();
+    const [{ runClang }, fastIo] = await Promise.all([load(), runtimeObject()]);
     send({ type: 'compiling', id });
     const headers = { 'stdc++.h': STDCXX_H };
+    const inputs = { [name]: source, [RUNTIME]: fastIo };
     const pch = await pchFor(pchStandard(source, args, pchStandards, headerNames), runClang);
-    const viaPch = pch && await runClang(withPch(args), { [name]: source, bits: { ...headers, 'stdc++.h.pch': pch } }, { stdout: sink, stderr: sink })
+    const viaPch = pch && await runClang(withPch(args), { ...inputs, bits: { ...headers, 'stdc++.h.pch': pch } }, { stdout: sink, stderr: sink })
       .catch((err: unknown) => {
         if (!isPchError(log)) throw err;
         log = '';
         dec = new TextDecoder();
         return null;
       });
-    const out = viaPch || await runClang(args, { [name]: source, bits: headers }, { stdout: sink, stderr: sink });
+    const out = viaPch || await runClang(args, { ...inputs, bits: headers }, { stdout: sink, stderr: sink });
     const wasm = addStackCheck(out[PROGRAM]) ?? out[PROGRAM];
     send({ type: 'compiled', id, ok: true, wasm, log, ms: Math.round(performance.now() - t0), reason: null }, [wasm.buffer]);
   } catch (err) {

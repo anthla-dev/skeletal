@@ -31,8 +31,14 @@ type CaseRun = Omit<ObservedRun, 'memoryKb' | 'stderr'> & {
 const START_TIMEOUT_MS = 30_000;
 const CHECK_TIMEOUT_MS = 60_000;
 const COMPILE_LOG_CHARS = 256 * 1024;
+const PRIME_MS = 100;
+const SETTLE_MS = 150;
+const PRIME_OUTPUT_BYTES = 1024 * 1024;
+const WARM_PROGRAMS = 4;
 
-function runCase(control: Control, wasm: Uint8Array, request: RunRequest, test: TestCase): Promise<CaseRun> {
+const warmPrograms = new Map<string, WebAssembly.Module>();
+
+function runCase(control: Control, module: WebAssembly.Module, request: RunRequest, test: TestCase, stopAfterMs: number | null = null): Promise<CaseRun> {
   const w = new Worker(new URL('../workers/run.worker.ts', import.meta.url), { type: 'module' });
   const empty = new Uint8Array(0);
   const blank: CaseRun = {
@@ -54,7 +60,9 @@ function runCase(control: Control, wasm: Uint8Array, request: RunRequest, test: 
       if (m.type === 'started') {
         clearTimeout(timer);
         startedAt = performance.now();
-        timer = setTimeout(() => finish({ timedOut: true, wallMs: Math.round(performance.now() - startedAt) }), killAfterMs(request.timeLimitMs));
+        timer = stopAfterMs === null
+          ? setTimeout(() => finish({ timedOut: true, wallMs: Math.round(performance.now() - startedAt) }), killAfterMs(request.timeLimitMs))
+          : setTimeout(() => finish({}), stopAfterMs);
       } else if (m.type === 'finished') {
         clearTimeout(timer);
         timer = setTimeout(() => finish({ error: `comparing the output took longer than ${CHECK_TIMEOUT_MS / 1000} s` }), CHECK_TIMEOUT_MS);
@@ -65,10 +73,10 @@ function runCase(control: Control, wasm: Uint8Array, request: RunRequest, test: 
     w.onerror = (e) => finish({ error: e.message || 'the runner worker crashed' });
     const text = test.input.replace(/\r\n/g, '\n');
     const job: RunJob = {
-      wasm: wasm.slice(),
+      module,
       input: new TextEncoder().encode(text && !text.endsWith('\n') ? `${text}\n` : text),
-      outputLimit: LIMITS.outputBytes,
-      expected: test.expected,
+      outputLimit: stopAfterMs === null ? LIMITS.outputBytes : PRIME_OUTPUT_BYTES,
+      expected: stopAfterMs === null ? test.expected : null,
       checker: request.checker,
       eps: request.eps,
     };
@@ -78,8 +86,26 @@ function runCase(control: Control, wasm: Uint8Array, request: RunRequest, test: 
 
 const tail = (s: string, n: number): [string, boolean] => (s.length <= n ? [s, false] : [`…${s.slice(-n)}`, true]);
 
-async function judgeCase(control: Control, wasm: Uint8Array, request: RunRequest, test: TestCase): Promise<CaseResult> {
-  const raw = await runCase(control, wasm, request, test);
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function warmUp(control: Control, key: string | null, wasm: Uint8Array, request: RunRequest): Promise<WebAssembly.Module> {
+  const known = key === null ? undefined : warmPrograms.get(key);
+  if (known) return known;
+  const module = await WebAssembly.compile(wasm as BufferSource);
+  const [first] = request.tests;
+  if (!first) return module;
+  const primed = await runCase(control, module, request, first, PRIME_MS);
+  if (control.cancelled || primed.error) return module;
+  await pause(SETTLE_MS);
+  if (key !== null) {
+    warmPrograms.set(key, module);
+    if (warmPrograms.size > WARM_PROGRAMS) warmPrograms.delete(warmPrograms.keys().next().value!);
+  }
+  return module;
+}
+
+async function judgeCase(control: Control, module: WebAssembly.Module, request: RunRequest, test: TestCase): Promise<CaseResult> {
+  const raw = await runCase(control, module, request, test);
   const decoder = new TextDecoder();
   const stdout = decoder.decode(raw.stdout);
   const stderr = decoder.decode(raw.stderr);
@@ -153,14 +179,17 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
     }
     const results: CaseResult[] = [];
     const startedAt = performance.now();
+    const [first] = request.tests;
+    if (first) emit({ type: 'caseStarted', id: first.id });
+    const module = await warmUp(control, compiled.key, compiled.wasm, request);
     for (const test of request.tests) {
       let result: CaseResult;
       if (control.cancelled) result = { id: test.id, verdict: 'SKIP', reason: 'cancelled' };
       else if (performance.now() - startedAt > LIMITS.runBudgetMs) {
         result = { id: test.id, verdict: 'SKIP', reason: `not run: a run stops starting new cases after ${LIMITS.runBudgetMs / 60_000} minutes` };
       } else {
-        emit({ type: 'caseStarted', id: test.id });
-        result = await judgeCase(control, compiled.wasm, request, test);
+        if (test !== first) emit({ type: 'caseStarted', id: test.id });
+        result = await judgeCase(control, module, request, test);
       }
       results.push(result);
       emit({ type: 'caseFinished', result });

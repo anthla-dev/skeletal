@@ -52,14 +52,13 @@ function trapOf(err: unknown, overflowed: boolean): Trap {
   return { kind: 'ERROR', message };
 }
 
-export async function runWasm(wasm: Uint8Array, fds: Fd[], onStart: () => void): Promise<ProgramExit> {
+export async function runWasm(module: WebAssembly.Module, fds: Fd[], onStart: () => void): Promise<ProgramExit> {
   let instance: WebAssembly.Instance | null = null;
   let exit = 0;
   let trap: Trap | null = null;
   let wallMs = 0;
   try {
     const runtime = new WASI(['main'], [], fds);
-    const module = await WebAssembly.compile(wasm as BufferSource);
     instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: runtime.wasiImport as never });
     onStart();
     const startedAt = performance.now();

@@ -11,7 +11,7 @@ const SEND_STDOUT = 256 * 1024;
 const send = (message: RunnerMessage, transfer: Transferable[] = []) => post(message, transfer);
 
 self.onmessage = async (e: MessageEvent<RunJob>) => {
-  const { wasm, input, outputLimit, expected, checker, eps } = e.data;
+  const { module, input, outputLimit, expected, checker, eps } = e.data;
   const out: Uint8Array[] = [];
   const err: Uint8Array[] = [];
   let outBytes = 0;
@@ -29,7 +29,7 @@ self.onmessage = async (e: MessageEvent<RunJob>) => {
       errBytes += b.length;
     }
   });
-  const exit = await runWasm(wasm, [new OpenFile(new File(input)), stdout, stderr], () => send({ type: 'started' }));
+  const exit = await runWasm(module, [new OpenFile(new File(input)), stdout, stderr], () => send({ type: 'started' }));
   send({ type: 'finished' });
 
   let result: CheckResult | null = null;

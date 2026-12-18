@@ -9,7 +9,10 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "lint": "oxlint --deny-warnings",
     "prepare-clang": "node scripts/prepare-clang.mjs",
-    "test": "vitest run",
+    "test": "vitest run --project node",
+    "test:browser": "npm run prepare-clang && vitest run --project browser",
+    "test:e2e": "playwright test --project chromium",
+    "bench": "playwright test --project bench",
     "deploy": "npm run build && npx --yes wrangler@4 pages deploy dist --project-name skeletal --branch main"
   },
   "dependencies": {
@@ -23,12 +26,15 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/browser-playwright": "^5.1.2",
     "oxc-parser": "^0.163.0",
     "oxlint": "^1.98.0",
+    "playwright": "^1.66.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

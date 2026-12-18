@@ -20,7 +20,7 @@ export const LIMITS = {
   shownStderrChars: 16 * KB,
   terminalChars: 2 * MB,
   runBudgetMs: 120_000,
-  timeAllowance: 2,
+  timeAllowance: 3,
   graceMs: 500,
   maxStackMb: 64,
 } as const;
