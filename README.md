@@ -4,7 +4,7 @@ A browser IDE for Codeforces-style problems. Write C++ next to your test cases, 
 
 Everything runs in the browser. **Run** compiles C++ with Clang running as WebAssembly, and the terminal compiles and runs with real `g++` on [Compiler Explorer](https://godbolt.org/). Your code and test cases are saved in the browser, so a reload picks up where you left off. The page looks like VS Code 1.150 with its default Dark 2026 theme, and the code editor uses VS Code's Dark+ colours: the same editor font, syntax colours and layout, with the test cases, the compiler output and the terminal in tabs you can drag wherever you like. The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
 
-Live site: https://skeletal.pages.dev
+Live site: https://skeletal.pages.dev (this branch deploys to Cloudflare Workers instead, at `https://skeletal.<your-subdomain>.workers.dev`; see [Moving from Pages to Workers](#moving-from-pages-to-workers))
 
 ## Using it
 
@@ -73,7 +73,7 @@ Live site: https://skeletal.pages.dev
 
 **Run** and the test cases run in your browser, and their code is never sent anywhere. The terminal is the exception: when you compile or run there, the code, the editor files it `#include`s and the run's input are sent to Compiler Explorer (godbolt.org). Nothing is sent until you do. [SECURITY.md](SECURITY.md) covers how programs are sandboxed, what Compiler Explorer receives, the security headers, the size limits, and the December 2026 audits with what they fixed.
 
-## Deploying to Cloudflare Pages
+## Deploying to Cloudflare
 
 You need:
 
@@ -100,28 +100,20 @@ Run each command from the repository folder, one at a time.
    npx wrangler@4 login
    ```
 
-4. Create the Pages project. You only do this once:
-
-   ```bash
-   npx wrangler@4 pages project create skeletal --production-branch main
-   ```
-
-   If the name `skeletal` is taken, pick another and use it in three places: this command, `name` in `wrangler.toml`, and `--project-name` in the `deploy` script in `package.json`.
-
-5. Build and upload the site:
+4. Build and upload the site:
 
    ```bash
    npm run deploy
    ```
 
-   Wrangler prints the site's address when the upload finishes.
+   The site is a Cloudflare Worker that only serves files, named by `name` in `wrangler.toml`. The first deploy creates it. If your account has no `workers.dev` subdomain yet, Wrangler asks you to pick one. Wrangler prints the site's address when the upload finishes: `https://skeletal.<your-subdomain>.workers.dev`.
 
 ### Checking a deploy
 
 Open the site and press Run. The first Run downloads about 26 MB of compiler, then 16 MB (C++20) or 18 MB (C++23) of precompiled header. Later visits load both from the browser's cache. To confirm the cache rule is active:
 
 ```bash
-curl -sI https://skeletal.pages.dev/clang/22.0.0-git20695-13/llvm.core.wasm.bin
+curl -sI https://skeletal.<your-subdomain>.workers.dev/clang/22.0.0-git20695-13/llvm.core.wasm.bin
 ```
 
 The response should include `cache-control: public, max-age=31536000, immutable`. The folder name is the version of the `@yowasp/clang` package.
@@ -129,7 +121,7 @@ The response should include `cache-control: public, max-age=31536000, immutable`
 Every page is served cross-origin isolated. To confirm those headers are served:
 
 ```bash
-curl -sI https://skeletal.pages.dev/ | grep -i cross-origin
+curl -sI https://skeletal.<your-subdomain>.workers.dev/ | grep -i cross-origin
 ```
 
 The response should include `cross-origin-opener-policy: same-origin` and `cross-origin-embedder-policy: require-corp`.
@@ -142,7 +134,7 @@ Every push to `main` runs `.github/workflows/deploy.yml` on GitHub Actions. It i
 
 The workflow needs two repository secrets. Set them up once:
 
-1. In the Cloudflare dashboard, open **Account API tokens** and choose **Create Token**, then **Custom Token**. Give it the permission **Account → Cloudflare Pages → Edit**, create it, and copy the token.
+1. In the Cloudflare dashboard, open **Account API tokens** and choose **Create Token**, then **Custom Token**. Give it the permission **Account → Workers Scripts → Edit**, create it, and copy the token.
 
 2. Print your account ID:
 
@@ -154,7 +146,7 @@ The workflow needs two repository secrets. Set them up once:
 
 ### Checking a pull request
 
-Every pull request runs `.github/workflows/ci.yml`: the linter, the type check, the tests and a build. When the pull request comes from a branch of this repository, it also uploads the build as a preview and puts the preview's address in the run's summary, under **Actions**. The live site isn't touched. Pull requests from forks get the checks but no preview, because GitHub doesn't give forks the Cloudflare secrets.
+Every pull request runs `.github/workflows/ci.yml`: the linter, the type check, the tests and a build. When the pull request comes from a branch of this repository, it also uploads the build as a new version of the Worker without deploying it, with the address `https://pr-<number>-skeletal.<your-subdomain>.workers.dev`, and puts that address in the run's summary, under **Actions**. The live site isn't touched. Pull requests from forks get the checks but no preview, because GitHub doesn't give forks the Cloudflare secrets.
 
 Both workflows keep `public/clang` in GitHub's cache, so the compiler is compressed and the headers and fast I/O are precompiled only when the compiler, `src/workers/stdc++.h`, `src/workers/fast-io.cpp` or `scripts/prepare-clang.mjs` changes. `public/clangd` is copied fresh on each build, which takes a few seconds.
 
@@ -180,13 +172,19 @@ To check a change online first without touching the live site, upload it as a pr
 npm run build
 ```
 
-Then upload it:
+Then upload it without deploying it:
 
 ```bash
-npx wrangler@4 pages deploy dist --project-name skeletal --branch preview
+npx wrangler@4 versions upload --preview-alias preview
 ```
 
-Wrangler prints a separate preview address.
+Wrangler prints a separate preview address, `https://preview-skeletal.<your-subdomain>.workers.dev`.
+
+### Moving from Pages to Workers
+
+Cloudflare's newer hosting features, such as Previews for branches, come to Workers rather than Pages, and a Worker can later grow code of its own (for example, fetching Codeforces problems, which a browser page can't do across origins) without moving again. This branch deploys the same files as a Worker with static assets; `public/_headers` works there unchanged, and so does the 25 MiB limit per file.
+
+The address changes from `skeletal.pages.dev` to `skeletal.<your-subdomain>.workers.dev`, and work saved in the browser doesn't follow it, because each address has its own storage. Before switching, download any code you want to keep from the old site. The Pages site keeps serving its last deploy until you delete the project, so it's a fallback but no longer gets updates. To use your own domain, add it to the Worker under **Settings → Domains & Routes**. The GitHub token needs the Workers permission above instead of the Pages one.
 
 While editing code, `npm run dev` serves the app at http://localhost:5173 and reloads it on every save.
 
@@ -246,7 +244,7 @@ Every program runs in a background worker that is shut down when its case ends, 
 
 ## How it works
 
-- **Toolchain download.** The compiler is the `@yowasp/clang` package (Clang and LLD built as WebAssembly). Cloudflare Pages rejects any file over 25 MiB, and the main compiler file is about 74 MB. So `scripts/prepare-clang.mjs` stores each toolchain file gzipped as `.bin`, and the browser unpacks it.
+- **Toolchain download.** The compiler is the `@yowasp/clang` package (Clang and LLD built as WebAssembly). Cloudflare rejects any static file over 25 MiB, and the main compiler file is about 74 MB. So `scripts/prepare-clang.mjs` stores each toolchain file gzipped as `.bin`, and the browser unpacks it.
   - The largest `.bin` file is 21.6 MiB.
   - `.bin` is used rather than `.gz` because some servers add a compression header to `.gz` files.
 - **Precompiled header.** Reading the standard headers took most of each compile. `scripts/prepare-clang.mjs` precompiles `src/workers/stdc++.h` for C++20 and C++23 with `-O2`. This takes about 25 s per standard, once, and is cached in `public/clang/`.
@@ -385,7 +383,7 @@ On GitHub's shared machines the warm-up is not always enough: in about half the 
 | `bench/`, `e2e/bench.bench.ts` | The benchmark programs, and the harness that times each one natively and in Skeletal |
 | `.github/workflows/bench.yml` | Runs the benchmark every night and shows the table in the run's summary |
 | `public/_headers` | Cloudflare rules: the security headers and cross-origin isolation for every page, and a year-long cache for the compiler and clangd |
-| `wrangler.toml` | Cloudflare Pages project name and output folder |
+| `wrangler.toml` | The Cloudflare Worker's name and the folder it serves |
 | `.github/workflows/deploy.yml` | Lints, tests and deploys every push to `main` |
 | `.github/workflows/ci.yml` | Lints, type-checks, tests and builds every pull request, uploads a preview, and runs the browser tests |
 | `.github/dependabot.yml` | Weekly pull requests for newer npm packages and GitHub Actions |

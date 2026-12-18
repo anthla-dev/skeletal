@@ -24,5 +24,5 @@ if (!existsSync(wasm)) {
   renameSync(`${wasm}.tmp`, wasm);
 }
 const size = statSync(wasm).size;
-if (size >= LIMIT) throw new Error(`${wasm} is ${(size / 2 ** 20).toFixed(1)} MiB; Cloudflare Pages allows < 25 MiB per file`);
+if (size >= LIMIT) throw new Error(`${wasm} is ${(size / 2 ** 20).toFixed(1)} MiB; Cloudflare allows < 25 MiB per static file`);
 console.log(`clangd ${version} ready in ${out}`);

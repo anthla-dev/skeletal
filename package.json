@@ -14,7 +14,7 @@
     "test:browser": "npm run prepare-clang && npm run prepare-clangd && vitest run --project browser && vitest run --project clangd",
     "test:e2e": "playwright test --project chromium",
     "bench": "playwright test --project bench",
-    "deploy": "npm run build && npx --yes wrangler@4 pages deploy dist --project-name skeletal --branch main"
+    "deploy": "npm run build && npx --yes wrangler@4 deploy"
   },
   "dependencies": {
     "@bjorn3/browser_wasi_shim": "^0.4.2",
