@@ -339,7 +339,7 @@ TypeScript runs with `noUncheckedIndexedAccess`, so reading `list[i]` or a regul
 | `npm run test:e2e` | Builds the site, serves it as Cloudflare would, and drives it with Playwright | about two minutes |
 | `npm run bench` | Times each program in `bench/programs/` natively with `g++ -O2` and in Skeletal, prints the table, and fails if any program runs past the time allowance or the two Floyd–Warshall shapes differ by more than 35% | a few minutes |
 
-The browser commands need Playwright's Chromium once: `npx playwright install chromium`. To use a Chrome you already have, set `CHROME_PATH`, for example `CHROME_PATH=/usr/bin/google-chrome npm run test:e2e`. The benchmark also needs `g++`.
+The browser commands need Playwright's Chromium once: `npx playwright install chromium`. They run the full Chromium build rather than Playwright's lighter headless shell, which is what visitors run: on GitHub's machines the headless shell sometimes hadn't finished optimizing a program after the warm-up, so its first case ran up to 1.7 times slower, while full Chromium timed every case within 10%. To use a Chrome you already have, set `CHROME_PATH`, for example `CHROME_PATH=/usr/bin/google-chrome npm run test:e2e`. The benchmark also needs `g++`.
 
 `e2e/look.spec.ts` checks the colours and sizes that make Skeletal look like VS Code. It also has a screenshot test, which runs only with `VISUAL=1`, because fonts render differently on each machine. The **visual** job in `ci.yml` records the screenshots on GitHub's runner and uploads them as the `screenshots` artifact. To start comparing against them, download that artifact once and commit its `e2e/look.spec.ts-snapshots` folder.
 

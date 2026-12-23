@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const executablePath = process.env.CHROME_PATH || undefined;
-const chrome = { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 }, launchOptions: { executablePath } };
+const launchOptions = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chromium' };
+const chrome = { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 }, launchOptions };
 
 export default defineConfig({
   testDir: 'e2e',
