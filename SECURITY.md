@@ -37,7 +37,7 @@ Not covered, and worth knowing:
 | Time limit, memory limit | 100 ms to 10 s, 16 MB to 1024 MB |
 | Test cases | 20, each input and expected output up to 8 MB |
 | Files | 50, up to 4 MB each and 32 MB in all |
-| Program output | 64 MB per run with **Run**; 1 MB in the terminal, which is what Compiler Explorer keeps |
+| Program output | 64 MB per run with **Run**, and the last 256 KB of standard error; 1 MB in the terminal, which is what Compiler Explorer keeps |
 | A terminal command | 16 KB; longer pastes are refused with a note |
 | Problem name | 500 characters when saved; downloads are named with at most 100 |
 
