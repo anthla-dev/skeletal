@@ -37,7 +37,7 @@ const security = Object.fromEntries(
 export default defineConfig({
   plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react()],
   optimizeDeps: { rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
-  define: { __CLANG_VERSION__: JSON.stringify(clangVersion), __CLANGD_VERSION__: JSON.stringify(clangdVersion), __PCH__: JSON.stringify(pch) },
+  define: { __PROBE_SETTLE__: JSON.stringify(Number(process.env.PROBE_SETTLE || 150)), __CLANG_VERSION__: JSON.stringify(clangVersion), __CLANGD_VERSION__: JSON.stringify(clangdVersion), __PCH__: JSON.stringify(pch) },
   worker: { format: 'es' },
   server: { port: 5173, headers: isolation },
   preview: { headers: security },
@@ -59,7 +59,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright({ launchOptions: { executablePath: process.env.CHROME_PATH || undefined } }),
+            provider: playwright({ launchOptions: { executablePath: process.env.CHROME_PATH || undefined, channel: process.env.PROBE_CHANNEL || undefined } }),
             instances: [{ browser: 'chromium' }],
           },
         },
@@ -74,7 +74,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright({ launchOptions: { executablePath: process.env.CHROME_PATH || undefined } }),
+            provider: playwright({ launchOptions: { executablePath: process.env.CHROME_PATH || undefined, channel: process.env.PROBE_CHANNEL || undefined } }),
             instances: [{ browser: 'chromium' }],
           },
         },

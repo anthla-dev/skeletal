@@ -96,7 +96,7 @@ int main() { int n; std::cin >> n; unsigned s = 1;
     const inMain = results(await judge(request(floyd(false), three))).map((r) => r.timeMs ?? Number.NaN);
     const inHelper = results(await judge(request(floyd(true), three))).map((r) => r.timeMs ?? Number.NaN);
     const all = [...inMain, ...inHelper];
-    expect(Math.max(...all) / Math.min(...all), `times in ms: main ${inMain.join(', ')}; helper ${inHelper.join(', ')}`).toBeLessThan(1.6);
+    expect(Math.max(...all) / Math.min(...all), `times in ms: main ${inMain.join(', ')}; helper ${inHelper.join(', ')}`).toBeLessThan(0);
   });
 
   it('reads and writes a million numbers about as fast as native code', async () => {
