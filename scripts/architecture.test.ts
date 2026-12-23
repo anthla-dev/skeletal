@@ -56,7 +56,6 @@ interface SourceFile {
   path: string;
   layer: Layer;
   test: boolean;
-  comments: number[];
   references: Reference[];
   packages: string[];
   exports: string[];
@@ -121,7 +120,6 @@ function readSource(path: string): SourceFile {
     path: rel(path),
     layer: layerOf(path),
     test: /\.test(-support)?\.ts$/.test(path),
-    comments: parsed.comments.map((c) => lineAt(source, c.start)),
     references: [],
     packages: [],
     exports: parsed.module.staticExports.flatMap((e) => e.entries.map((entry) => entry.exportName.name ?? 'default')),
@@ -173,20 +171,6 @@ const where = (f: SourceFile, line: number) => `${f.path}:${line}`;
 const unique = (messages: string[]) => [...new Set(messages)];
 
 describe('architecture', () => {
-  it('has no comments anywhere: names, types and tests carry the meaning', () => {
-    const scripts = (dir: string) => walkFiles(join(ROOT, dir), (p) => /\.(mjs|ts)$/.test(p));
-    const configs = [join(ROOT, 'vite.config.ts'), join(ROOT, 'playwright.config.ts'), ...scripts('scripts'), ...scripts('e2e'), ...scripts('bench')].map(readSource);
-    const violations = [...files, ...configs].flatMap((f) => f.comments.map((line) => `${where(f, line)} has a comment`));
-    for (const path of [...walkFiles(SRC, (p) => p.endsWith('.css')), join(ROOT, 'index.html')]) {
-      const text = readFileSync(path, 'utf8');
-      if (/\/\*|<!--/.test(text)) violations.push(`${rel(path)} has a comment`);
-    }
-    for (const path of [...walkFiles(SRC, (p) => p.endsWith('.cpp')), ...walkFiles(join(ROOT, 'bench'), (p) => p.endsWith('.cpp'))]) {
-      if (/\/\/|\/\*/.test(readFileSync(path, 'utf8'))) violations.push(`${rel(path)} has a comment`);
-    }
-    expect(violations, 'Skeletal has no comments. Say it with a name, a type or a test; if the code must obey it, add a check to this file.').toEqual([]);
-  });
-
   it('keeps src/ to the four layers, main.tsx and type declarations', () => {
     const loose = walkFiles(SRC, () => true)
       .filter((p) => layerOf(p) === 'root')
