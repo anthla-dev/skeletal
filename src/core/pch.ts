@@ -9,8 +9,7 @@ const ADDRESS_SANITIZER = /^-fsanitize=(.*,)?address(,|$)/;
 export function startsWithBitsInclude(source: string): boolean {
   let i = 0;
   while (i < source.length) {
-    const c = source.charAt(i);
-    if (c === '﻿' || /\s/.test(c)) i++;
+    if (/\s/.test(source.charAt(i))) i++;
     else if (source.startsWith('//', i)) {
       const end = source.indexOf('\n', i);
       const stop = end < 0 ? source.length : end;

@@ -64,7 +64,7 @@ async function boot() {
       writeAll(module.FS, [...headers, [`${CLANGD_DIR}/bits/stdc++.h`, STDCXX_H]]);
     }],
   });
-  send({ type: 'ready' });
+  URL.revokeObjectURL(wasmUrl);
 }
 
 boot().catch((err: unknown) => send({ type: 'failed', message: String((err as Error)?.message ?? err) }));

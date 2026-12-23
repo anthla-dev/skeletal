@@ -31,7 +31,7 @@ function headline({ run, tests, std }: Props) {
   return { tone: 'idle', title: 'Not run yet', sub: `${MOD_KEY}+Enter runs every case. ${MOD_KEY}+Shift+Enter reruns the ones that failed.` };
 }
 
-const keepLastWordsTogether = (text: string) => text.replace(/ (\S+)$/, ' $1');
+const keepLastWordsTogether = (text: string) => text.replace(/ (\S+)$/, '\u00A0$1');
 
 export function VerdictStrip(props: Props) {
   const h = headline(props);

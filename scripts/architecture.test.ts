@@ -136,8 +136,10 @@ function readSource(path: string): SourceFile {
       file.references.push({ from: file.path, to: rel(target), names, typeOnly, viaUrl });
     } else file.packages.push(packageName(spec));
   };
+  const namespaces = new Map<string, string[]>();
   for (const imp of parsed.module.staticImports) {
-    const names = imp.entries.map((e) => (e.importName.kind === 'Name' ? e.importName.name! : e.importName.kind === 'Default' ? 'default' : '*'));
+    const names = imp.entries.flatMap((e) => (e.importName.kind === 'Name' ? [e.importName.name!] : e.importName.kind === 'Default' ? ['default'] : []));
+    for (const e of imp.entries) if (e.importName.kind === 'NamespaceObject') namespaces.set(e.localName.value, names);
     addSpecifier(imp.moduleRequest.value, names, imp.entries.length > 0 && imp.entries.every((e) => e.isType), false);
   }
   walk(parsed.program, (node, parent, key) => {
@@ -156,6 +158,9 @@ function readSource(path: string): SourceFile {
     }
     if (node.type === 'Identifier') {
       file.identifiers.push({ name: node.name as string, line: lineAt(source, node.start), reference: isReference(parent, key) });
+      const members = parent?.type === 'ImportNamespaceSpecifier' || !isReference(parent, key) ? undefined : namespaces.get(node.name as string);
+      const property = parent?.property as (Node & { name?: string }) | undefined;
+      members?.push(parent?.type === 'MemberExpression' && key === 'object' && !parent.computed && property?.name ? property.name : '*');
       const declares = (parent?.type === 'FunctionDeclaration' || parent?.type === 'VariableDeclarator') && key === 'id';
       const value = (parent?.value as Node | undefined)?.type ?? '';
       const names = ['Property', 'MethodDefinition', 'PropertyDefinition'].includes(parent?.type ?? '') && key === 'key' && parent?.computed !== true

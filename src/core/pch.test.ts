@@ -14,7 +14,7 @@ const decide = (args: string[], source = SOLUTION) => pchStandard(source, args, 
 describe('startsWithBitsInclude', () => {
   it('accepts the include after blank lines, comments and a byte order mark', () => {
     expect(startsWithBitsInclude(SOLUTION)).toBe(true);
-    expect(startsWithBitsInclude('﻿\n\n  // A. Watermelon\n/* author */\n#  include<bits/stdc++.h>\n')).toBe(true);
+    expect(startsWithBitsInclude('\uFEFF\n\n  // A. Watermelon\n/* author */\n#  include<bits/stdc++.h>\n')).toBe(true);
     expect(startsWithBitsInclude('#include <bits/stdc++.h> // everything\n')).toBe(true);
   });
 

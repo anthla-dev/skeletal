@@ -73,8 +73,7 @@ export function startClangd(std: Standard, source: string, on: Listener) {
   w.onmessage = (e: MessageEvent<ClangdMessage>) => {
     const m = e.data;
     if (m.type === 'failed') return fail(m.message);
-    if (m.type !== 'lsp') return;
-    const message = m.message;
+    const { message } = m;
     if (message.method === undefined && typeof message.id === 'number') {
       const pending = waiting.get(message.id);
       waiting.delete(message.id);

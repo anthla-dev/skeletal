@@ -49,6 +49,5 @@ export type RunnerMessage =
 export type ClangdRequest = { type: 'lsp'; message: LspMessage };
 
 export type ClangdMessage =
-  | { type: 'ready' }
   | { type: 'failed'; message: string }
   | { type: 'lsp'; message: LspMessage };
