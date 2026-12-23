@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { openProblem, runAll, verdicts } from './support';
+import { expect } from '@playwright/test';
+import { openProblem, runAll, test, verdicts } from './support';
 
 const SUM = `#include <bits/stdc++.h>
 using namespace std;

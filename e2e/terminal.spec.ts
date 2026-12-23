@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { openProblem } from './support';
+import { expect } from '@playwright/test';
+import { openProblem, test } from './support';
 
 test('compiles and runs on Compiler Explorer from the terminal', async ({ page }) => {
   const bodies: { options: { executeParameters?: { stdin: string } } }[] = [];

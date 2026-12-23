@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, type Page } from '@playwright/test';
+import { expect, test as base, type Page } from '@playwright/test';
 
 export interface SeedCase {
   id: string;
@@ -19,6 +19,17 @@ export interface SeedProblem {
 }
 
 const clangVersion = JSON.parse(readFileSync('node_modules/@yowasp/clang/package.json', 'utf8')).version as string;
+
+export const test = base.extend<{ policyHolds: void }>({
+  policyHolds: [async ({ page }, runTest) => {
+    const blocked: string[] = [];
+    page.on('console', (message) => {
+      if (/Content.Security.Policy/.test(message.text())) blocked.push(message.text());
+    });
+    await runTest();
+    expect(blocked, 'the page broke its own Content-Security-Policy').toEqual([]);
+  }, { auto: true }],
+});
 
 export const SAME_ORIGIN_FILE = `/clang/${clangVersion}/pch.json`;
 

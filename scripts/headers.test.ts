@@ -1,20 +1,14 @@
-import { readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { COMPILE_URL } from '../src/core/explorer';
+import { siteHeaders } from './site-headers';
 
 const EXPLORER = new URL(COMPILE_URL).origin;
 
-const headers = Object.fromEntries(
-  readFileSync('public/_headers', 'utf8')
-    .split('\n/clang/*')[0]!
-    .split('\n')
-    .map((line) => /^\s+([\w-]+):\s*(.+)$/.exec(line))
-    .filter((m): m is RegExpExecArray => m !== null)
-    .map((m) => [m[1]!, m[2]!]),
-);
+const headers = siteHeaders();
 
-const policy = new Map(
-  (headers['Content-Security-Policy'] ?? '').split(';').map((d) => d.trim().split(/\s+/)).filter((d) => d[0]).map(([name, ...values]) => [name, values]),
+const policy = Object.fromEntries(
+  (headers['Content-Security-Policy'] ?? '').split(';').map((directive) => directive.trim().split(/\s+/)).map(([name, ...sources]) => [name, sources]),
 );
 
 describe('the security headers', () => {
@@ -24,25 +18,29 @@ describe('the security headers', () => {
     expect(headers['Cross-Origin-Resource-Policy']).toBe('same-origin');
   });
 
-  it('let in scripts only from the site, with no eval and no inline scripts', () => {
-    expect(policy.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'"]);
-    expect(policy.get('default-src')).toEqual(["'self'"]);
-    expect(policy.get('worker-src')).toEqual(["'self'", 'blob:']);
-  });
-
-  it('let the page talk only to the site and Compiler Explorer, which the terminal compiles and runs on', () => {
-    expect(policy.get('connect-src')).toEqual(["'self'", 'data:', 'blob:', EXPLORER]);
+  it('allow only what the page uses: its own files, inline styles for Monaco, clangd’s blob and Compiler Explorer', () => {
     expect(EXPLORER).toBe('https://godbolt.org');
-    const outside = [...policy.values()].flat().filter((v) => /^(https?|wss?):/.test(v));
-    expect(outside).toEqual([EXPLORER]);
+    expect(policy).toEqual({
+      'default-src': ["'none'"],
+      'script-src': ["'self'", "'wasm-unsafe-eval'"],
+      'style-src': ["'self'", "'unsafe-inline'"],
+      'img-src': ["'self'", 'data:'],
+      'font-src': ["'self'"],
+      'connect-src': ["'self'", 'blob:', EXPLORER],
+      'worker-src': ["'self'"],
+      'base-uri': ["'none'"],
+      'form-action': ["'none'"],
+      'frame-ancestors': ["'none'"],
+    });
   });
 
-  it('still refuse framing, plugins, base tags and form posts', () => {
-    expect(policy.get('frame-ancestors')).toEqual(["'none'"]);
-    expect(policy.get('object-src')).toEqual(["'none'"]);
-    expect(policy.get('base-uri')).toEqual(["'none'"]);
-    expect(policy.get('form-action')).toEqual(["'none'"]);
+  it('stop type sniffing, referrers and device access', () => {
     expect(headers['X-Content-Type-Options']).toBe('nosniff');
     expect(headers['Referrer-Policy']).toBe('no-referrer');
+    expect(headers['Permissions-Policy']).toBe('camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=()');
   });
+});
+
+it('has a 404 page, without which Cloudflare answers a missing compiler file with index.html and caches it for a year', () => {
+  expect(existsSync('public/404.html')).toBe(true);
 });
