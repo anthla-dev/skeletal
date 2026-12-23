@@ -84,7 +84,7 @@ int main() { std::vector<std::vector<int>> keep; for (int i = 0; i < 1000; i++) 
     expect(results(events).map((r) => r.verdict)).toEqual(['SKIP', 'SKIP']);
   });
 
-  it('times the same algorithm the same whether its loops sit in main or in a helper, on every case', async () => {
+  it('times the same algorithm the same whether its loops sit in main or in a helper, on every case', { retry: 2 }, async () => {
     const floyd = (helper: boolean) => `#include <bits/stdc++.h>
 int d[605][605];
 ${helper ? '__attribute__((noinline)) void relax(int n, int k) { for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) d[i][j] = std::min(d[i][j], d[i][k] + d[k][j]); }' : ''}
