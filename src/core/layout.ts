@@ -1,3 +1,5 @@
+import { asRecord, isRecord } from './json';
+
 export type ViewId = 'files' | 'cases' | 'output' | 'terminal';
 export type AreaId = 'left' | 'right' | 'bottom';
 
@@ -44,18 +46,17 @@ export const isEnabled = (enabled: EnabledViews, view: ViewId) => view === 'file
 export const allEnabled = (enabled: EnabledViews) => OPTIONAL_VIEWS.every((view) => enabled[view]);
 
 export function normalizeEnabledViews(saved: unknown): EnabledViews {
-  const s = typeof saved === 'object' && saved !== null ? (saved as Record<string, unknown>) : {};
+  const s = asRecord(saved);
   return { cases: s.cases !== false, output: s.output !== false, terminal: s.terminal !== false };
 }
 
 export function normalizeLayout(saved: unknown, viewportWidth: number, enabled: EnabledViews): Layout {
   const base = defaultLayout(viewportWidth);
-  if (!saved || typeof saved !== 'object') return withViews(base, enabled);
-  const raw = saved as Record<string, unknown>;
+  if (!isRecord(saved)) return withViews(base, enabled);
   const seen = new Set<ViewId>();
   const out = {} as Layout;
   for (const id of AREAS) {
-    const a = (raw[id] && typeof raw[id] === 'object' ? raw[id] : {}) as Record<string, unknown>;
+    const a = asRecord(saved[id]);
     const views = (Array.isArray(a.views) ? a.views : []).filter((v): v is ViewId => isView(v) && !seen.has(v) && !!seen.add(v));
     const size = Number(a.size);
     out[id] = {
@@ -68,8 +69,7 @@ export function normalizeLayout(saved: unknown, viewportWidth: number, enabled: 
   for (const v of VIEWS) {
     if (seen.has(v)) continue;
     const area = out[HOME[v]];
-    const savedArea = raw[HOME[v]] as { views?: unknown } | undefined;
-    if (!area.views.length && Array.isArray(savedArea?.views)) area.open = false;
+    if (!area.views.length && Array.isArray(asRecord(saved[HOME[v]]).views)) area.open = false;
     area.views.push(v);
     area.active ??= v;
   }

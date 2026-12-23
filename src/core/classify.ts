@@ -13,7 +13,6 @@ export interface ObservedRun {
   error: string | null;
 }
 
-const OOM = ['bad_alloc', 'allocation-size-too-big', 'requested allocation size'];
 const HINTS: Partial<Record<Trap['kind'], string>> = {
   SIGSEGV: 'out-of-bounds memory access, null pointer, or overflowing a fixed-size array',
   SIGFPE: 'arithmetic error, e.g. integer division by zero',
@@ -30,10 +29,9 @@ export function classify(r: ObservedRun, timeLimitMs: number, memoryLimitMb: num
   if (r.timedOut) return fail('TLE', `stopped after ${r.wallMs} ms; the limit is ${limit} ms (${basis})`);
   if (r.wallMs > limit) return fail('TLE', `wall time ${r.wallMs} ms exceeds ${limit} ms (${basis})`);
   if (r.trap?.kind === 'OLE') return fail('OLE', `output exceeded ${formatBytes(LIMITS.outputBytes)}`);
-  const oom = OOM.find((m) => r.stderr.includes(m));
   const crashed = r.trap !== null || r.exit !== 0;
   if (r.memoryKb > mlKb) return fail('MLE', `memory ${(r.memoryKb / 1024).toFixed(1)} MB exceeds ${memoryLimitMb} MB`);
-  if (crashed && oom) return fail('MLE', `${oom} (allocation failed at the memory limit)`);
+  if (crashed && r.stderr.includes('bad_alloc')) return fail('MLE', 'bad_alloc (allocation failed at the memory limit)');
   if (r.trap?.kind === 'SIGABRT' && r.memoryKb >= 0.95 * mlKb) {
     return fail('MLE', `aborted at ${(r.memoryKb / 1024).toFixed(1)} MB, within 5% of the ${memoryLimitMb} MB limit (likely an allocation failure)`);
   }

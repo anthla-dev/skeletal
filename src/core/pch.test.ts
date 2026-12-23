@@ -1,20 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { clangArgs } from './toolchain';
 import { isPchError, pchStandard, startsWithBitsInclude, withPch } from './pch';
+import { checkArgs, clangArgs } from './toolchain';
 
 const STANDARDS = new Set(['c++20', 'c++23']);
-const NAMES = new Set(['NDEBUG', 'N', 'EOF']);
 const SOLUTION = '#include <bits/stdc++.h>\nusing namespace std;\nint main() {}\n';
-const terminal = (line: string) => {
-  const flags = line.split(' ').filter((a) => a !== 'main.cpp');
-  return ['clang++', 'main.cpp', ...(flags.some((a) => a.startsWith('-std=')) ? [] : ['-std=c++20']), ...flags];
-};
-const decide = (args: string[], source = SOLUTION) => pchStandard(source, args, STANDARDS, NAMES);
 
 describe('startsWithBitsInclude', () => {
   it('accepts the include after blank lines, comments and a byte order mark', () => {
     expect(startsWithBitsInclude(SOLUTION)).toBe(true);
-    expect(startsWithBitsInclude('﻿\n\n  // A. Watermelon\n/* author */\n#  include<bits/stdc++.h>\n')).toBe(true);
+    expect(startsWithBitsInclude('\uFEFF\n\n  // A. Watermelon\n/* author */\n#  include<bits/stdc++.h>\n')).toBe(true);
     expect(startsWithBitsInclude('#include <bits/stdc++.h> // everything\n')).toBe(true);
   });
 
@@ -48,56 +42,21 @@ describe('startsWithBitsInclude', () => {
 });
 
 describe('pchStandard', () => {
-  it('compiles without the header for AddressSanitizer, which the header wasn’t built for', () => {
-    expect(decide(terminal('main.cpp -O2 -fsanitize=address'))).toBeNull();
-    expect(decide(terminal('main.cpp -O2 -fsanitize=undefined,address'))).toBeNull();
-    expect(decide(terminal('main.cpp -O2 -fsanitize=undefined'))).toBe('c++20');
-  });
-
-  it('uses the precompiled header for the Run button in both standards', () => {
-    expect(decide(clangArgs(256, 'c++20'))).toBe('c++20');
-    expect(decide(clangArgs(256, 'c++23'))).toBe('c++23');
-  });
-
-  it('uses it for other builds with -O2 and harmless macros', () => {
-    expect(decide(terminal('main.cpp -o main -O2 -Wall -Wextra -Wconversion -DLOCAL'))).toBe('c++20');
-    expect(decide(terminal('-O2 -D LOCAL -DMAXN=200005 -UONLINE_JUDGE main.cpp'))).toBe('c++20');
-    expect(decide(terminal('-O2 -std=c++23 -fsanitize=undefined -g main.cpp'))).toBe('c++23');
-    expect(decide(terminal('-O0 -O3 -O2 main.cpp'))).toBe('c++20');
-  });
-
-  it('compiles without it when the flags would not match the precompiled header', () => {
-    expect(decide(terminal('main.cpp -o main'))).toBeNull();
-    expect(decide(terminal('-O3 main.cpp'))).toBeNull();
-    expect(decide(terminal('-O2 -O0 main.cpp'))).toBeNull();
-    expect(decide(terminal('-Os main.cpp'))).toBeNull();
-    expect(decide(terminal('-O2 -std=c++17 main.cpp'))).toBeNull();
-    expect(decide(terminal('-O2 -std=gnu++20 main.cpp'))).toBeNull();
-  });
-
-  it('compiles without it when a macro could change the library headers', () => {
-    expect(decide(terminal('-O2 -D_GLIBCXX_DEBUG main.cpp'))).toBeNull();
-    expect(decide(terminal('-O2 -D_GLIBCXX_ASSERTIONS main.cpp'))).toBeNull();
-    expect(decide(terminal('-O2 -DNDEBUG main.cpp'))).toBeNull();
-    expect(decide(terminal('-O2 -D N=5 main.cpp'))).toBeNull();
-    expect(decide(terminal('-O2 -Dint=long main.cpp'))).toBeNull();
-    expect(decide(terminal('-O2 -UEOF main.cpp'))).toBeNull();
-    expect(decide(['clang++', 'main.cpp', '-O2', '-std=c++20', '-D'])).toBeNull();
-  });
-
-  it('compiles without it when other headers or search paths come into play', () => {
-    expect(decide(terminal('-O2 -include main.cpp main.cpp'))).toBeNull();
-    expect(decide(terminal('-O2 -isystem x main.cpp'))).toBeNull();
-    expect(decide(terminal('-O2 -nostdinc++ main.cpp'))).toBeNull();
+  it('uses the precompiled header for a run and a check, in both standards', () => {
+    for (const std of ['c++20', 'c++23'] as const) {
+      expect(pchStandard(SOLUTION, clangArgs(256, std), STANDARDS)).toBe(std);
+      expect(pchStandard(SOLUTION, checkArgs(std), STANDARDS)).toBe(std);
+    }
   });
 
   it('needs the source to start with the include', () => {
-    expect(decide(clangArgs(256, 'c++20'), '#include <iostream>\nint main() {}\n')).toBeNull();
+    expect(pchStandard('#include <iostream>\nint main() {}\n', clangArgs(256, 'c++20'), STANDARDS)).toBeNull();
   });
 
   it('only offers standards that were precompiled', () => {
-    expect(pchStandard(SOLUTION, clangArgs(256, 'c++23'), new Set(['c++20']), NAMES)).toBeNull();
-    expect(pchStandard(SOLUTION, clangArgs(256, 'c++20'), new Set(), NAMES)).toBeNull();
+    expect(pchStandard(SOLUTION, clangArgs(256, 'c++23'), new Set(['c++20']))).toBeNull();
+    expect(pchStandard(SOLUTION, clangArgs(256, 'c++20'), new Set())).toBeNull();
+    expect(pchStandard(SOLUTION, ['clang++', 'main.cpp'], STANDARDS)).toBeNull();
   });
 });
 

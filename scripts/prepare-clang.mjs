@@ -33,7 +33,7 @@ const pchName = (std) => {
   return `stdc++-${std}-${hash}.pch`;
 };
 const files = Object.fromEntries(STANDARDS.map((std) => [std, pchName(std)]));
-const RUNTIME_FLAGS = ['-c', '-O2', '-std=c++23', '-fno-exceptions'];
+const RUNTIME_FLAGS = JSON.parse(readFileSync(join('src', 'workers', 'fast-io.flags.json'), 'utf8'));
 const runtimeSource = readFileSync(join('src', 'workers', 'fast-io.cpp'), 'utf8');
 const runtimeName = `fast-io-${createHash('sha256').update([version, ...RUNTIME_FLAGS, runtimeSource].join('\0')).digest('hex').slice(0, 16)}.o`;
 const manifestPath = join(out, 'pch.json');
@@ -42,22 +42,8 @@ const fresh = JSON.stringify(manifest?.files) === JSON.stringify(files)
   && manifest?.runtime === runtimeName
   && [...Object.values(files), runtimeName].every((f) => existsSync(join(out, `${f}.bin`)));
 
-function tarFiles(tar) {
-  const found = new Map();
-  for (let at = 0; at + 512 <= tar.length && tar[at] !== 0;) {
-    const field = (from, to) => tar.toString('utf8', at + from, at + to).replace(/\0[\s\S]*$/, '');
-    const size = parseInt(field(124, 136), 8) || 0;
-    const name = [field(345, 500), field(0, 100)].filter(Boolean).join('/');
-    if (tar[at + 156] === 0x30 || tar[at + 156] === 0) found.set(`/usr/${name}`, tar.subarray(at + 512, at + 512 + size));
-    at += 512 + Math.ceil(size / 512) * 512;
-  }
-  return found;
-}
-
 if (!fresh) {
   const { runClang } = await import('@yowasp/clang');
-  const sources = tarFiles(readFileSync(join(pkg, 'gen', 'llvm-resources.tar')));
-  const names = new Set();
   for (const std of STANDARDS) {
     const started = Date.now();
     let log = '';
@@ -65,15 +51,13 @@ if (!fresh) {
     let built;
     try {
       built = await runClang(
-        ['clang++', '-x', 'c++-header', 'bits/stdc++.h', '-o', 'out.pch', '-MD', '-MF', 'out.d', `-std=${std}`, ...PCH_FLAGS],
+        ['clang++', '-x', 'c++-header', 'bits/stdc++.h', '-o', 'out.pch', `-std=${std}`, ...PCH_FLAGS],
         { bits: { 'stdc++.h': header } },
         { stdout: sink, stderr: sink },
       );
     } catch (err) {
       throw new Error(`precompiling bits/stdc++.h for ${std} failed: ${err}\n${log}`, { cause: err });
     }
-    const deps = Buffer.from(built['out.d']).toString().replace(/\\\n/g, ' ').split(/\s+/).filter((d) => d.startsWith('/'));
-    for (const dep of deps) for (const n of sources.get(dep)?.toString('latin1').match(/\b[A-Z][A-Z0-9_]*\b/g) ?? []) names.add(n);
     const dst = join(out, `${files[std]}.bin`);
     writeFileSync(`${dst}.tmp`, gzipSync(built['out.pch'], { level: 9 }));
     renameSync(`${dst}.tmp`, dst);
@@ -92,6 +76,6 @@ if (!fresh) {
   writeFileSync(join(out, `${runtimeName}.bin`), gzipSync(built['fast-io.o'], { level: 9 }));
   const keep = new Set([...Object.values(files), runtimeName].map((f) => `${f}.bin`));
   for (const old of readdirSync(out)) if (/^(stdc\+\+-.*\.pch|fast-io-.*\.o)\.bin$/.test(old) && !keep.has(old)) rmSync(join(out, old));
-  writeFileSync(manifestPath, JSON.stringify({ files, names: [...names].sort(), runtime: runtimeName }));
+  writeFileSync(manifestPath, JSON.stringify({ files, runtime: runtimeName }));
 }
 console.log(`clang ${version} ready in ${out}`);

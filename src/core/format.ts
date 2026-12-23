@@ -2,6 +2,8 @@ import { KB, MB } from './limits';
 
 const trimmed = (n: number) => String(Number(n.toFixed(1)));
 
+export const clip = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
+
 export function formatBytes(bytes: number): string {
   if (bytes >= MB) return `${trimmed(bytes / MB)} MB`;
   if (bytes >= KB) return `${trimmed(bytes / KB)} KB`;

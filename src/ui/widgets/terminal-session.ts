@@ -135,8 +135,6 @@ export function setFontSize(size: number) {
   fit();
 }
 
-export const focus = () => term?.focus();
-
 export const clear = () => {
   shell?.clear();
   term?.focus();
@@ -145,6 +143,6 @@ export const clear = () => {
 export function show(workspace: Workspace) {
   void start(workspace).then(() => requestAnimationFrame(() => {
     fit();
-    focus();
+    term?.focus();
   }));
 }
