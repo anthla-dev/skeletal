@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { TestCase } from '../core/problem';
 import type { CaseResult, RunEvent } from '../core/run';
+import { clangArgs } from '../core/toolchain';
+import { compile } from './compiler';
 import { startRun } from './judge';
+import { plainJob, startProgram } from './runner';
 
 type Request = Parameters<typeof startRun>[0];
 
@@ -74,6 +77,25 @@ int main() { int kind; std::cin >> kind; volatile int zero = 0;
 int main() { std::vector<std::vector<int>> keep; for (int i = 0; i < 1000; i++) keep.emplace_back(1 << 20, i); std::cout << keep.size(); }`;
     const [result] = results(await judge(request(source, cases(['', null]), { memoryLimitMb: 64 })));
     expect(result?.verdict).toBe('MLE');
+  });
+
+  it('keeps the end of standard error, so a program that prints a lot of debugging still gets the right verdict and reason', async () => {
+    const noisy = (end: string) => `#include <bits/stdc++.h>
+int main() { int kind; std::cin >> kind; for (int i = 0; i < 60000; i++) std::cerr << "debug line " << i << '\\n'; ${end} }`;
+    const [memory] = results(await judge(request(noisy('std::vector<std::vector<int>> keep; for (;;) keep.emplace_back(1 << 20, kind);'), cases(['1', null]), { memoryLimitMb: 64 })));
+    expect(memory?.verdict).toBe('MLE');
+    const [failed] = results(await judge(request(noisy('std::cerr << "no path found"; return 3;'), cases(['1', null]))));
+    expect(failed?.reason).toBe('exit code 3: no path found');
+    expect(failed?.stderrTruncated).toBe(true);
+  });
+
+  it('holds a program to 256 KB of standard error, even in one huge write', async () => {
+    const source = '#include <cstdio>\n#include <cstring>\nstatic char big[64 << 20];\nint main() { memset(big, 65, sizeof big); fwrite(big, 1, sizeof big, stderr); }\n';
+    const { wasm } = await compile(source, clangArgs(256, 'c++23')).result;
+    const module = await WebAssembly.compile(wasm as BufferSource);
+    const job = plainJob({ module, input: new Uint8Array(0), outputLimit: 1024, keepStdout: 1024, expected: null, checker: 'tokens', eps: 1e-6 });
+    const { stderr, exit } = await startProgram(job, { killAfterMs: 10_000, stopAfterMs: null }).done;
+    expect([exit, stderr.length]).toEqual([0, 256 * 1024]);
   });
 
   it('skips the rest of the cases once the run is stopped', async () => {

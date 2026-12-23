@@ -1,6 +1,7 @@
 import { ConsoleStdout, File, OpenFile, PreopenDirectory, type Fd } from '@bjorn3/browser_wasi_shim';
 import { check, type CheckResult } from '../core/checkers';
 import { diffWindow } from '../core/diff';
+import { lastBytes } from '../core/last-bytes';
 import { closeReader, closeWriter } from '../core/pipe';
 import type { RunJob, RunnerMessage } from '../core/protocol';
 import type { DiffWindow } from '../core/run';
@@ -13,10 +14,9 @@ const send = (message: RunnerMessage, transfer: Transferable[] = []) => post(mes
 self.onmessage = async (e: MessageEvent<RunJob>) => {
   const { module, args, input, stdin, stdout: pipe, files, outputLimit, keepStdout, expected, checker, eps } = e.data;
   const out: Uint8Array[] = [];
-  const err: Uint8Array[] = [];
+  const errors = lastBytes(KEEP_STDERR);
   let outBytes = 0;
   let stored = 0;
-  let errBytes = 0;
   const keep = (b: Uint8Array) => {
     outBytes += b.length;
     if (outBytes > outputLimit) throw new OutputLimit();
@@ -26,12 +26,7 @@ self.onmessage = async (e: MessageEvent<RunJob>) => {
     }
   };
   const stdout = pipe ? new PipeOut(pipe, keep) : new FileStdout(keep);
-  const stderr = new ConsoleStdout((b) => {
-    if (errBytes < KEEP_STDERR) {
-      err.push(b);
-      errBytes += b.length;
-    }
-  });
+  const stderr = new ConsoleStdout(errors.push);
   const fds: Fd[] = [stdin ? new PipeIn(stdin) : new OpenFile(new File(input)), stdout, stderr];
   const names = Object.entries(files);
   if (names.length) fds.push(new PreopenDirectory('.', new Map(names.map(([name, bytes]) => [name, new File(bytes, { readonly: true })]))));
@@ -48,6 +43,6 @@ self.onmessage = async (e: MessageEvent<RunJob>) => {
     if (!result.ok) diff = diffWindow(expected, text, result.expectedLine, result.actualLine);
   }
   const head = join(out, Math.min(stored, keepStdout));
-  const stderrBytes = join(err, errBytes);
+  const stderrBytes = errors.read();
   send({ type: 'result', ...exit, stdout: head, stderr: stderrBytes, stdoutBytes: outBytes, check: result, diff }, [head.buffer, stderrBytes.buffer]);
 };

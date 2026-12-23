@@ -12,7 +12,7 @@ The terminal is the one exception: `g++` and the programs it builds run on Compi
   - `Content-Security-Policy`: nothing is allowed unless listed. Scripts, workers and fonts load only from Skeletal itself, and requests go only to Skeletal and `https://godbolt.org`; `'wasm-unsafe-eval'` allows WebAssembly, but there is no `eval` and there are no inline scripts; `frame-ancestors 'none'` keeps other sites from framing the page. Inline styles are allowed because Monaco needs them. `scripts/headers.test.ts` fails if the policy changes at all, and every end-to-end test fails if the page breaks it.
   - `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: same-origin`, so no other site's window or resource shares the page's process.
   - `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a `Permissions-Policy` that turns off the camera, microphone, location, payment and device APIs.
-- **Output in the terminal**, from g++ or a program, can contain escape sequences, as in any terminal. Hyperlinks a program prints (OSC 8) open only if they are `http:` or `https:` links, after a confirmation, in a new tab with no link back to Skeletal. xterm.js is used without its clipboard add-on, so no escape sequence can write to the clipboard, and its window-manipulation reports stay off.
+- **Output in the terminal**, from g++ or a program, can contain escape sequences, as in any terminal. Hyperlinks a program prints (OSC 8) open only if they are `http:` or `https:` links, after a confirmation, in a new tab with no link back to Skeletal. xterm.js is used without its clipboard add-on, so no escape sequence can write to the clipboard, and its window-manipulation reports stay off. What the terminal answers when a program asks for a colour or a setting is dropped, so a program can't type at the prompt.
 - **Saved data is checked when it's loaded.** Limits, the output check, the C++ standard, case ids, file names and sizes are all checked, and anything else is replaced or dropped, so a damaged save can't break the page.
 - **No HTML from data.** Nothing user-supplied is inserted as HTML. Monaco's bundled DOMPurify is replaced with the npm release (`vite.config.ts`).
 - **Dependencies**, Wrangler included, are locked in `package-lock.json`, and `.npmrc` keeps their install scripts from running. `npm audit` reported no known vulnerabilities on 23 December 2026.
@@ -37,7 +37,7 @@ Not covered, and worth knowing:
 | Time limit, memory limit | 100 ms to 10 s, 16 MB to 1024 MB |
 | Test cases | 20, each input and expected output up to 8 MB |
 | Files | 50, up to 4 MB each and 32 MB in all |
-| Program output | 64 MB per run with **Run**; 1 MB in the terminal, which is what Compiler Explorer keeps |
+| Program output | 64 MB per run with **Run**, and the last 256 KB of standard error; 1 MB in the terminal, which is what Compiler Explorer keeps |
 | A terminal command | 16 KB; longer pastes are refused with a note |
 | Problem name | 500 characters when saved; downloads are named with at most 100 |
 
