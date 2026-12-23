@@ -1,11 +1,13 @@
+import { dim, red } from '../core/ansi';
 import { parse, type Command } from '../core/command';
 import { EXPLORER_HOST, GCC, compileRequest, includedFiles, runRequest, signalMessage, type Answer, type Build } from '../core/explorer';
 import { SOURCE, fileRoom, fileText, hasFile, isFileName, withoutDotSlash, type Files } from '../core/files';
 import { formatBytes } from '../core/format';
 import { COMPILERS, planCompile } from '../core/gpp';
-import { KB, LIMITS, MB } from '../core/limits';
+import { printable, splitKeys } from '../core/keys';
+import { LIMITS, MB } from '../core/limits';
 import { CANCELLED, send } from './explorer';
-import { LOCAL_KEYS, readLocal, writeLocal } from './storage';
+import { LineEditor } from './line-editor';
 
 export interface ShellHost {
   write: (text: string) => void;
@@ -30,15 +32,7 @@ interface Input {
   onInterrupt: () => void;
 }
 
-const PROMPT = '\x1b[32m$\x1b[0m ';
-const PROMPT_LEN = 2;
-const HINT = 'type help to see the commands';
-const HISTORY_MAX = 200;
-const HISTORY_LINE_MAX = 4096;
 const BUILTINS = ['cat', 'cd', 'clear', 'code', 'echo', 'help', 'ls', 'rm', 'time'];
-
-const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
-const red = (s: string) => `\x1b[31m${s}\x1b[0m`;
 
 const HELP = [
   `Compile the editor's code (it is ${SOURCE}) with your usual flags:`,
@@ -54,67 +48,35 @@ const HELP = [
   '',
 ].join('\n');
 
-function splitKeys(data: string): string[] {
-  const keys: string[] = [];
-  let i = 0;
-  while (i < data.length) {
-    if (data[i] === '\x1b' && i + 1 < data.length) {
-      if (data[i + 1] === '[') {
-        let j = i + 2;
-        while (j < data.length && !(data.charCodeAt(j) >= 0x40 && data.charCodeAt(j) <= 0x7e)) j++;
-        keys.push(data.slice(i, j + 1));
-        i = j + 1;
-      } else if (data[i + 1] === 'O') {
-        keys.push(data.slice(i, i + 3));
-        i += 3;
-      } else {
-        keys.push(data.slice(i, i + 2));
-        i += 2;
-      }
-      continue;
-    }
-    let j = i;
-    while (j < data.length) {
-      const c = data.charCodeAt(j);
-      if (c < 0x20 || c === 0x7f) break;
-      j++;
-    }
-    if (j > i) {
-      keys.push(data.slice(i, j));
-      i = j;
-      continue;
-    }
-    keys.push(data.charAt(i));
-    i += 1;
-  }
-  return keys;
-}
-
-const printable = (k: string) => !k.startsWith('\x1b') && k >= ' ' && k !== '\x7f';
-
-function loadHistory(): string[] {
-  const h = readLocal(LOCAL_KEYS.history);
-  return Array.isArray(h) ? h.filter((x): x is string => typeof x === 'string').slice(-HISTORY_MAX) : [];
-}
-
 export class Shell {
   private programs = new Map<string, Build>();
   private mode: 'prompt' | 'input' | 'busy' = 'busy';
-  private line = '';
-  private cursor = 0;
-  private drawn = 0;
-  private history = loadHistory();
-  private histPos = this.history.length;
-  private draft = '';
   private pending = '';
   private echo = '';
-  private dirty = false;
   private input: Input | null = null;
   private interrupt: (() => void) | null = null;
   private atLineStart = true;
   private lastRun: { ms: number | null } | null = null;
-  private tooLong = 0;
   private problem = 0;
+
+  private editor = new LineEditor({
+    write: (text) => {
+      this.host.write(text);
+      this.atLineStart = false;
+    },
+    cols: () => this.host.cols(),
+    candidates: (word, first) => this.candidates(word, first),
+    submit: (line) => {
+      this.out('\n');
+      this.mode = 'busy';
+      void this.execute(line);
+    },
+    interrupt: () => {
+      this.out('^C\n');
+      this.prompt();
+    },
+    clear: () => this.clear(),
+  });
 
   constructor(private host: ShellHost) {}
 
@@ -139,10 +101,7 @@ export class Shell {
   clear() {
     this.host.clearScreen();
     this.atLineStart = true;
-    if (this.mode === 'prompt') {
-      this.drawn = 0;
-      this.render(true);
-    }
+    if (this.mode === 'prompt') this.editor.redraw();
   }
 
   receive(data: string) {
@@ -159,17 +118,11 @@ export class Shell {
         this.pending += keys.slice(k).join('');
         break;
       }
-      if (this.mode === 'prompt') this.promptKey(key);
+      if (this.mode === 'prompt') this.editor.key(key);
       else this.inputKey(key);
     }
     this.flushEcho();
-    if (this.tooLong && this.mode === 'prompt') {
-      const size = this.tooLong < MB ? `${Math.ceil(this.tooLong / KB)} KB` : `${(this.tooLong / MB).toFixed(1)} MB`;
-      this.tooLong = 0;
-      this.render();
-      this.out(`\n${dim(`[that paste is ${size}, too long for a command (${formatBytes(LIMITS.commandChars)} at most), so it was left out; for a big input, paste it into a file tab, then run ./main < in1]`)}\n`);
-      this.render(true);
-    } else if (this.dirty && this.mode === 'prompt') this.render();
+    if (this.mode === 'prompt') this.editor.settle();
   }
 
   private isBusy() {
@@ -197,11 +150,7 @@ export class Shell {
   private prompt() {
     if (!this.atLineStart) this.out('\n');
     this.mode = 'prompt';
-    this.line = '';
-    this.cursor = 0;
-    this.drawn = 0;
-    this.histPos = this.history.length;
-    this.render(true);
+    this.editor.open();
     if (this.pending) {
       const p = this.pending;
       this.pending = '';
@@ -209,145 +158,13 @@ export class Shell {
     }
   }
 
-  private render(fresh = false) {
-    this.dirty = false;
-    const cols = Math.max(1, this.host.cols());
-    let s = '';
-    const up = fresh ? 0 : Math.floor(this.drawn / cols);
-    if (up > 0) s += `\x1b[${up}A`;
-    s += `\r\x1b[J${PROMPT}${this.line}`;
-    if (!this.line && this.history.length === 0) {
-      s += `${dim(HINT)}\r\x1b[${PROMPT_LEN}C`;
-      this.drawn = PROMPT_LEN;
-    } else {
-      const end = PROMPT_LEN + this.line.length;
-      if (end % cols === 0) s += '\n';
-      const target = PROMPT_LEN + this.cursor;
-      const rows = Math.floor(end / cols) - Math.floor(target / cols);
-      if (rows > 0) s += `\x1b[${rows}A`;
-      s += '\r';
-      if (target % cols) s += `\x1b[${target % cols}C`;
-      this.drawn = target;
-    }
-    this.host.write(s);
-    this.atLineStart = false;
-  }
-
-  private setLine(line: string, cursor = line.length) {
-    this.line = line;
-    this.cursor = cursor;
-    this.dirty = true;
-  }
-
-  private promptKey(k: string) {
-    const { line, cursor } = this;
-    if (printable(k)) {
-      if (line.length + k.length > LIMITS.commandChars) {
-        this.tooLong = k.length;
-        return;
-      }
-      return this.setLine(line.slice(0, cursor) + k + line.slice(cursor), cursor + k.length);
-    }
-    switch (k) {
-      case '\r':
-      case '\n': {
-        this.cursor = line.length;
-        this.render();
-        this.out('\n');
-        this.mode = 'busy';
-        void this.execute(line);
-        return;
-      }
-      case '\x7f':
-      case '\b':
-        if (cursor > 0) this.setLine(line.slice(0, cursor - 1) + line.slice(cursor), cursor - 1);
-        return;
-      case '\x1b[3~':
-      case '\x04':
-        if (cursor < line.length) this.setLine(line.slice(0, cursor) + line.slice(cursor + 1), cursor);
-        return;
-      case '\x1b[D': case '\x02':
-        if (cursor > 0) this.setLine(line, cursor - 1);
-        return;
-      case '\x1b[C': case '\x06':
-        if (cursor < line.length) this.setLine(line, cursor + 1);
-        return;
-      case '\x1b[H': case '\x1bOH': case '\x1b[1~': case '\x01':
-        return this.setLine(line, 0);
-      case '\x1b[F': case '\x1bOF': case '\x1b[4~': case '\x05':
-        return this.setLine(line, line.length);
-      case '\x1b[1;5D': case '\x1bb': {
-        const m = /\S+\s*$/.exec(line.slice(0, cursor));
-        return this.setLine(line, m ? m.index : 0);
-      }
-      case '\x1b[1;5C': case '\x1bf': {
-        const m = /^\s*\S+/.exec(line.slice(cursor));
-        return this.setLine(line, cursor + (m ? m[0].length : line.length - cursor));
-      }
-      case '\x15':
-        return this.setLine(line.slice(cursor), 0);
-      case '\x0b':
-        return this.setLine(line.slice(0, cursor), cursor);
-      case '\x17': {
-        const m = /\S*\s*$/.exec(line.slice(0, cursor))!;
-        return this.setLine(line.slice(0, m.index) + line.slice(cursor), m.index);
-      }
-      case '\x1b[A':
-        if (this.histPos > 0) {
-          if (this.histPos === this.history.length) this.draft = line;
-          this.histPos--;
-          this.setLine(this.history[this.histPos] ?? '');
-        }
-        return;
-      case '\x1b[B':
-        if (this.histPos < this.history.length) {
-          this.histPos++;
-          this.setLine(this.history[this.histPos] ?? this.draft);
-        }
-        return;
-      case '\x03':
-        this.cursor = line.length;
-        this.render();
-        this.out('^C\n');
-        this.prompt();
-        return;
-      case '\x0c':
-        this.clear();
-        return;
-      case '\t':
-        this.complete();
-        return;
-    }
-  }
-
   private names() {
     return [SOURCE, ...Object.keys(this.host.files()), ...this.programs.keys()];
   }
 
-  private complete() {
-    const before = this.line.slice(0, this.cursor);
-    const word = /\S*$/.exec(before)![0];
-    const head = before.slice(0, before.length - word.length);
-    const first = /(^|&&|;)\s*$/.test(head);
-    const dotSlash = word.startsWith('./');
-    const prefix = dotSlash ? word.slice(2) : word;
-    const pool = dotSlash ? [...this.programs.keys()] : first ? [...COMPILERS, ...BUILTINS, ...this.programs.keys()] : this.names();
-    const matches = [...new Set(pool)].filter((c) => c.startsWith(prefix)).sort();
-    let [common] = matches;
-    if (common === undefined) return;
-    for (const m of matches) while (!m.startsWith(common)) common = common.slice(0, -1);
-    const add = common.slice(prefix.length) + (matches.length === 1 ? ' ' : '');
-    if (add) {
-      this.setLine(this.line.slice(0, this.cursor) + add + this.line.slice(this.cursor), this.cursor + add.length);
-    } else {
-      const saved = this.cursor;
-      this.cursor = this.line.length;
-      this.render();
-      this.out(`\n${matches.join('  ')}\n`);
-      this.drawn = 0;
-      this.cursor = saved;
-      this.render(true);
-    }
+  private candidates(word: string, first: boolean) {
+    if (word.startsWith('./')) return [...this.programs.keys()];
+    return first ? [...COMPILERS, ...BUILTINS, ...this.programs.keys()] : this.names();
   }
 
   private inputKey(k: string) {
@@ -412,15 +229,8 @@ export class Shell {
     if (this.mode === 'input') this.mode = 'busy';
   }
 
-  private remember(line: string) {
-    if (!line.trim() || line.length > HISTORY_LINE_MAX || this.history[this.history.length - 1] === line) return;
-    this.history.push(line);
-    if (this.history.length > HISTORY_MAX) this.history.splice(0, this.history.length - HISTORY_MAX);
-    writeLocal(LOCAL_KEYS.history, this.history);
-  }
-
   private async execute(line: string) {
-    this.remember(line);
+    this.editor.remember(line);
     const steps = parse(line);
     if ('error' in steps) {
       this.fail(`skeletal: ${steps.error}`);
@@ -615,7 +425,7 @@ export class Shell {
     const compiled = [...this.programs.keys()];
     const hint = compiled.length
       ? ` (your compiled program${compiled.length > 1 ? 's are' : ' is'} ${compiled.map((n) => `./${n}`).join(', ')})`
-      : this.history.length < 3 ? ' (type help to see the commands)' : '';
+      : this.editor.remembered < 3 ? ' (type help to see the commands)' : '';
     return this.fail(`${name}: command not found${hint}`, 127);
   }
 
