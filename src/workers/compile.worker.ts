@@ -48,7 +48,6 @@ const bundleUrl = `${CLANG_FILES}bundle.js`;
 const load = () => (clang ??= import(bundleUrl).catch((err) => { clang = null; throw err; }));
 
 const pchStandards = new Set(Object.keys(__PCH__.files));
-const headerNames = new Set(__PCH__.names);
 const PCH_WAIT_MS = 3000;
 
 type Precompiled = { bytes: Uint8Array | null; ready: Promise<Uint8Array | null>; waited: boolean };
@@ -101,7 +100,7 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
     send({ type: 'compiling', id });
     const headers = { 'stdc++.h': STDCXX_H };
     const inputs = fastIo ? { [name]: source, [RUNTIME]: fastIo } : { [name]: source };
-    const pch = await pchFor(pchStandard(source, args, pchStandards, headerNames), runClang);
+    const pch = await pchFor(pchStandard(source, args, pchStandards), runClang);
     const viaPch = pch && await runClang(withPch(args), { ...inputs, bits: { ...headers, 'stdc++.h.pch': pch } }, { stdout: sink, stderr: sink })
       .catch((err: unknown) => {
         if (!isPchError(log)) throw err;

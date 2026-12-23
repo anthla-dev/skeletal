@@ -17,7 +17,7 @@ const inChromium = {
 };
 const clangdVersion = JSON.parse(readFileSync('node_modules/@decompme/clangd-wasm-core/package.json', 'utf8')).version;
 const pchManifest = join('public', 'clang', clangVersion, 'pch.json');
-const pch = existsSync(pchManifest) ? JSON.parse(readFileSync(pchManifest, 'utf8')) : { files: {}, names: [], runtime: '' };
+const pch = existsSync(pchManifest) ? JSON.parse(readFileSync(pchManifest, 'utf8')) : { files: {}, runtime: '' };
 
 const npmDomPurify = resolve('node_modules/dompurify/dist/purify.es.mjs');
 const useNpmDomPurify = {

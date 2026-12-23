@@ -36,7 +36,6 @@ let queue: Promise<unknown> = Promise.resolve();
 let builds = 0;
 let checking: { control: Control; slow: boolean } | null = null;
 const pchStandards = new Set(Object.keys(__PCH__.files));
-const headerNames = new Set(__PCH__.names);
 const toolchain = { modules: new Map<string, WebAssembly.Module>(), resources: null as ArrayBuffer | null };
 const programs = new Map<string, Uint8Array>();
 
@@ -103,18 +102,18 @@ async function compileNow(control: Control, source: string, args: string[], name
   return result;
 }
 
-async function checkNow(control: Control, since: number, source: string, args: string[], name: string): Promise<Compiled | null> {
+async function checkNow(control: Control, since: number, source: string, args: string[]): Promise<Compiled | null> {
   if (control.cancelled || since !== builds) return null;
-  checking = { control, slow: pchStandard(source, args, pchStandards, headerNames) === null };
-  const result = await build((worker ??= startWorker()), control, null, source, args, name, true);
+  checking = { control, slow: pchStandard(source, args, pchStandards) === null };
+  const result = await build((worker ??= startWorker()), control, null, source, args, SOURCE, true);
   checking = null;
   return control.cancelled ? null : result;
 }
 
-export function check(source: string, args: string[], name = SOURCE): CheckJob {
+export function check(source: string, args: string[]): CheckJob {
   const control: Control = { cancelled: false, abort: null };
   const since = builds;
-  const result = queue.then(() => checkNow(control, since, source, args, name));
+  const result = queue.then(() => checkNow(control, since, source, args));
   queue = result.catch(() => undefined);
   return {
     result,
