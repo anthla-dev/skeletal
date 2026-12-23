@@ -1,5 +1,6 @@
 import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
+import { withoutReplies } from '../../core/terminal-replies';
 import { MONO_FONT } from '../../services/platform';
 import { Shell } from '../../services/shell';
 import type { Workspace } from '../../services/workspace';
@@ -115,7 +116,7 @@ export function start(workspace: Workspace): Promise<void> {
     workspace.views.subscribe(() => {
       if (!workspace.views.get().terminal) s.stop();
     });
-    t.onData((data) => s.receive(data));
+    t.onData((data) => s.receive(withoutReplies(data)));
     s.start();
   })();
   return starting;
