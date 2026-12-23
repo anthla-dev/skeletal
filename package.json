@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
   "scripts": {
     "dev": "npm run prepare-clang && npm run prepare-clangd && vite",
     "build": "npm run prepare-clang && npm run prepare-clangd && npm run typecheck && vite build",
@@ -14,7 +17,8 @@
     "test:browser": "npm run prepare-clang && npm run prepare-clangd && vitest run --project browser && vitest run --project clangd",
     "test:e2e": "playwright test --project chromium",
     "bench": "playwright test --project bench",
-    "deploy": "npm run build && npx --yes wrangler@4 pages deploy dist --project-name skeletal --branch main"
+    "upload": "wrangler pages deploy dist --project-name skeletal --branch main",
+    "deploy": "npm run build && npm run upload"
   },
   "dependencies": {
     "@bjorn3/browser_wasi_shim": "^0.4.2",
@@ -39,7 +43,8 @@
     "playwright": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   },
   "overrides": {
     "dompurify": "3.5.1"
