@@ -1,0 +1,65 @@
+# How it works
+
+The code has no comments, so this page keeps the reasons behind it.
+
+## Layers
+
+```
+core ← workers
+core ← services ← ui
+```
+
+| Folder | What goes there | What it may import |
+| --- | --- | --- |
+| `src/core/` | Plain logic and data: the problem, the limits, verdicts, compiler flags, the saved format, the layout. It uses no browser API, so the page, the workers and Node all run it. | Only `core/` |
+| `src/workers/` | Clang, clangd, and running one program | `core/` and the WASI shim |
+| `src/services/` | What the page does outside React: stores, saving, the compile queue, the judge, the terminal's shell. Only this layer starts workers. | `core/` |
+| `src/ui/` | React components. Effects live in `ui/hooks/`, and Monaco and xterm in `ui/widgets/`. | `core/`, `services/` and those libraries |
+
+State lives in small stores (`services/store.ts`). `services/workspace.ts` creates them, saves them and holds the actions that change them. Components read a store with `useStore` and keep only view state, such as which dialog is open.
+
+`scripts/architecture.test.ts` checks these rules in every `npm test`. It also allows no import cycles, no unused exports, no comments, no browser storage outside `services/storage.ts`, and no snake_case outside the saved format. Each failure says what to do instead.
+
+## Compiling
+
+- **Toolchain.** The compiler is `@yowasp/clang`: Clang and LLD built as WebAssembly. Its main file is 74 MB and Cloudflare Pages takes at most 25 MiB, so `scripts/prepare-clang.mjs` gzips each file and the browser unpacks it. The files end in `.bin` because some servers add a compression header to `.gz` files.
+- **Precompiled header.** Reading the standard headers took most of each compile, so the build precompiles `src/workers/stdc++.h` for C++20 and C++23. Code that starts with `#include <bits/stdc++.h>` uses it, and compiles in about 1 s instead of 4. If Clang turns the header down, the code is compiled from source.
+- **ThinLTO.** Without link-time optimization, a zero-filled 38 MiB global array took 37 s to build. Full LTO fixed that but cut the deepest recursion by a quarter, so builds use `-flto=thin`.
+- **One queue.** Builds and the checks made as you type share a worker (`services/compiler.ts`). A build skips the checks queued before it. If a check is running, the build waits when the precompiled header applies, which takes at most about 0.2 s. Otherwise it stops the worker, since a restart costs 0.6 s and the check could take 3 s. The loaded compiler is handed to the next worker, so it isn't downloaded again.
+
+## Running
+
+- **A worker per run.** `services/runner.ts` starts each program in its own worker and ends it at the time limit, so an endless loop can't freeze the page. The worker compares the output too.
+- **Warm-up.** V8 starts WebAssembly on a quick baseline compiler and never swaps optimized code into a call that is already running. Loops written in `main` therefore ran unoptimized to the end: Floyd–Warshall took 155 ms, against 72 ms with the loops in a helper and 61 ms native. The judge now compiles the program once, runs the first case for 100 ms in a throwaway worker, waits 150 ms for the optimizer, and gives every case the same module. The same loops in `main` now take 65 ms. The last four programs stay warm.
+- **Fast `cin` and `cout`.** libc++ reads and prints numbers 10 to 70 times slower in WebAssembly than native. `src/workers/fast-io.cpp` replaces `>>` and `<<` for numbers, and the linker swaps them in with `--wrap`. Reading 700,000 integers went from 2.6 s to 35 ms. Anything unusual, such as hex or a width, still goes to libc++, and `core/fast-io.test.ts` checks that the results are the same.
+- **Stack overflow.** The stack grows down towards address 0. An overflow wrapped around to the top of memory and crashed the whole tab, so `core/stackcheck.ts` rewrites each program to check the stack pointer whenever it changes.
+- **Recursion depth.** Where the browser has JSPI (`WebAssembly.promising`), the program runs on a stack of its own. That raised the limit from about 7,000 simple calls to about 13,000.
+- **Buffering.** Standard output looks like a file to the program, so the C library buffers it as it would under a judge.
+
+## Interactive problems
+
+`main.cpp` and the interactor run at the same time, joined by two 64 KB ring buffers in shared memory (`core/pipe.ts`). A program that reads from an empty pipe or writes to a full one sleeps in `Atomics.wait`. Every 100 ms the page checks whether both are asleep and nothing has moved; if so, the case gets Idleness limit exceeded.
+
+Shared memory needs the cross-origin isolation headers in `public/_headers`. clangd's threads need them too.
+
+## clangd
+
+`@decompme/clangd-wasm-core` is clangd built with Emscripten. Its worker copies the standard headers out of the compiler's own `llvm-resources.tar` and passes Language Server Protocol messages to `services/clangd.ts`, a small client that ignores diagnostics for anything but the latest version of the code. While cases run, edits are held back from it, because it competes for the processor: cases that take 115 ms took 250 to 340 ms while clangd was starting.
+
+## The terminal
+
+`services/shell.ts` is a small shell drawn with xterm.js. `g++` and the programs it builds are requests to Compiler Explorer, built in `core/explorer.ts`. To use another GCC, change `GCC` there to an id from `https://godbolt.org/api/compilers/c++`. Compiler Explorer calls the source file `<source>`; the terminal puts the real name back in g++'s messages, but leaves what the program prints alone.
+
+## The bundle
+
+Two plugins in `vite.config.ts` change what comes from Monaco:
+
+- `drop-unused-monaco` leaves out the languages and services Skeletal doesn't use. The build went from 100 files and 14.9 MB to 10 files and 5.2 MB.
+- `use-npm-dompurify` replaces Monaco's own copy of DOMPurify 3.4.17, which has two known `SAFE_FOR_TEMPLATES` bypasses, with the version under `overrides` in `package.json`. Remove the plugin and the override once Monaco ships 3.5.0 or later.
+
+## Testing
+
+- The browser tests run one file at a time, so that the timing tests have the processor to themselves.
+- On GitHub's shared machines the warm-up isn't always enough: in about half the runs, loops in `main` took 1.3 to 2 times as long as loops in a helper. The cause isn't known yet, so that one test is retried twice.
+- `e2e/look.spec.ts` compares a screenshot only when `VISUAL=1`, because fonts differ between machines. The **visual** job in `ci.yml` uploads the screenshots it records. To start comparing against them, commit the `e2e/look.spec.ts-snapshots` folder from that artifact.
+- After updating `@yowasp/clang`, run `npm test`, which fails if the stack check can't be added to its output any more. After updating clangd, run `npm run test:browser` and `npm run test:e2e`, which start the real one.
