@@ -181,7 +181,7 @@ describe('architecture', () => {
       .filter((p) => layerOf(p) === 'root')
       .map(rel)
       .filter((p) => p !== 'src/main.tsx' && !p.endsWith('.d.ts'));
-    expect(loose, 'Put each module in core/, workers/, services/ or ui/ (see the README section "Architecture").').toEqual([]);
+    expect(loose, 'Put each module in core/, workers/, services/ or ui/ (see docs/how-it-works.md).').toEqual([]);
   });
 
   it('only imports downward: core ← workers, core ← services ← ui', () => {
