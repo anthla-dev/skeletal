@@ -16,8 +16,9 @@ export function normalizeTabs(saved: unknown): EditorTabs {
   return { open, active };
 }
 
-export function visibleTabs(tabs: EditorTabs, files: Files): EditorTabs {
+export function visibleTabs(tabs: EditorTabs, files: Files, everyFile: boolean): EditorTabs {
   const open = tabs.open.filter((n) => hasFile(files, n));
+  if (everyFile) open.push(...Object.keys(files).filter((n) => !open.includes(n)));
   return { open, active: open.includes(tabs.active) ? tabs.active : SOURCE };
 }
 

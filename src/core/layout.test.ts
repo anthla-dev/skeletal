@@ -122,31 +122,33 @@ describe('layout', () => {
   });
 
   it('leaves turned-off views out and keeps the rest where they were', () => {
-    const l = withViews(moveView(defaultLayout(WIDTH), 'terminal', 'left'), { cases: false, output: true, terminal: false });
+    const l = withViews(moveView(defaultLayout(WIDTH), 'terminal', 'left'), { ...ALL_VIEWS, cases: false, terminal: false });
     expect(l.left).toMatchObject({ views: ['files'], active: 'files' });
     expect(l.right).toMatchObject({ views: [], active: null });
     expect(l.bottom).toMatchObject({ views: ['output'], active: 'output' });
   });
 
   it('puts a view that is turned back on in its home area', () => {
-    const off = withViews(defaultLayout(WIDTH), { cases: true, output: true, terminal: false });
+    const off = withViews(defaultLayout(WIDTH), { ...ALL_VIEWS, terminal: false });
     expect(off.bottom).toMatchObject({ views: ['output'], active: 'output' });
     const on = reveal(withViews(moveView(off, 'output', 'right'), ALL_VIEWS), 'terminal');
     expect(on.bottom).toMatchObject({ views: ['terminal'], active: 'terminal', open: true });
     expect(on.right.views).toEqual(['cases', 'output']);
   });
 
-  it('remembers turned-off views across a reload, and keeps the Explorer', () => {
-    const enabled = { cases: false, output: false, terminal: true };
+  it('remembers turned-off views across a reload', () => {
+    const enabled = { files: false, cases: false, output: true, terminal: true };
     const saved = JSON.parse(JSON.stringify(withViews(defaultLayout(WIDTH), enabled)));
     const l = normalizeLayout(saved, WIDTH, enabled);
-    expect(AREAS.flatMap((id) => l[id].views).sort()).toEqual(['files', 'terminal']);
+    expect(AREAS.flatMap((id) => l[id].views)).toEqual(['output', 'terminal']);
+    expect(l.left).toMatchObject({ views: [], active: null });
     expect(l.bottom.active).toBe('terminal');
-    expect(normalizeLayout(undefined, WIDTH, { cases: false, output: false, terminal: false }).bottom.views).toEqual([]);
+    expect(normalizeLayout(undefined, WIDTH, { ...ALL_VIEWS, output: false, terminal: false }).bottom.views).toEqual([]);
   });
 
   it('keeps every view on unless the saved switches turn it off', () => {
     for (const saved of [undefined, null, 'text', [], { cases: 'no' }, { cases: 0 }]) expect(normalizeEnabledViews(saved)).toEqual(ALL_VIEWS);
-    expect(normalizeEnabledViews({ cases: false, terminal: false, files: false })).toEqual({ cases: false, output: true, terminal: false });
+    expect(normalizeEnabledViews({ cases: false, terminal: false })).toEqual({ files: true, cases: false, output: true, terminal: false });
+    expect(normalizeEnabledViews({ files: false })).toEqual({ ...ALL_VIEWS, files: false });
   });
 });

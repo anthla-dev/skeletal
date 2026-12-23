@@ -1,6 +1,6 @@
 import { BRUTE, SOURCE, downloadName, fileText, nextInputName } from '../core/files';
 import {
-  ALL_VIEWS, defaultLayout, isEnabled, normalizeEnabledViews, normalizeLayout, reveal, withViews, type OptionalView, type ViewId,
+  ALL_VIEWS, defaultLayout, normalizeEnabledViews, normalizeLayout, reveal, withViews, type ViewId,
 } from '../core/layout';
 import { LIMITS } from '../core/limits';
 import { defaultPrefs, normalizePrefs, startPosition, startingCode, type EditorPrefs } from '../core/prefs';
@@ -11,7 +11,7 @@ import {
 import { IDLE_RUN, applyRunEvent, beginRun, casesToRun, forgetCase, isBusy, type RunScope, type RunState } from '../core/run';
 import { restoreProblem, savedAt } from '../core/saved-problem';
 import { sameScopes, type Scope } from '../core/symbols';
-import { ONLY_SOURCE, closeTab, normalizeTabs, openTab, renameTab } from '../core/tabs';
+import { ONLY_SOURCE, closeTab, normalizeTabs, openTab, renameTab, visibleTabs } from '../core/tabs';
 import { createCodeHelp } from './code-help';
 import { downloadText } from './download';
 import { startRun, type RunHandle } from './judge';
@@ -83,7 +83,7 @@ export function createWorkspace(saved: SavedWorkspace) {
   const edit = (patch: Partial<Problem>) => problem.update((p) => ({ ...p, ...patch }));
   const revealInEditor = (at: Reveal | null) => editor.update((e) => ({ ...e, reveal: at }));
   const showView = (view: ViewId) => {
-    if (!isEnabled(views.get(), view)) return false;
+    if (!views.get()[view]) return false;
     layout.update((l) => reveal(l, view));
     return true;
   };
@@ -92,8 +92,10 @@ export function createWorkspace(saved: SavedWorkspace) {
 
   const setFile = (name: string, text: string | null) => problem.update((p) => withFile(p, name, text));
 
+  const shownTabs = () => visibleTabs(tabs.get(), problem.get().files, !views.get().files);
+
   const openFile = (name: string) => {
-    tabs.update((t) => openTab(t, name));
+    tabs.set(openTab(shownTabs(), name));
     editor.update((e) => ({ ...e, focus: e.focus + 1 }));
   };
 
@@ -208,10 +210,6 @@ export function createWorkspace(saved: SavedWorkspace) {
       downloadText(downloadName(p.name), p.source, 'text/x-c++src');
     },
 
-    closeTab(name: string) {
-      tabs.update((t) => closeTab(t, name));
-    },
-
     newFile() {
       const files = problem.get().files;
       if (Object.keys(files).length >= LIMITS.maxFiles) return;
@@ -223,14 +221,16 @@ export function createWorkspace(saved: SavedWorkspace) {
     renameFile(from: string, to: string) {
       const next = withRenamedFile(problem.get(), from, to);
       if (!next) return;
+      const shown = shownTabs();
       problem.set(next);
-      tabs.update((t) => renameTab(t, from, to));
+      tabs.set(renameTab(shown, from, to));
     },
 
     deleteFile(name: string) {
       if (fileText(problem.get().files, name) === undefined) return;
+      const shown = shownTabs();
       setFile(name, null);
-      tabs.update((t) => closeTab(t, name));
+      tabs.set(closeTab(shown, name));
     },
 
     jumpTo(line: number) {
@@ -240,7 +240,7 @@ export function createWorkspace(saved: SavedWorkspace) {
 
     resetLayout,
 
-    setViewEnabled(view: OptionalView, on: boolean) {
+    setViewEnabled(view: ViewId, on: boolean) {
       if (view === 'cases' && !on) {
         active?.handle.cancel();
         stress.cancel();

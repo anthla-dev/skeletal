@@ -10,19 +10,20 @@ interface Props {
   canCreate: boolean;
   check: (name: string, current: string) => string | null;
   onSelect: (name: string) => void;
-  onClose: (name: string) => void;
+  onDelete: (name: string) => void;
   onNew: () => void;
   onRename: (from: string, to: string) => void;
 }
 
-export function EditorTabs({ tabs, active, canCreate, check, onSelect, onClose, onNew, onRename }: Props) {
+export function EditorTabs({ tabs, active, canCreate, check, onSelect, onDelete, onNew, onRename }: Props) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const keys = (name: string) => (e: KeyboardEvent) => {
-    if (renaming) return;
+    if (renaming || e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       onSelect(name);
     } else if (e.key === 'F2' && name !== SOURCE) setRenaming(name);
+    else if (e.key === 'Delete' && name !== SOURCE) onDelete(name);
   };
   return (
     <div className="editor-tabs" role="tablist" aria-label="Open files">
@@ -45,7 +46,7 @@ export function EditorTabs({ tabs, active, canCreate, check, onSelect, onClose, 
             onMouseDown={(e) => {
               if (e.button === 1 && name !== SOURCE) {
                 e.preventDefault();
-                onClose(name);
+                onDelete(name);
               }
             }}
             onDoubleClick={() => name !== SOURCE && setRenaming(name)}
@@ -70,11 +71,11 @@ export function EditorTabs({ tabs, active, canCreate, check, onSelect, onClose, 
               <button
                 type="button"
                 className="tab-close"
-                title="Close (the file stays in the Explorer)"
-                aria-label={`Close ${name}`}
+                title={`Delete ${name}`}
+                aria-label={`Delete ${name}`}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onClose(name);
+                  onDelete(name);
                 }}
               >
                 <Icon name="close" />

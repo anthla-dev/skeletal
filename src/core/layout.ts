@@ -15,10 +15,8 @@ export type Layout = Record<AreaId, Area>;
 export const VIEWS: ViewId[] = ['files', 'cases', 'output', 'terminal'];
 export const AREAS: AreaId[] = ['left', 'right', 'bottom'];
 
-export const OPTIONAL_VIEWS = ['cases', 'output', 'terminal'] as const;
-export type OptionalView = (typeof OPTIONAL_VIEWS)[number];
-type EnabledViews = Record<OptionalView, boolean>;
-export const ALL_VIEWS: EnabledViews = { cases: true, output: true, terminal: true };
+type EnabledViews = Record<ViewId, boolean>;
+export const ALL_VIEWS: EnabledViews = { files: true, cases: true, output: true, terminal: true };
 
 export const VIEW_TITLES: Record<ViewId, string> = { files: 'Explorer', cases: 'Test cases', output: 'Output', terminal: 'Terminal' };
 export const AREA_TITLES: Record<AreaId, string> = { left: 'left side bar', right: 'right side bar', bottom: 'bottom panel' };
@@ -41,13 +39,11 @@ const HOME: Record<ViewId, AreaId> = { files: 'left', cases: 'right', output: 'b
 
 const isView = (v: unknown): v is ViewId => VIEWS.includes(v as ViewId);
 
-export const isEnabled = (enabled: EnabledViews, view: ViewId) => view === 'files' || enabled[view];
-
-export const allEnabled = (enabled: EnabledViews) => OPTIONAL_VIEWS.every((view) => enabled[view]);
+export const allEnabled = (enabled: EnabledViews) => VIEWS.every((view) => enabled[view]);
 
 export function normalizeEnabledViews(saved: unknown): EnabledViews {
   const s = asRecord(saved);
-  return { cases: s.cases !== false, output: s.output !== false, terminal: s.terminal !== false };
+  return { files: s.files !== false, cases: s.cases !== false, output: s.output !== false, terminal: s.terminal !== false };
 }
 
 export function normalizeLayout(saved: unknown, viewportWidth: number, enabled: EnabledViews): Layout {
@@ -107,7 +103,7 @@ export function moveView(layout: Layout, view: ViewId, to: AreaId, index?: numbe
 export function withViews(layout: Layout, enabled: EnabledViews): Layout {
   return VIEWS.reduce((l, view) => {
     const present = AREAS.some((id) => l[id].views.includes(view));
-    if (isEnabled(enabled, view) === present) return l;
+    if (enabled[view] === present) return l;
     if (present) return removeView(l, view);
     const home = l[HOME[view]];
     return { ...l, [HOME[view]]: { ...home, views: [...home.views, view], active: home.active ?? view } };

@@ -40,7 +40,7 @@ export function App({ workspace }: { workspace: Workspace }) {
   const markers = useStore(workspace.diagnostics);
   const editor = useStore(workspace.editor);
   const generation = useStore(workspace.generation);
-  const tabs = visibleTabs(useStore(workspace.tabs), problem.files);
+  const tabs = visibleTabs(useStore(workspace.tabs), problem.files, !views.files);
   const { cards, add: addCase } = useAddCase(workspace);
   const fileNames = useMemo(() => [SOURCE, ...Object.keys(problem.files)], [problem.files]);
 
@@ -137,7 +137,7 @@ export function App({ workspace }: { workspace: Workspace }) {
               canCreate={canCreate}
               check={checkName}
               onSelect={workspace.openFile}
-              onClose={workspace.closeTab}
+              onDelete={deleteFile}
               onNew={workspace.newFile}
               onRename={workspace.renameFile}
             />

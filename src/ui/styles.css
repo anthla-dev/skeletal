@@ -229,8 +229,7 @@ body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-s
   z-index: 5;
   flex: none;
   display: flex;
-  align-items: stretch;
-  height: 32px;
+  flex-wrap: wrap;
 }
 .editor-tab, .area-tab, .editor-fill, .area-fill {
   position: relative;
@@ -249,10 +248,11 @@ body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-s
   width: 1px;
   background: var(--border);
 }
-.editor-fill { flex: 1 0 auto; display: flex; align-items: flex-start; justify-content: flex-end; padding: 5px 4px 0 6px; }
+.editor-fill { flex: 1 0 auto; height: 32px; display: flex; align-items: flex-start; justify-content: flex-end; padding: 5px 4px 0 6px; }
 .editor-tab {
   flex: 0 1 auto;
   min-width: 0;
+  height: 32px;
   display: flex;
   align-items: center;
   gap: 6px;
