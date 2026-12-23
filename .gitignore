@@ -2,3 +2,7 @@ node_modules
 dist
 public/clang
 .wrangler
+test-results
+playwright-report
+.vitest
+public/clangd

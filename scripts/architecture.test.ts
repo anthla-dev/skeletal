@@ -80,10 +80,11 @@ function layerOf(path: string): Layer {
   return first === 'core' || first === 'workers' || first === 'services' || first === 'ui' ? first : 'root';
 }
 
-const packageName = (spec: string) => (spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]);
+const packageName = (spec: string) => (spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0] ?? spec);
 
 function resolveLocal(from: string, spec: string): string | null {
-  const base = resolve(dirname(from), spec.split('?')[0]);
+  const [file = spec] = spec.split('?');
+  const base = resolve(dirname(from), file);
   return [base, `${base}.ts`, `${base}.tsx`].find((candidate) => existsSync(candidate) && statSync(candidate).isFile()) ?? null;
 }
 
@@ -115,11 +116,11 @@ function isReference(parent: Node | null, key: string) {
 function readSource(path: string): SourceFile {
   const source = readFileSync(path, 'utf8');
   const parsed = parseSync(path, source);
-  if (parsed.errors.length) throw new Error(`${rel(path)} does not parse: ${parsed.errors[0].message}`);
+  if (parsed.errors.length) throw new Error(`${rel(path)} does not parse: ${parsed.errors[0]?.message}`);
   const file: SourceFile = {
     path: rel(path),
     layer: layerOf(path),
-    test: path.endsWith('.test.ts'),
+    test: /\.test(-support)?\.ts$/.test(path),
     comments: parsed.comments.map((c) => lineAt(source, c.start)),
     references: [],
     packages: [],
@@ -173,11 +174,15 @@ const unique = (messages: string[]) => [...new Set(messages)];
 
 describe('architecture', () => {
   it('has no comments anywhere: names, types and tests carry the meaning', () => {
-    const configs = [join(ROOT, 'vite.config.ts'), ...walkFiles(join(ROOT, 'scripts'), (p) => /\.(mjs|ts)$/.test(p))].map(readSource);
+    const scripts = (dir: string) => walkFiles(join(ROOT, dir), (p) => /\.(mjs|ts)$/.test(p));
+    const configs = [join(ROOT, 'vite.config.ts'), join(ROOT, 'playwright.config.ts'), ...scripts('scripts'), ...scripts('e2e'), ...scripts('bench')].map(readSource);
     const violations = [...files, ...configs].flatMap((f) => f.comments.map((line) => `${where(f, line)} has a comment`));
     for (const path of [...walkFiles(SRC, (p) => p.endsWith('.css')), join(ROOT, 'index.html')]) {
       const text = readFileSync(path, 'utf8');
       if (/\/\*|<!--/.test(text)) violations.push(`${rel(path)} has a comment`);
+    }
+    for (const path of [...walkFiles(SRC, (p) => p.endsWith('.cpp')), ...walkFiles(join(ROOT, 'bench'), (p) => p.endsWith('.cpp'))]) {
+      if (/\/\/|\/\*/.test(readFileSync(path, 'utf8'))) violations.push(`${rel(path)} has a comment`);
     }
     expect(violations, 'Skeletal has no comments. Say it with a name, a type or a test; if the code must obey it, add a check to this file.').toEqual([]);
   });

@@ -13,6 +13,34 @@ const fake = vi.hoisted(() => ({
   scheduled: 0,
   runs: [] as { tests: string[]; emit: (event: unknown) => void; cancelled: boolean }[],
   downloads: [] as { name: string; text: string }[],
+  stresses: [] as { emit: (event: unknown) => void; cancelled: boolean }[],
+  claims: [] as { onChange: (writer: boolean) => void; steal: boolean }[],
+  clangd: [] as {
+    std: string;
+    source: string;
+    calls: string[];
+    version: number;
+    stopped: boolean;
+    on: { failed: (message: string) => void; diagnostics: (version: number, list: unknown[]) => void };
+  }[],
+  writer: [] as boolean[],
+  latest: undefined as unknown,
+  live: {
+    calls: [] as string[],
+    report: (_checked: { source: string; std: string; diagnostics: unknown[] }) => {},
+  },
+}));
+
+vi.mock('./live-check', () => ({
+  createLiveCheck: (report: typeof fake.live.report) => {
+    fake.live.report = report;
+    return {
+      edited: (source: string, std: string) => fake.live.calls.push(`edited ${source} ${std}`),
+      known: (source: string, std: string) => fake.live.calls.push(`known ${source} ${std}`),
+      hold: (busy: boolean) => fake.live.calls.push(`hold ${busy}`),
+      enable: (on: boolean) => fake.live.calls.push(`enable ${on}`),
+    };
+  },
 }));
 
 vi.mock('./storage', async (original) => ({
@@ -22,7 +50,9 @@ vi.mock('./storage', async (original) => ({
     fake.local.set(key, structuredClone(value));
     fake.writes.push({ key, value });
   },
-  createSaver: () => ({ schedule: () => { fake.scheduled++; }, flush: () => {}, hide: () => {} }),
+  createSaver: () => ({ schedule: () => { fake.scheduled++; }, flush: () => {}, hide: () => {}, setWriter: (on: boolean) => fake.writer.push(on) }),
+  claimWriter: (onChange: (writer: boolean) => void, steal = false) => fake.claims.push({ onChange, steal }),
+  loadSavedWorkspace: async () => ({ available: true, saved: fake.latest, fromBackup: false }),
 }));
 
 vi.mock('./judge', () => ({
@@ -30,6 +60,32 @@ vi.mock('./judge', () => ({
     const run = { tests: request.tests.map((t) => t.id), emit: onEvent, cancelled: false };
     fake.runs.push(run);
     return { cancel: () => { run.cancelled = true; } };
+  },
+}));
+
+vi.mock('./stress', () => ({
+  startStress: (_request: unknown, onEvent: (event: unknown) => void) => {
+    const stress = { emit: onEvent, cancelled: false };
+    fake.stresses.push(stress);
+    onEvent({ type: 'compiling' });
+    return { cancel: () => { stress.cancelled = true; } };
+  },
+}));
+
+vi.mock('./clangd', () => ({
+  startClangd: (std: string, source: string, on: (typeof fake.clangd)[number]['on']) => {
+    const c = { std, source, calls: [] as string[], version: 1, stopped: false, on };
+    fake.clangd.push(c);
+    return {
+      version: () => c.version,
+      change: (text: string) => { c.version++; c.calls.push(`change ${text}`); },
+      standard: (next: string) => c.calls.push(`standard ${next}`),
+      completion: async (line: number, column: number, trigger: string | null) => ({ asked: `completion ${line}:${column} ${trigger}` }),
+      hover: async () => ({ asked: 'hover' }),
+      signatureHelp: async () => ({ asked: 'signatureHelp' }),
+      definition: async () => { throw new Error('gone'); },
+      stop: () => { c.stopped = true; },
+    };
   },
 }));
 
@@ -55,6 +111,12 @@ beforeEach(() => {
   fake.scheduled = 0;
   fake.runs = [];
   fake.downloads = [];
+  fake.live.calls = [];
+  fake.stresses = [];
+  fake.claims = [];
+  fake.clangd = [];
+  fake.writer = [];
+  fake.latest = undefined;
   vi.stubGlobal('window', { innerWidth: WIDTH, addEventListener: () => {} });
   vi.stubGlobal('document', { addEventListener: () => {}, visibilityState: 'visible' });
 });
@@ -109,10 +171,10 @@ describe('workspace', () => {
     w.layout.set({ ...w.layout.get(), right: { ...w.layout.get().right, open: false }, bottom: { ...w.layout.get().bottom, active: 'terminal' } });
     w.runCases('all');
     expect(fake.runs).toHaveLength(1);
-    expect(fake.runs[0].tests).toEqual(w.problem.get().tests.map((t) => t.id));
+    expect(fake.runs[0]!.tests).toEqual(w.problem.get().tests.map((t) => t.id));
     expect(w.run.get().phase).toBe('compiling');
     expect(isVisible(w.layout.get(), 'cases')).toBe(true);
-    fake.runs[0].emit(compiled(false));
+    fake.runs[0]!.emit(compiled(false));
     expect(isVisible(w.layout.get(), 'output')).toBe(true);
     expect(w.run.get().compile?.ok).toBe(false);
   });
@@ -122,13 +184,13 @@ describe('workspace', () => {
     w.runCases('all');
     w.runCases('all');
     expect(fake.runs.map((r) => r.cancelled)).toEqual([true, false]);
-    fake.runs[0].emit(compiled(false));
+    fake.runs[0]!.emit(compiled(false));
     expect(w.run.get().compile).toBeNull();
-    fake.runs[1].emit(compiled(true));
-    fake.runs[1].emit(finished);
+    fake.runs[1]!.emit(compiled(true));
+    fake.runs[1]!.emit(finished);
     expect(w.run.get().phase).toBe('done');
     w.stop();
-    expect(fake.runs[1].cancelled).toBe(false);
+    expect(fake.runs[1]!.cancelled).toBe(false);
   });
 
   it('neither runs nor shows a panel that is turned off', () => {
@@ -140,7 +202,7 @@ describe('workspace', () => {
     w.setViewEnabled('cases', true);
     w.setViewEnabled('output', false);
     w.runCases('all');
-    fake.runs[0].emit(compiled(false));
+    fake.runs[0]!.emit(compiled(false));
     expect(w.layout.get().bottom.views).toEqual(['terminal']);
     expect(w.showView('output')).toBe(false);
     expect(w.showView('files')).toBe(true);
@@ -151,10 +213,10 @@ describe('workspace', () => {
     w.runCases('all');
     w.setViewEnabled('output', false);
     w.setViewEnabled('output', true);
-    expect(fake.runs[0].cancelled).toBe(false);
+    expect(fake.runs[0]!.cancelled).toBe(false);
     w.setViewEnabled('cases', false);
-    expect(fake.runs[0].cancelled).toBe(true);
-    fake.runs[0].emit({ type: 'failed', message: 'cancelled' });
+    expect(fake.runs[0]!.cancelled).toBe(true);
+    fake.runs[0]!.emit({ type: 'failed', message: 'cancelled' });
     expect(w.run.get().phase).toBe('done');
     w.setViewEnabled('terminal', false);
     w.layout.set({ ...w.layout.get(), bottom: { ...w.layout.get().bottom, open: false } });
@@ -182,13 +244,13 @@ describe('workspace', () => {
     w.newFile();
     w.runCases('all');
     w.newProblem();
-    expect(fake.runs[0].cancelled).toBe(true);
+    expect(fake.runs[0]!.cancelled).toBe(true);
     expect(w.run.get().phase).toBe('idle');
     expect([w.problem.get().name, w.problem.get().source, w.problem.get().files]).toEqual(['', defaultTemplate(4), {}]);
     expect(w.tabs.get()).toEqual({ open: [], active: 'main.cpp' });
     expect(w.generation.get()).toBe(1);
     expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(4)));
-    fake.runs[0].emit(compiled(true));
+    fake.runs[0]!.emit(compiled(true));
     expect(w.run.get().compile).toBeNull();
   });
 
@@ -213,11 +275,11 @@ describe('workspace', () => {
   it('adds a case and runs one case, or nothing when it is gone', () => {
     const w = createWorkspace(NOTHING_SAVED);
     const id = w.addCase();
-    expect(w.problem.get().tests.map((t) => t.id)).toEqual([w.problem.get().tests[0].id, id]);
+    expect(w.problem.get().tests.map((t) => t.id)).toEqual([w.problem.get().tests[0]!.id, id]);
     w.runCases({ caseId: 'missing' });
     expect(fake.runs).toHaveLength(0);
     w.runCases({ caseId: id });
-    expect(fake.runs[0].tests).toEqual([id]);
+    expect(fake.runs[0]!.tests).toEqual([id]);
   });
 
   it('makes no more files than the limit allows', () => {
@@ -245,13 +307,13 @@ describe('workspace', () => {
 
   it('copies a case’s output into its expected output only once it has run', () => {
     const w = createWorkspace(NOTHING_SAVED);
-    const id = w.problem.get().tests[0].id;
+    const id = w.problem.get().tests[0]!.id;
     w.copyOutputToExpected(id);
-    expect(w.problem.get().tests[0].expected).toBe('');
+    expect(w.problem.get().tests[0]!.expected).toBe('');
     w.runCases('all');
-    fake.runs[0].emit({ type: 'caseFinished', result: { id, verdict: 'RAN', reason: '', stdout: '42\n' } });
+    fake.runs[0]!.emit({ type: 'caseFinished', result: { id, verdict: 'RAN', reason: '', stdout: '42\n' } });
     w.copyOutputToExpected(id);
-    expect(w.problem.get().tests[0].expected).toBe('42\n');
+    expect(w.problem.get().tests[0]!.expected).toBe('42\n');
     w.removeCase(id);
     expect(w.run.get().cases[id]).toBeUndefined();
   });
@@ -271,8 +333,157 @@ describe('workspace', () => {
     w.edit({ name: 'A. Watermelon', source: 'code' });
     w.download();
     expect(fake.downloads).toHaveLength(1);
-    expect(fake.downloads[0].text).toBe('code');
-    expect(fake.downloads[0].name).toMatch(/\.cpp$/);
+    expect(fake.downloads[0]!.text).toBe('code');
+    expect(fake.downloads[0]!.name).toMatch(/\.cpp$/);
+  });
+
+  it('checks the code as it changes, holds off during a run, and keeps marks only for the current code', () => {
+    const w = createWorkspace(NOTHING_SAVED);
+    const error = { line: 2, column: 1, severity: 'error' as const, message: 'expected expression' };
+    expect(fake.live.calls).toEqual(['enable true']);
+    w.edit({ source: 'int x = ;' });
+    w.updateCase(w.problem.get().tests[0]!.id, { input: '1' });
+    w.edit({ std: 'c++20' });
+    expect(fake.live.calls.slice(1)).toEqual(['edited int x = ; c++23', 'edited int x = ; c++20']);
+    fake.live.report({ source: 'int x = ;', std: 'c++23', diagnostics: [error] });
+    expect(w.diagnostics.get()).toEqual([]);
+    fake.live.report({ source: 'int x = ;', std: 'c++20', diagnostics: [error] });
+    expect(w.diagnostics.get()).toEqual([error]);
+
+    fake.live.calls = [];
+    w.runCases('all');
+    fake.runs[0]!.emit({ ...compiled(true), result: { ...(compiled(true) as { result: CompileResult }).result, diagnostics: [] } });
+    fake.runs[0]!.emit(finished);
+    expect(fake.live.calls).toEqual(['hold true', 'known int x = ; c++20', 'hold false']);
+    expect(w.diagnostics.get()).toEqual([]);
+
+    fake.live.calls = [];
+    w.runCases('all');
+    w.edit({ source: 'int y;' });
+    fake.runs[1]!.emit({ ...compiled(false), result: { ...(compiled(false) as { result: CompileResult }).result, diagnostics: [error] } });
+    expect(w.diagnostics.get()).toEqual([]);
+    expect(fake.live.calls).not.toContain('known int x = ; c++20');
+
+    w.updatePrefs({ squiggles: false });
+    expect(fake.live.calls.at(-1)).toBe('enable false');
+    w.newProblem();
+    expect(w.diagnostics.get()).toEqual([]);
+  });
+
+  it('stress tests: shows progress, turns a failing input into a case and runs it, and stops on request', () => {
+    const w = createWorkspace(NOTHING_SAVED);
+    w.layout.set({ ...w.layout.get(), right: { ...w.layout.get().right, open: false } });
+    w.stressTest();
+    expect(isVisible(w.layout.get(), 'cases')).toBe(true);
+    expect(w.stress.get().phase).toBe('compiling');
+    expect(fake.live.calls).toContain('hold true');
+    fake.stresses[0]!.emit({ type: 'progress', runs: 7 });
+    expect(w.stress.get()).toMatchObject({ phase: 'running', runs: 7 });
+    fake.stresses[0]!.emit({ type: 'found', run: 8, input: '3\n1 2 3\n', expected: '6\n', verdict: 'WA', reason: 'expected 6, found 5' });
+    expect(w.problem.get().tests.at(-1)).toMatchObject({ input: '3\n1 2 3\n', expected: '6\n' });
+    expect(w.stress.get().message).toBe('Stress run 8: Wrong answer: expected 6, found 5. Its input is now Case 2, with brute.cpp’s output as expected.');
+    expect(fake.runs.at(-1)!.tests).toEqual([w.problem.get().tests[1]!.id]);
+
+    w.stressTest();
+    fake.stresses[1]!.emit({ type: 'progress', runs: 2 });
+    w.stop();
+    expect(fake.stresses[1]!.cancelled).toBe(true);
+    expect(w.stress.get()).toMatchObject({ phase: 'done', message: 'Stopped after 2 matching runs' });
+    fake.stresses[1]!.emit({ type: 'passed', runs: 2, ms: 10 });
+    expect(w.stress.get().message).toBe('Stopped after 2 matching runs');
+
+    w.stressTest();
+    w.runCases('all');
+    expect(fake.stresses[2]!.cancelled).toBe(true);
+  });
+
+  it('keeps a failing stress input in a file when the cases are full', () => {
+    const w = createWorkspace(NOTHING_SAVED);
+    while (w.problem.get().tests.length < 20) w.addCase();
+    w.stressTest();
+    fake.stresses[0]!.emit({ type: 'found', run: 1, input: 'boom', expected: null, verdict: 'IE', reason: 'brute.cpp: crashed' });
+    expect(w.problem.get().files['stress-in']).toBe('boom');
+    expect(w.tabs.get().active).toBe('stress-in');
+    expect(w.stress.get().message).toBe('Stress run 1: brute.cpp: crashed. Test cases is full, so its input is in the file stress-in.');
+    expect(fake.runs).toHaveLength(0);
+  });
+
+  it('saves from one tab at a time, and loads what the other tab saved when this one takes over', async () => {
+    const w = createWorkspace(NOTHING_SAVED);
+    expect(fake.claims).toHaveLength(1);
+    expect(fake.claims[0]!.steal).toBe(false);
+    fake.claims[0]!.onChange(false);
+    expect(w.saveStatus.get()).toBe('elsewhere');
+    expect(fake.writer).toEqual([false]);
+    w.edit({ source: 'mine' });
+    w.runCases('all');
+    fake.latest = toSaved({ ...freshProblem('theirs'), name: 'Theirs' }, 5);
+    w.takeOver();
+    expect(fake.claims[1]!.steal).toBe(true);
+    fake.claims[1]!.onChange(true);
+    await vi.waitFor(() => expect(w.problem.get().source).toBe('theirs'));
+    expect(w.problem.get().name).toBe('Theirs');
+    expect(w.saveStatus.get()).toBe('saved');
+    expect(fake.writer).toEqual([false, true]);
+    expect(fake.runs[0]!.cancelled).toBe(true);
+    expect(w.generation.get()).toBe(1);
+  });
+
+  it('starts out unsaved and asks for no lock when the browser won’t store anything', () => {
+    createWorkspace({ available: false, saved: undefined, fromBackup: false });
+    expect(fake.claims).toHaveLength(0);
+  });
+
+  it('runs clangd when it is turned on, and lets it take over the marks once it is ready', async () => {
+    const w = createWorkspace(NOTHING_SAVED);
+    const range = { start: { line: 1, character: 4 }, end: { line: 1, character: 6 } };
+    expect(fake.clangd).toHaveLength(0);
+    expect(await w.language.hover(1, 1)).toBeNull();
+    w.edit({ source: 'int a;' });
+    w.updatePrefs({ clangd: true });
+    expect(fake.clangd).toHaveLength(1);
+    expect(fake.clangd[0]).toMatchObject({ std: 'c++23', source: 'int a;' });
+    expect(w.intelligence.get()).toEqual({ state: 'loading', message: null });
+    expect(await w.language.hover(1, 1)).toBeNull();
+
+    w.edit({ source: 'int b;' });
+    w.edit({ std: 'c++20' });
+    expect(fake.clangd[0]!.calls).toEqual(['change int b;', 'standard c++20']);
+    fake.clangd[0]!.on.diagnostics(1, [{ range, severity: 1, message: 'old' }]);
+    expect(w.intelligence.get().state).toBe('loading');
+    fake.live.calls = [];
+    fake.clangd[0]!.on.diagnostics(2, [{ range, severity: 1, message: 'bad' }]);
+    expect(w.intelligence.get().state).toBe('ready');
+    expect(w.diagnostics.get()).toEqual([{ line: 2, column: 5, endLine: 2, endColumn: 7, severity: 'error', message: 'bad' }]);
+    expect(fake.live.calls).toContain('enable false');
+
+    expect(await w.language.completion(3, 4, '.')).toEqual({ asked: 'completion 3:4 .' });
+    expect(await w.language.signatureHelp(3, 4)).toEqual({ asked: 'signatureHelp' });
+    expect(await w.language.definition(3, 4)).toBeNull();
+
+    w.runCases('all');
+    w.edit({ source: 'int c;' });
+    w.edit({ source: 'int d;' });
+    expect(fake.clangd[0]!.calls.at(-1)).toBe('standard c++20');
+    expect(await w.language.hover(1, 1)).toBeNull();
+    fake.runs[0]!.emit({ ...compiled(false), result: { ...(compiled(false) as { result: CompileResult }).result, diagnostics: [] } });
+    expect(w.diagnostics.get()).toHaveLength(1);
+    fake.runs[0]!.emit(finished);
+    expect(fake.clangd[0]!.calls.at(-1)).toBe('change int d;');
+    expect(await w.language.hover(1, 1)).toEqual({ asked: 'hover' });
+
+    fake.clangd[0]!.on.diagnostics(fake.clangd[0]!.version, []);
+    fake.clangd[0]!.on.failed('out of memory');
+    expect(w.intelligence.get()).toEqual({ state: 'failed', message: 'out of memory' });
+    expect(fake.live.calls.at(-1)).toBe('enable true');
+    expect(fake.clangd).toHaveLength(1);
+
+    w.updatePrefs({ clangd: false });
+    expect(w.intelligence.get().state).toBe('off');
+    w.updatePrefs({ clangd: true });
+    expect(fake.clangd).toHaveLength(2);
+    w.updatePrefs({ clangd: false });
+    expect(fake.clangd[1]!.stopped).toBe(true);
   });
 
   it('lets the terminal read and write the problem', () => {

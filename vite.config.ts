@@ -1,11 +1,14 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { playwright } from '@vitest/browser-playwright';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const clangVersion = JSON.parse(readFileSync('node_modules/@yowasp/clang/package.json', 'utf8')).version;
+const chromeLaunch = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chromium' };
+const clangdVersion = JSON.parse(readFileSync('node_modules/@decompme/clangd-wasm-core/package.json', 'utf8')).version;
 const pchManifest = join('public', 'clang', clangVersion, 'pch.json');
-const pch = existsSync(pchManifest) ? JSON.parse(readFileSync(pchManifest, 'utf8')) : { files: {}, names: [] };
+const pch = existsSync(pchManifest) ? JSON.parse(readFileSync(pchManifest, 'utf8')) : { files: {}, names: [], runtime: '' };
 
 const npmDomPurify = resolve('node_modules/dompurify/dist/purify.es.mjs');
 const useNpmDomPurify = {
@@ -25,7 +28,7 @@ const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-E
 
 const security = Object.fromEntries(
   readFileSync('public/_headers', 'utf8')
-    .split('\n/clang/*')[0]
+    .split('\n/clang/*')[0]!
     .split('\n')
     .map((line) => /^\s+([\w-]+):\s*(.+)$/.exec(line))
     .filter((m): m is RegExpExecArray => m !== null)
@@ -35,10 +38,48 @@ const security = Object.fromEntries(
 export default defineConfig({
   plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react()],
   optimizeDeps: { rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
-  define: { __CLANG_VERSION__: JSON.stringify(clangVersion), __PCH__: JSON.stringify(pch) },
+  define: { __CLANG_VERSION__: JSON.stringify(clangVersion), __CLANGD_VERSION__: JSON.stringify(clangdVersion), __PCH__: JSON.stringify(pch) },
   worker: { format: 'es' },
   server: { port: 5173, headers: isolation },
   preview: { headers: security },
   build: { chunkSizeWarningLimit: 8000 },
-  test: { environment: 'node', include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'] },
+  test: {
+    projects: [
+      {
+        extends: true,
+        test: { name: 'node', environment: 'node', include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'], exclude: ['src/**/*.browser.test.ts'] },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'browser',
+          include: ['src/**/*.browser.test.ts'],
+          exclude: ['src/services/clangd.browser.test.ts'],
+          testTimeout: 180_000,
+          fileParallelism: false,
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright({ launchOptions: chromeLaunch }),
+            instances: [{ browser: 'chromium' }],
+          },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'clangd',
+          include: ['src/services/clangd.browser.test.ts'],
+          testTimeout: 180_000,
+          fileParallelism: false,
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright({ launchOptions: chromeLaunch }),
+            instances: [{ browser: 'chromium' }],
+          },
+        },
+      },
+    ],
+  },
 });

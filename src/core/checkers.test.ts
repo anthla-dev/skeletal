@@ -59,7 +59,7 @@ describe('checkers', () => {
     expect(performance.now() - t).toBeLessThan(1000);
   });
   it('says which token differs, and how many matched', () => {
-    const nth = (n: number) => check('tokens', [...Array(n).keys()].join(' '), [...[...Array(n - 1).keys()], 'x'].join(' ')).message;
+    const nth = (n: number) => check('tokens', [...Array(n).keys()].join(' '), [...Array(n - 1).keys(), 'x'].join(' ')).message;
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111, 112].map((n) => nth(n).split(' ')[0]))
       .toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '101st', '111th', '112th']);
     expect(nth(3)).toBe("3rd token differs: expected '2', found 'x'");

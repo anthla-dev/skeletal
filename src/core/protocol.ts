@@ -1,4 +1,5 @@
 import type { CheckResult } from './checkers';
+import type { LspMessage } from './lsp';
 import type { Checker } from './problem';
 import type { DiffWindow } from './run';
 
@@ -18,7 +19,7 @@ export interface ProgramExit {
 
 export type CompilerRequest =
   | { type: 'init'; modules: [string, WebAssembly.Module][]; resources: ArrayBuffer | null }
-  | { type: 'compile'; id: number; source: string; args: string[]; name: string };
+  | { type: 'compile'; id: number; source: string; args: string[]; name: string; check: boolean };
 
 export type CompilerMessage =
   | { type: 'module'; url: string; module: WebAssembly.Module }
@@ -27,9 +28,14 @@ export type CompilerMessage =
   | { type: 'compiled'; id: number; ok: boolean; wasm: Uint8Array | null; log: string; ms: number; reason: string | null };
 
 export interface RunJob {
-  wasm: Uint8Array;
+  module: WebAssembly.Module;
+  args: string[];
   input: Uint8Array;
+  stdin: SharedArrayBuffer | null;
+  stdout: SharedArrayBuffer | null;
+  files: Record<string, Uint8Array>;
   outputLimit: number;
+  keepStdout: number;
   expected: string | null;
   checker: Checker;
   eps: number;
@@ -39,3 +45,10 @@ export type RunnerMessage =
   | { type: 'started' }
   | { type: 'finished' }
   | ({ type: 'result'; stdout: Uint8Array; stderr: Uint8Array; stdoutBytes: number; check: CheckResult | null; diff: DiffWindow | null } & ProgramExit);
+
+export type ClangdRequest = { type: 'lsp'; message: LspMessage };
+
+export type ClangdMessage =
+  | { type: 'ready' }
+  | { type: 'failed'; message: string }
+  | { type: 'lsp'; message: LspMessage };

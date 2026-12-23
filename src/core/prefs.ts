@@ -6,6 +6,8 @@ export interface EditorPrefs {
   autocomplete: boolean;
   autoClose: boolean;
   minimap: boolean;
+  squiggles: boolean;
+  clangd: boolean;
   fontSize: number;
   tabSize: TabSize;
   template: string | null;
@@ -33,13 +35,16 @@ export const startingCode = (prefs: EditorPrefs) => prefs.template ?? defaultTem
 export function startPosition(code: string): { line: number; column: number } | null {
   const lines = code.split('\n');
   const i = lines.findIndex((l) => l.length > 0 && l.trim() === '');
-  return i < 0 ? null : { line: i + 1, column: lines[i].length + 1 };
+  const blank = lines[i];
+  return blank === undefined ? null : { line: i + 1, column: blank.length + 1 };
 }
 
 export const defaultPrefs = (fontSize: number): EditorPrefs => ({
   autocomplete: true,
   autoClose: true,
   minimap: true,
+  squiggles: true,
+  clangd: false,
   fontSize,
   tabSize: 4,
   template: null,
@@ -54,6 +59,8 @@ export function normalizePrefs(saved: unknown, defaults: EditorPrefs): EditorPre
     autocomplete: typeof s.autocomplete === 'boolean' ? s.autocomplete : defaults.autocomplete,
     autoClose: typeof s.autoClose === 'boolean' ? s.autoClose : defaults.autoClose,
     minimap: typeof s.minimap === 'boolean' ? s.minimap : defaults.minimap,
+    squiggles: typeof s.squiggles === 'boolean' ? s.squiggles : defaults.squiggles,
+    clangd: typeof s.clangd === 'boolean' ? s.clangd : defaults.clangd,
     fontSize: Number.isInteger(fontSize) && fontSize >= FONT_SIZE.min && fontSize <= FONT_SIZE.max ? fontSize : defaults.fontSize,
     tabSize: s.tabSize === 2 ? 2 : defaults.tabSize,
     template: typeof s.template === 'string' && s.template.length <= LIMITS.templateChars ? s.template : null,

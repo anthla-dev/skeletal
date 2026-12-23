@@ -10,7 +10,7 @@ export const LOCAL_KEYS = {
   unsaved: 'skeletal.unsaved',
 };
 
-export type SaveStatus = 'saved' | 'unavailable' | 'full' | 'failed';
+export type SaveStatus = 'saved' | 'unavailable' | 'full' | 'failed' | 'elsewhere';
 
 export interface SavedWorkspace {
   available: boolean;
@@ -22,6 +22,7 @@ interface Saver {
   schedule: (problem: Problem) => void;
   flush: () => void;
   hide: () => void;
+  setWriter: (writer: boolean) => void;
 }
 
 const DB_NAME = 'skeletal-workspace';
@@ -29,6 +30,7 @@ const STORE = 'workspace';
 const KEY = 'problem';
 const OPEN_TIMEOUT_MS = 3000;
 const SAVE_DELAY_MS = 300;
+const WRITER_LOCK = 'skeletal-writer';
 
 export function readLocal(key: string): unknown {
   try {
@@ -116,7 +118,22 @@ export function loadSavedWorkspace(): Promise<SavedWorkspace> {
   return Promise.race([read, timeout]).finally(() => clearTimeout(timer));
 }
 
+export function claimWriter(onChange: (writer: boolean) => void, steal = false) {
+  const locks = (navigator as Navigator & { locks?: LockManager }).locks;
+  if (!locks) {
+    onChange(true);
+    return;
+  }
+  locks
+    .request(WRITER_LOCK, steal ? { steal: true } : { ifAvailable: true }, (lock) => {
+      onChange(lock !== null);
+      return lock ? new Promise<void>(() => {}) : null;
+    })
+    .catch(() => onChange(false));
+}
+
 export function createSaver(available: boolean, onStatus: (status: SaveStatus) => void, loadedAt = 0): Saver {
+  let writer = true;
   let pending: Problem | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let latest = 0;
@@ -151,15 +168,24 @@ export function createSaver(available: boolean, onStatus: (status: SaveStatus) =
 
   return {
     schedule(problem) {
-      if (!available) return;
+      if (!available || !writer) return;
       pending = problem;
       clearTimeout(timer);
       timer = setTimeout(flush, SAVE_DELAY_MS);
     },
     flush,
     hide() {
+      if (!writer) return;
       flush();
       if (newest && newest.savedAt > confirmed) writeLocal(LOCAL_KEYS.unsaved, newest);
+    },
+    setWriter(next) {
+      writer = next;
+      if (next) return;
+      clearTimeout(timer);
+      timer = undefined;
+      pending = null;
+      newest = null;
     },
   };
 }

@@ -6,15 +6,15 @@ const EXPLORER = new URL(COMPILE_URL).origin;
 
 const headers = Object.fromEntries(
   readFileSync('public/_headers', 'utf8')
-    .split('\n/clang/*')[0]
+    .split('\n/clang/*')[0]!
     .split('\n')
     .map((line) => /^\s+([\w-]+):\s*(.+)$/.exec(line))
     .filter((m): m is RegExpExecArray => m !== null)
-    .map((m) => [m[1], m[2]]),
+    .map((m) => [m[1]!, m[2]!]),
 );
 
 const policy = new Map(
-  headers['Content-Security-Policy'].split(';').map((d) => d.trim().split(/\s+/)).filter((d) => d[0]).map(([name, ...values]) => [name, values]),
+  (headers['Content-Security-Policy'] ?? '').split(';').map((d) => d.trim().split(/\s+/)).filter((d) => d[0]).map(([name, ...values]) => [name, values]),
 );
 
 describe('the security headers', () => {

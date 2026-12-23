@@ -71,21 +71,22 @@ function terminal() {
     clear: () => { rows = [[]]; row = 0; col = 0; },
     write(text: string) {
       for (let i = 0; i < text.length; i++) {
-        const c = text[i];
+        const c = text.charAt(i);
         if (c === '\x1b') {
           const m = /^\x1b\[(\d*)(?:;\d+)*([A-Za-z])/.exec(text.slice(i))!;
           i += m[0].length - 1;
           const n = Number(m[1] || 1);
           if (m[2] === 'C') col += n;
           else if (m[2] === 'A') row = Math.max(0, row - n);
-          else if (m[2] === 'J') { rows[row].length = Math.min(rows[row].length, col); rows.length = row + 1; }
-          else if (m[2] === 'K') rows[row].length = Math.min(rows[row].length, col);
+          else if (m[2] === 'J') { const line = (rows[row] ??= []); line.length = Math.min(line.length, col); rows.length = row + 1; }
+          else if (m[2] === 'K') { const line = (rows[row] ??= []); line.length = Math.min(line.length, col); }
         } else if (c === '\r') col = 0;
         else if (c === '\n') { row++; col = 0; rows[row] ??= []; }
         else if (c === '\b') col = Math.max(0, col - 1);
         else {
-          while (rows[row].length < col) rows[row].push(' ');
-          rows[row][col++] = c;
+          const line = (rows[row] ??= []);
+          while (line.length < col) line.push(' ');
+          line[col++] = c;
         }
       }
     },
@@ -287,7 +288,7 @@ describe('terminal shell', () => {
     } }]);
     expect(await t.run('ls')).toEqual(['in1  main  main.cpp', '$']);
     expect(await t.run('./main < in1')).toEqual(['answer 42', '$']);
-    expect(fake.requests[1].body.options).toMatchObject({ compilerOptions: { executorRequest: true }, executeParameters: { stdin: '21\n' } });
+    expect(fake.requests[1]!.body.options).toMatchObject({ compilerOptions: { executorRequest: true }, executeParameters: { stdin: '21\n' } });
     expect(await t.run('main < in1 > out1')).toEqual(['$']);
     expect(t.state.files.out1).toBe('answer 42\n');
     expect(await t.run('ls > list')).toEqual(['$']);
@@ -312,8 +313,8 @@ describe('terminal shell', () => {
     await t.run('g++ main.cpp -o main');
     t.state.source = 'changed';
     await t.run('./main < in1');
-    expect(fake.requests[1].body.source).toBe('#include "lib.h"\nint main() {}\n');
-    expect(fake.requests[1].body.files).toEqual([{ filename: 'lib.h', contents: '#include "deep.h"\n' }, { filename: 'deep.h', contents: 'int x;\n' }]);
+    expect(fake.requests[1]!.body.source).toBe('#include "lib.h"\nint main() {}\n');
+    expect(fake.requests[1]!.body.files).toEqual([{ filename: 'lib.h', contents: '#include "deep.h"\n' }, { filename: 'deep.h', contents: 'int x;\n' }]);
   });
 
   it('shows compiler errors and makes no program when the build fails', async () => {
@@ -341,7 +342,7 @@ describe('terminal shell', () => {
     await t.type('wor');
     await t.type('\x7f');
     await t.type('ld\x04');
-    expect(fake.requests[1].body.options.executeParameters!.stdin).toBe('hello\nwold\n');
+    expect(fake.requests[1]!.body.options.executeParameters!.stdin).toBe('hello\nwold\n');
     expect(t.screen.lines().slice(-7)).toEqual(['$ ./main', 'type the input, then press Ctrl+D to run', 'hello', 'wold', 'HELLO', 'WOLD', '$']);
   });
 
@@ -400,7 +401,7 @@ describe('terminal shell', () => {
     const t = await open({ in1: '' });
     await t.type('g++ main.cpp -o main\r');
     await t.type('ignored\x03');
-    expect(fake.requests[0].cancelled).toBe(true);
+    expect(fake.requests[0]!.cancelled).toBe(true);
     expect(t.screen.lines().slice(-2)).toEqual(['^C', '$']);
     fake.hold = false;
     await t.run('g++ main.cpp -o main');
@@ -428,7 +429,7 @@ describe('terminal shell', () => {
     await t.type('./main < in1\r');
     t.shell.stop();
     await settle();
-    expect(fake.requests[1].cancelled).toBe(true);
+    expect(fake.requests[1]!.cancelled).toBe(true);
     expect(t.screen.lines().slice(-2)).toEqual(['^C', '$']);
     await t.type('g++ main.cpp -o other\r');
     t.shell.newProblem();

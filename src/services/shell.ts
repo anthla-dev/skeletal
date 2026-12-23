@@ -84,7 +84,7 @@ function splitKeys(data: string): string[] {
       i = j;
       continue;
     }
-    keys.push(data[i]);
+    keys.push(data.charAt(i));
     i += 1;
   }
   return keys;
@@ -154,13 +154,13 @@ export class Shell {
       return;
     }
     const keys = splitKeys(data);
-    for (let k = 0; k < keys.length; k++) {
+    for (const [k, key] of keys.entries()) {
       if (this.isBusy()) {
         this.pending += keys.slice(k).join('');
         break;
       }
-      if (this.mode === 'prompt') this.promptKey(keys[k]);
-      else this.inputKey(keys[k]);
+      if (this.mode === 'prompt') this.promptKey(key);
+      else this.inputKey(key);
     }
     this.flushEcho();
     if (this.tooLong && this.mode === 'prompt') {
@@ -296,13 +296,13 @@ export class Shell {
         if (this.histPos > 0) {
           if (this.histPos === this.history.length) this.draft = line;
           this.histPos--;
-          this.setLine(this.history[this.histPos]);
+          this.setLine(this.history[this.histPos] ?? '');
         }
         return;
       case '\x1b[B':
         if (this.histPos < this.history.length) {
           this.histPos++;
-          this.setLine(this.histPos === this.history.length ? this.draft : this.history[this.histPos]);
+          this.setLine(this.history[this.histPos] ?? this.draft);
         }
         return;
       case '\x03':
@@ -333,8 +333,8 @@ export class Shell {
     const prefix = dotSlash ? word.slice(2) : word;
     const pool = dotSlash ? [...this.programs.keys()] : first ? [...COMPILERS, ...BUILTINS, ...this.programs.keys()] : this.names();
     const matches = [...new Set(pool)].filter((c) => c.startsWith(prefix)).sort();
-    if (!matches.length) return;
-    let common = matches[0];
+    let [common] = matches;
+    if (common === undefined) return;
     for (const m of matches) while (!m.startsWith(common)) common = common.slice(0, -1);
     const add = common.slice(prefix.length) + (matches.length === 1 ? ' ' : '');
     if (add) {
@@ -428,10 +428,10 @@ export class Shell {
       return;
     }
     let status = 0;
-    for (let i = 0; i < steps.length; i++) {
-      if (i > 0 && steps[i - 1].then === '&&' && status !== 0) continue;
+    for (const [i, step] of steps.entries()) {
+      if (steps[i - 1]?.operator === '&&' && status !== 0) continue;
       try {
-        status = await this.run(steps[i].command);
+        status = await this.run(step.command);
       } catch (e) {
         status = this.fail(`skeletal: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -508,7 +508,7 @@ export class Shell {
     const sink = cmd.stdout ? this.fileSink(cmd.stdout) : this.terminalSink();
     if (typeof sink === 'string') return this.fail(sink);
     try {
-      return await this.dispatch(cmd.argv[0], cmd.argv.slice(1), stdin, sink);
+      return await this.dispatch(cmd.argv[0] ?? '', cmd.argv.slice(1), stdin, sink);
     } finally {
       sink.close();
     }
@@ -567,36 +567,37 @@ export class Shell {
         if (!args.length) return this.fail('code: name a file to open, like code in1');
         let status = 0;
         for (const a of args) {
-          const name = withoutDotSlash(a);
-          if (name === SOURCE) {
-            this.host.openFile(name);
+          const file = withoutDotSlash(a);
+          if (file === SOURCE) {
+            this.host.openFile(file);
             continue;
           }
-          if (!isFileName(name)) {
+          if (!isFileName(file)) {
             status = this.fail(`code: ${a}: can't create a file with that name`);
             continue;
           }
-          if (this.programs.has(name)) {
+          if (this.programs.has(file)) {
             status = this.fail(`code: ${a} is a compiled program, not a text file`);
             continue;
           }
           const files = this.host.files();
-          if (!hasFile(files, name)) {
+          if (!hasFile(files, file)) {
             if (Object.keys(files).length >= LIMITS.maxFiles) {
-              status = this.fail(`code: ${name}: too many files (at most ${LIMITS.maxFiles}); rm some first`);
+              status = this.fail(`code: ${file}: too many files (at most ${LIMITS.maxFiles}); rm some first`);
               continue;
             }
-            this.host.setFile(name, '');
+            this.host.setFile(file, '');
           }
-          this.host.openFile(name);
+          this.host.openFile(file);
         }
         return status;
       }
       case 'time': {
-        if (!args.length) return 0;
+        const [program, ...programArgs] = args;
+        if (program === undefined) return 0;
         this.lastRun = null;
         const t0 = performance.now();
-        const status = await this.dispatch(args[0], args.slice(1), stdin, sink);
+        const status = await this.dispatch(program, programArgs, stdin, sink);
         if (status === 130) return status;
         const run = this.lastRun as { ms: number | null } | null;
         const ms = run?.ms ?? Math.round(performance.now() - t0);

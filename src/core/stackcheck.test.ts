@@ -1,17 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ConsoleStdout, File, OpenFile, WASI } from '@bjorn3/browser_wasi_shim';
-import * as yowasp from '@yowasp/clang';
-import { clangArgs } from './toolchain';
-import STDCXX_H from '../workers/stdc++.h?raw';
 import { addStackCheck, OVERFLOW_FLAG } from './stackcheck';
-
-type RunClang = (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<string, unknown>>;
-const { runClang } = yowasp as unknown as { runClang: RunClang };
-
-async function build(source: string): Promise<Uint8Array> {
-  const out = await runClang(clangArgs(256, 'c++23'), { 'main.cpp': source, bits: { 'stdc++.h': STDCXX_H } }, { stdout: null, stderr: null });
-  return out['main.wasm'] as Uint8Array;
-}
+import { buildProgram as build } from './toolchain.test-support';
 
 async function run(wasm: Uint8Array, input: string) {
   let stdout = '';

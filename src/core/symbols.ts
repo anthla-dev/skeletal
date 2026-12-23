@@ -10,10 +10,10 @@ const NOT_FUNCTIONS = new Set(['if', 'for', 'while', 'switch', 'catch', 'return'
 function scopeFor(header: string): Scope | null {
   const h = header.replace(/\s+/g, ' ').trim();
   const type = /^.*\b(struct|class|union|enum(?: class| struct)?|namespace)\s+([A-Za-z_]\w*)[^()]*$/.exec(h);
-  if (type) return { kind: type[1] === 'namespace' ? 'namespace' : 'type', name: type[2] };
+  if (type) return { kind: type[1] === 'namespace' ? 'namespace' : 'type', name: type[2]! };
   const fn = /(~?[A-Za-z_]\w*(?:\s*::\s*~?[A-Za-z_]\w*)*|operator\s*\S+?)\s*\([^;]*\)\s*(?:const\b|noexcept\b|override\b|final\b|mutable\b|->[^{;]*|\s)*$/.exec(h);
   if (!fn) return null;
-  const name = fn[1].replace(/\s+/g, '');
+  const name = fn[1]!.replace(/\s+/g, '');
   const last = name.split('::').pop()!;
   if (NOT_FUNCTIONS.has(last)) return null;
   if (/\]\s*$/.test(h.slice(0, fn.index))) return null;
@@ -67,4 +67,4 @@ export function enclosingScopes(source: string, offset: number): Scope[] {
   return stack.filter((s): s is Scope => s !== null);
 }
 
-export const sameScopes = (a: Scope[], b: Scope[]) => a.length === b.length && a.every((s, i) => s.name === b[i].name && s.kind === b[i].kind);
+export const sameScopes = (a: Scope[], b: Scope[]) => a.length === b.length && a.every((s, i) => s.name === b[i]?.name && s.kind === b[i]?.kind);

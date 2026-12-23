@@ -1,0 +1,44 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc",
+    "react",
+    "vitest"
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/hooks": "error",
+    "react/capitalized-calls": "error",
+    "react/immutability": "error",
+    "react/purity": "error",
+    "react/refs": "error",
+    "react/set-state-in-effect": "error",
+    "react/set-state-in-render": "error",
+    "react/static-components": "error",
+    "react/use-memo": "error",
+    "react/globals": "error",
+    "react/error-boundaries": "error",
+    "react/incompatible-library": "error",
+    "react/preserve-manual-memoization": "error",
+    "react/unsupported-syntax": "error",
+    "react/jsx-key": "error",
+    "eslint/no-shadow": "error",
+    "eslint/preserve-caught-error": "error",
+    "unicorn/no-thenable": "error",
+    "eslint/no-control-regex": "off",
+    "vitest/valid-expect": "off",
+    "unicorn/no-useless-spread": "off",
+    "vitest/no-conditional-expect": "off"
+  },
+  "ignorePatterns": [
+    "dist/**",
+    "public/clang/**",
+    "node_modules/**"
+  ]
+}

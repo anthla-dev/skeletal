@@ -5,9 +5,10 @@ import { editor as monacoEditor } from 'monaco-editor';
 import type { Diagnostic } from '../../core/diagnostics';
 import type { EditorPrefs } from '../../core/prefs';
 import { enclosingScopes } from '../../core/symbols';
-import type { CursorState, Reveal } from '../../services/workspace';
+import type { CursorState, Reveal, Workspace } from '../../services/workspace';
 import { useLatest } from '../hooks/useLatest';
 import { CPP, EDITOR_THEME } from './editor-theme';
+import { registerIntelligence } from './intelligence';
 import { applyIndent, editorOptions, type CodeEditorInstance } from './monaco';
 
 interface Props {
@@ -17,6 +18,7 @@ interface Props {
   language: string;
   value: string;
   markers: readonly Diagnostic[];
+  lsp: Workspace['language'];
   prefs: EditorPrefs;
   reveal: Reveal | null;
   focusRequest: number;
@@ -87,6 +89,7 @@ export function CodeEditor(props: Props) {
   const monacoRef = useRef<typeof Monaco | null>(null);
   const latest = useLatest(props);
   const shown = useRef(new Set<string>());
+  const intelligence = useRef<Monaco.IDisposable | null>(null);
 
   const onMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
@@ -96,6 +99,8 @@ export function CodeEditor(props: Props) {
     editor.addCommand(KeyMod.CtrlCmd | KeyCode.Enter, () => latest.current.onRun('all'), 'skeletalMainEditor');
     editor.addCommand(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter, () => latest.current.onRun('failing'), 'skeletalMainEditor');
     editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => latest.current.onDownload(), 'skeletalMainEditor');
+    intelligence.current?.dispose();
+    intelligence.current = registerIntelligence(monaco, () => latest.current.lsp);
     applyIndent(editor, latest.current.prefs.tabSize);
     showValue(editor, latest.current.value);
     trackCursor(editor, (cursor) => latest.current.onCursor(cursor));
@@ -105,6 +110,11 @@ export function CodeEditor(props: Props) {
       else if (nothingFocused()) editor.focus();
     });
   };
+
+  useEffect(() => () => {
+    intelligence.current?.dispose();
+    intelligence.current = null;
+  }, []);
 
   useEffect(() => {
     applyIndent(editorRef.current, prefs.tabSize);
@@ -139,8 +149,8 @@ export function CodeEditor(props: Props) {
       markers.map((d) => ({
         startLineNumber: d.line,
         startColumn: d.column,
-        endLineNumber: d.line,
-        endColumn: model.getLineMaxColumn(Math.min(d.line, model.getLineCount())),
+        endLineNumber: d.endLine ?? d.line,
+        endColumn: d.endColumn ?? model.getLineMaxColumn(Math.min(d.line, model.getLineCount())),
         message: d.message,
         severity: d.severity === 'warning' ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Error,
       })),

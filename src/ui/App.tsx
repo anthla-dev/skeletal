@@ -37,6 +37,7 @@ export function App({ workspace }: { workspace: Workspace }) {
   const layout = useStore(workspace.layout);
   const views = useStore(workspace.views);
   const compile = useStore(workspace.run, (r) => r.compile);
+  const markers = useStore(workspace.diagnostics);
   const editor = useStore(workspace.editor);
   const generation = useStore(workspace.generation);
   const tabs = visibleTabs(useStore(workspace.tabs), problem.files);
@@ -148,7 +149,8 @@ export function App({ workspace }: { workspace: Workspace }) {
                 generation={generation}
                 language={isCpp(active) ? CPP : 'plaintext'}
                 value={active === SOURCE ? problem.source : fileText(problem.files, active) ?? ''}
-                markers={active === SOURCE ? compile?.diagnostics ?? NO_MARKERS : NO_MARKERS}
+                markers={active === SOURCE ? markers : NO_MARKERS}
+                lsp={workspace.language}
                 prefs={prefs}
                 reveal={editor.reveal}
                 focusRequest={editor.focus}

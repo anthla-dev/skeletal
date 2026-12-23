@@ -1,4 +1,5 @@
 import { ConsoleStdout, Fd, WASI, WASIProcExit, wasi } from '@bjorn3/browser_wasi_shim';
+import { closeReader, closeWriter, pipeRead, pipeWrite } from '../core/pipe';
 import type { ProgramExit, Trap } from '../core/protocol';
 import { OVERFLOW_FLAG } from '../core/stackcheck';
 
@@ -9,6 +10,52 @@ export class FileStdout extends ConsoleStdout {
     const fdstat = new wasi.Fdstat(wasi.FILETYPE_REGULAR_FILE, 0);
     fdstat.fs_rights_base = BigInt(wasi.RIGHTS_FD_WRITE);
     return { ret: 0, fdstat };
+  }
+}
+
+const streamStat = (rights: number) => {
+  const fdstat = new wasi.Fdstat(wasi.FILETYPE_REGULAR_FILE, 0);
+  fdstat.fs_rights_base = BigInt(rights);
+  return { ret: 0, fdstat };
+};
+
+export class PipeIn extends Fd {
+  constructor(private readonly pipe: SharedArrayBuffer) {
+    super();
+  }
+
+  fd_fdstat_get() {
+    return streamStat(wasi.RIGHTS_FD_READ);
+  }
+
+  fd_read(size: number) {
+    return { ret: 0, data: pipeRead(this.pipe, size) ?? new Uint8Array(0) };
+  }
+
+  fd_close() {
+    closeReader(this.pipe);
+    return 0;
+  }
+}
+
+export class PipeOut extends Fd {
+  constructor(private readonly pipe: SharedArrayBuffer, private readonly copy: (bytes: Uint8Array) => void) {
+    super();
+  }
+
+  fd_fdstat_get() {
+    return streamStat(wasi.RIGHTS_FD_WRITE);
+  }
+
+  fd_write(data: Uint8Array) {
+    this.copy(data);
+    if (!pipeWrite(this.pipe, data)) return { ret: wasi.ERRNO_PIPE, nwritten: 0 };
+    return { ret: 0, nwritten: data.length };
+  }
+
+  fd_close() {
+    closeWriter(this.pipe);
+    return 0;
   }
 }
 
@@ -52,14 +99,13 @@ function trapOf(err: unknown, overflowed: boolean): Trap {
   return { kind: 'ERROR', message };
 }
 
-export async function runWasm(wasm: Uint8Array, fds: Fd[], onStart: () => void): Promise<ProgramExit> {
+export async function runWasm(module: WebAssembly.Module, fds: Fd[], onStart: () => void, args: string[] = []): Promise<ProgramExit> {
   let instance: WebAssembly.Instance | null = null;
   let exit = 0;
   let trap: Trap | null = null;
   let wallMs = 0;
   try {
-    const runtime = new WASI(['main'], [], fds);
-    const module = await WebAssembly.compile(wasm as BufferSource);
+    const runtime = new WASI(['main', ...args], [], fds);
     instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: runtime.wasiImport as never });
     onStart();
     const startedAt = performance.now();

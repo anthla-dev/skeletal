@@ -17,16 +17,18 @@ export function planCompile(command: string, argv: string[], files: string[] = [
   let output = 'a.out';
   let source: string | null = null;
 
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
+  let i = 0;
+  const next = () => argv[i++];
+  for (let a = next(); a !== undefined; a = next()) {
     if (a === '-o' || (a.startsWith('-o') && a.length > 2)) {
-      const name = a === '-o' ? argv[++i] : a.slice(2);
+      const name = a === '-o' ? next() : a.slice(2);
       if (!name) return { error: `${command}: error: missing filename after '-o'` };
       if (!isFileName(name) || sources.has(name)) return { error: `${command}: error: can't write the program to '${name}'` };
       output = name;
     } else if (TAKES_VALUE.has(a)) {
-      if (i + 1 >= argv.length) return { error: `${command}: error: missing argument to '${a}'` };
-      args.push(a, argv[++i]);
+      const value = next();
+      if (value === undefined) return { error: `${command}: error: missing argument to '${a}'` };
+      args.push(a, value);
     } else if (!a.startsWith('-')) {
       const name = withoutDotSlash(a);
       if (!sources.has(name)) {

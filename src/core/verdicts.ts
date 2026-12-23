@@ -1,9 +1,10 @@
-export type Verdict = 'AC' | 'WA' | 'TLE' | 'MLE' | 'OLE' | 'RE' | 'CE' | 'RAN' | 'IE' | 'SKIP';
+export type Verdict = 'AC' | 'WA' | 'TLE' | 'ILE' | 'MLE' | 'OLE' | 'RE' | 'CE' | 'RAN' | 'IE' | 'SKIP';
 
 export const VERDICT_LABELS: Record<Verdict, string> = {
   AC: 'Accepted',
   WA: 'Wrong answer',
   TLE: 'Time limit exceeded',
+  ILE: 'Idleness limit exceeded',
   MLE: 'Memory limit exceeded',
   OLE: 'Output limit exceeded',
   RE: 'Runtime error',

@@ -6,7 +6,7 @@ describe('starting template', () => {
   it('indents the blank line inside main to match the code around it', () => {
     for (const tab of [2, 4] as const) {
       const lines = defaultTemplate(tab).split('\n');
-      const blank = lines.findIndex((l, i) => i > 0 && l.trim() === '' && lines[i - 1].startsWith(' '));
+      const blank = lines.findIndex((l, i) => i > 0 && l.trim() === '' && lines[i - 1]?.startsWith(' '));
       expect(lines[blank]).toBe(' '.repeat(tab));
       expect(startPosition(defaultTemplate(tab))).toEqual({ line: blank + 1, column: tab + 1 });
     }
@@ -34,14 +34,14 @@ describe('editor settings', () => {
   const defaults = defaultPrefs(12);
 
   it('start as VS Code does', () => {
-    expect(defaults).toEqual({ autocomplete: true, autoClose: true, minimap: true, fontSize: 12, tabSize: 4, template: null });
+    expect(defaults).toEqual({ autocomplete: true, autoClose: true, minimap: true, squiggles: true, clangd: false, fontSize: 12, tabSize: 4, template: null });
   });
 
   it('keep valid saved values and repair the rest', () => {
-    const saved = { autocomplete: false, autoClose: false, minimap: false, fontSize: 18, tabSize: 2, template: 'x' };
+    const saved = { autocomplete: false, autoClose: false, minimap: false, squiggles: false, clangd: true, fontSize: 18, tabSize: 2, template: 'x' };
     expect(normalizePrefs(saved, defaults)).toEqual(saved);
     for (const junk of [undefined, null, 'text', 7, [], {}]) expect(normalizePrefs(junk, defaults)).toEqual(defaults);
-    expect(normalizePrefs({ autocomplete: 'no', autoClose: 0, minimap: 'off', fontSize: 'big', tabSize: 3, template: 5 }, defaults)).toEqual(defaults);
+    expect(normalizePrefs({ autocomplete: 'no', autoClose: 0, minimap: 'off', squiggles: 'yes', clangd: 1, fontSize: 'big', tabSize: 3, template: 5 }, defaults)).toEqual(defaults);
     expect(normalizePrefs({ minimap: false }, defaults)).toEqual({ ...defaults, minimap: false });
     expect(normalizePrefs({ tabSize: 4 }, { ...defaults, tabSize: 2 }).tabSize).toBe(2);
   });
@@ -59,7 +59,7 @@ describe('editor settings', () => {
 
   it('tell whether anything differs from the defaults', () => {
     expect(samePrefs(defaults, { ...defaults })).toBe(true);
-    for (const patch of [{ autocomplete: false }, { autoClose: false }, { minimap: false }, { fontSize: 13 }, { tabSize: 2 as const }, { template: '' }]) {
+    for (const patch of [{ autocomplete: false }, { autoClose: false }, { minimap: false }, { squiggles: false }, { clangd: true }, { fontSize: 13 }, { tabSize: 2 as const }, { template: '' }]) {
       expect(samePrefs(defaults, { ...defaults, ...patch })).toBe(false);
     }
   });

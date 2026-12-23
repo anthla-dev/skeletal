@@ -39,7 +39,7 @@ export function includedFiles(source: string, files: Files): Files {
   const queue = [source];
   while (queue.length) {
     for (const m of queue.pop()!.matchAll(INCLUDE)) {
-      const name = withoutDotSlash(m[1]);
+      const name = withoutDotSlash(m[1]!);
       const text = fileText(files, name);
       if (text === undefined || Object.hasOwn(found, name)) continue;
       found[name] = text;

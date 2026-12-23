@@ -3,7 +3,7 @@ import { COMPILE_URL } from '../core/explorer';
 import { CANCELLED, send } from './explorer';
 
 const respond = (status: number, body: unknown, headers: Record<string, string> = {}) =>
-  vi.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers }));
+  vi.fn<typeof fetch>(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers }));
 
 afterEach(() => vi.unstubAllGlobals());
 

@@ -43,7 +43,7 @@ type Rule = monaco.languages.IMonarchLanguageRule;
 
 function vscodeLike(lang: typeof language): typeof language {
   const identifierCases = { '@keywords': { token: 'keyword.$0' }, '@stdTypes': 'type', '@stdFunctions': 'function', '@default': 'identifier' };
-  const root = lang.tokenizer.root.flatMap((rule): Rule[] => {
+  const root = (lang.tokenizer.root ?? []).flatMap((rule): Rule[] => {
     const regex = Array.isArray(rule) ? rule[0] : null;
     const source = regex instanceof RegExp ? regex.source : regex;
     if (source !== IDENTIFIER) return [rule];

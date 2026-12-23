@@ -13,8 +13,8 @@ export function diffWindow(expected: string, actual: string, expLine: number | n
   for (let k = -context; k <= context; k++) {
     const ei = e0 + k, ai = a0 + k;
     if (ei < 0 && ai < 0) continue;
-    const e = ei >= 0 && ei < el.length ? el[ei] : null;
-    const a = ai >= 0 && ai < al.length ? al[ai] : null;
+    const e = ei >= 0 ? el[ei] ?? null : null;
+    const a = ai >= 0 ? al[ai] ?? null : null;
     if (e === null && a === null) continue;
     rows.push({
       expectedNo: e !== null ? ei + 1 : null, expected: e !== null ? clip(e, maxLen) : null,

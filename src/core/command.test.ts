@@ -5,7 +5,7 @@ import { isFileName } from './files';
 const argvs = (line: string) => {
   const r = parse(line);
   if ('error' in r) throw new Error(r.error);
-  return r.map((s) => [s.command.argv, s.command.stdin, s.command.stdout, s.then]);
+  return r.map((s) => [s.command.argv, s.command.stdin, s.command.stdout, s.operator]);
 };
 
 describe('parse', () => {

@@ -79,15 +79,15 @@ describe('casesToRun', () => {
 });
 
 describe('compileFailure', () => {
-  const compiled = (patch: Partial<CompileResult>): CompileResult => ({ ok: false, cached: false, timeMs: 100, output: '', reason: null, diagnostics: [], ...patch });
+  const compileResult = (patch: Partial<CompileResult>): CompileResult => ({ ok: false, cached: false, timeMs: 100, output: '', reason: null, diagnostics: [], ...patch });
 
   it('says nothing when the code compiled or was never compiled', () => {
     expect(compileFailure(null)).toBeNull();
-    expect(compileFailure(compiled({ ok: true, diagnostics: [{ line: 3, column: 1, severity: 'error', message: 'stale' }] }))).toBeNull();
+    expect(compileFailure(compileResult({ ok: true, diagnostics: [{ line: 3, column: 1, severity: 'error', message: 'stale' }] }))).toBeNull();
   });
 
   it('names the first error, not a warning before it', () => {
-    expect(compileFailure(compiled({
+    expect(compileFailure(compileResult({
       reason: 'linker failed',
       diagnostics: [
         { line: 2, column: 5, severity: 'warning', message: 'unused variable' },
@@ -98,8 +98,8 @@ describe('compileFailure', () => {
   });
 
   it('falls back to the reason when no line has an error', () => {
-    expect(compileFailure(compiled({ reason: 'undefined symbol: solve()', diagnostics: [{ line: 2, column: 5, severity: 'warning', message: 'w' }] })))
+    expect(compileFailure(compileResult({ reason: 'undefined symbol: solve()', diagnostics: [{ line: 2, column: 5, severity: 'warning', message: 'w' }] })))
       .toBe('undefined symbol: solve()');
-    expect(compileFailure(compiled({}))).toBeNull();
+    expect(compileFailure(compileResult({}))).toBeNull();
   });
 });

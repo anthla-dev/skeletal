@@ -19,11 +19,11 @@ describe('classify', () => {
     expect(judge({ error: 'the program did not start within 30 s', timedOut: true })).toEqual({ verdict: 'IE', reason: 'the program did not start within 30 s' });
   });
 
-  it('gives a time limit of twice the problem’s, and only past it', () => {
-    expect(judge({ timedOut: true, wallMs: 2600 })).toEqual({ verdict: 'TLE', reason: 'stopped after 2600 ms; the limit is 2000 ms (1000 ms × 2 for WebAssembly)' });
-    expect(judge({ wallMs: 2001 })).toEqual({ verdict: 'TLE', reason: 'wall time 2001 ms exceeds 2000 ms (1000 ms × 2 for WebAssembly)' });
-    expect(judge({ wallMs: 2000 })).toBeNull();
-    expect(judge({ wallMs: 301 }, 150)?.verdict).toBe('TLE');
+  it('gives a time limit of three times the problem’s, and only past it', () => {
+    expect(judge({ timedOut: true, wallMs: 3600 })).toEqual({ verdict: 'TLE', reason: 'stopped after 3600 ms; the limit is 3000 ms (1000 ms × 3 for WebAssembly)' });
+    expect(judge({ wallMs: 3001 })).toEqual({ verdict: 'TLE', reason: 'wall time 3001 ms exceeds 3000 ms (1000 ms × 3 for WebAssembly)' });
+    expect(judge({ wallMs: 3000 })).toBeNull();
+    expect(judge({ wallMs: 451 }, 150)?.verdict).toBe('TLE');
   });
 
   it('reports too much output', () => {

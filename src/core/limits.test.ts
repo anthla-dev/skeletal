@@ -19,9 +19,9 @@ describe('limits', () => {
     expect(programMemoryKb(MB, 64)).toBe(0);
   });
 
-  it('doubles the time limit for WebAssembly and stops the program half a second after that', () => {
-    expect(judgedTimeMs(1000)).toBe(2000);
-    expect(judgedTimeMs(1234.4)).toBe(2469);
-    expect(killAfterMs(1000)).toBe(2500);
+  it('triples the time limit for WebAssembly and stops the program half a second after that', () => {
+    expect(judgedTimeMs(1000)).toBe(3000);
+    expect(judgedTimeMs(1234.4)).toBe(3703);
+    expect(killAfterMs(1000)).toBe(3500);
   });
 });
