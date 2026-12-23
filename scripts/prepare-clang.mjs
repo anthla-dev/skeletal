@@ -22,7 +22,7 @@ for (const f of ['llvm.core.wasm', 'llvm.core2.wasm', 'llvm.core3.wasm', 'llvm.c
     renameSync(tmp, dst);
   }
   const size = statSync(dst).size;
-  if (size >= LIMIT) throw new Error(`${dst} is ${(size / 2 ** 20).toFixed(1)} MiB; Cloudflare Pages allows < 25 MiB per file`);
+  if (size >= LIMIT) throw new Error(`${dst} is ${(size / 2 ** 20).toFixed(1)} MiB; Cloudflare allows < 25 MiB per static file`);
 }
 
 const STANDARDS = ['c++20', 'c++23'];
