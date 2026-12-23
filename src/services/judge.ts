@@ -3,21 +3,17 @@ import { parseDiagnostics } from '../core/diagnostics';
 import { INTERACTOR, fileText } from '../core/files';
 import { LIMITS, MB, clamp, killAfterMs, programMemoryKb, stackMb } from '../core/limits';
 import type { Problem, TestCase } from '../core/problem';
-import type { CaseResult, RunEvent } from '../core/run';
+import type { CaseResult, RunEvent, RunSummary } from '../core/run';
 import { clangArgs } from '../core/toolchain';
 import { isFailure, overallVerdict, type Verdict } from '../core/verdicts';
-import { compile } from './compiler';
+import { compile, compileFile } from './compiler';
+import { Stopped, cancel, newControl, type Control } from './control';
 import { plainJob, startInteraction, startProgram, type ProgramRun } from './runner';
 
 type RunRequest = Pick<Problem, 'std' | 'source' | 'tests' | 'timeLimitMs' | 'memoryLimitMb' | 'checker' | 'eps' | 'files'>;
 
 export interface RunHandle {
   cancel: () => void;
-}
-
-interface Control {
-  cancelled: boolean;
-  abort: (() => void) | null;
 }
 
 const SEND_STDOUT = 256 * 1024;
@@ -152,19 +148,27 @@ async function judgeCase(control: Control, module: WebAssembly.Module, interacto
 async function compileInteractor(control: Control, request: RunRequest): Promise<WebAssembly.Module> {
   const source = fileText(request.files, INTERACTOR);
   if (source === undefined) throw new Error(`an interactive problem needs a file named ${INTERACTOR}; make it with + beside the editor tabs`);
-  const job = compile(source, clangArgs(request.memoryLimitMb, request.std, INTERACTOR), INTERACTOR);
-  control.abort = job.cancel;
-  const built = await job.result;
-  control.abort = null;
-  if (control.cancelled) throw new Error('cancelled');
-  if (!built.ok || !built.wasm) {
-    const first = built.log.split('\n').find((line) => /error:/.test(line));
-    throw new Error(`${INTERACTOR} did not compile${first ? `: ${first.trim()}` : built.reason ? `: ${built.reason}` : ''}`);
-  }
-  return WebAssembly.compile(built.wasm as BufferSource);
+  return compileFile(control, INTERACTOR, source, request);
 }
 
+const skipped = (test: TestCase, reason: string): CaseResult => ({ id: test.id, verdict: 'SKIP', reason });
+
+const summarize = (results: CaseResult[]): RunSummary => ({
+  verdict: overallVerdict(results.map((r) => r.verdict)),
+  passed: results.filter((r) => r.verdict === 'AC').length,
+  total: results.length,
+  maxTimeMs: Math.max(0, ...results.map((r) => r.timeMs ?? 0)),
+  maxMemoryKb: Math.max(0, ...results.map((r) => r.memoryKb ?? 0)),
+  firstFailed: results.find((r) => isFailure(r.verdict))?.id ?? null,
+});
+
 async function execute(control: Control, request: RunRequest, emit: (event: RunEvent) => void) {
+  const results: CaseResult[] = [];
+  const record = (result: CaseResult) => {
+    results.push(result);
+    emit({ type: 'caseFinished', result });
+  };
+  const finish = () => emit({ type: 'finished', summary: summarize(results) });
   try {
     if (!request.tests.length) throw new Error('no test cases');
     if (request.tests.length > LIMITS.maxCases) throw new Error(`at most ${LIMITS.maxCases} cases per run`);
@@ -172,6 +176,7 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
     control.abort = job.cancel;
     const compiled = await job.result;
     control.abort = null;
+    if (control.cancelled) throw new Stopped();
     const output = compiled.log.slice(0, COMPILE_LOG_CHARS);
     const tooBig = !compiled.ok && /maximum memory too small, (\d+) bytes needed/.exec(output);
     emit({
@@ -190,13 +195,9 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
       const reason = `global and static data need about ${needMb} MB, more than the ${request.memoryLimitMb} MB limit (large global arrays)`;
       for (const test of request.tests) {
         emit({ type: 'caseStarted', id: test.id });
-        emit({ type: 'caseFinished', result: { id: test.id, verdict: 'MLE', reason, timeMs: 0, memoryKb: needMb * 1024 } });
+        record({ id: test.id, verdict: 'MLE', reason, timeMs: 0, memoryKb: needMb * 1024 });
       }
-      emit({
-        type: 'finished',
-        summary: { verdict: 'MLE', passed: 0, total: request.tests.length, maxTimeMs: 0, maxMemoryKb: needMb * 1024, firstFailed: request.tests[0]?.id ?? null },
-      });
-      return;
+      return finish();
     }
     if (!compiled.ok || !compiled.wasm) {
       emit({ type: 'finished', summary: { verdict: 'CE', passed: 0, total: request.tests.length, maxTimeMs: 0, maxMemoryKb: 0, firstFailed: null } });
@@ -204,51 +205,36 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
     }
     const interactive = request.checker === 'interactive';
     const interactor = interactive ? await compileInteractor(control, request) : null;
-    const results: CaseResult[] = [];
     const startedAt = performance.now();
     const [first] = request.tests;
     if (first) emit({ type: 'caseStarted', id: first.id });
     const module = interactive ? await WebAssembly.compile(compiled.wasm as BufferSource) : await warmUp(control, compiled.key, compiled.wasm, request);
     for (const test of request.tests) {
-      let result: CaseResult;
-      if (control.cancelled) result = { id: test.id, verdict: 'SKIP', reason: 'cancelled' };
+      if (control.cancelled) record(skipped(test, 'cancelled'));
       else if (performance.now() - startedAt > LIMITS.runBudgetMs) {
-        result = { id: test.id, verdict: 'SKIP', reason: `not run: a run stops starting new cases after ${LIMITS.runBudgetMs / 60_000} minutes` };
+        record(skipped(test, `not run: a run stops starting new cases after ${LIMITS.runBudgetMs / 60_000} minutes`));
       } else {
         if (test !== first) emit({ type: 'caseStarted', id: test.id });
-        result = await judgeCase(control, module, interactor, request, test);
+        record(await judgeCase(control, module, interactor, request, test));
       }
-      results.push(result);
-      emit({ type: 'caseFinished', result });
     }
-    emit({
-      type: 'finished',
-      summary: {
-        verdict: overallVerdict(results.map((r) => r.verdict)),
-        passed: results.filter((r) => r.verdict === 'AC').length,
-        total: results.length,
-        maxTimeMs: Math.max(0, ...results.map((r) => r.timeMs ?? 0)),
-        maxMemoryKb: Math.max(0, ...results.map((r) => r.memoryKb ?? 0)),
-        firstFailed: results.find((r) => isFailure(r.verdict))?.id ?? null,
-      },
-    });
+    finish();
   } catch (e) {
+    if (e instanceof Stopped) {
+      for (const test of request.tests) record(skipped(test, 'cancelled'));
+      return finish();
+    }
     emit({ type: 'failed', message: `${(e as Error).name}: ${(e as Error).message}` });
   }
 }
 
 export function startRun(request: RunRequest, onEvent: (event: RunEvent) => void): RunHandle {
-  const control: Control = { cancelled: false, abort: null };
+  const control = newControl();
   void execute(control, {
     ...request,
     timeLimitMs: clamp(request.timeLimitMs, LIMITS.minTimeMs, LIMITS.maxTimeMs),
     memoryLimitMb: clamp(request.memoryLimitMb, LIMITS.minMemoryMb, LIMITS.maxMemoryMb),
     tests: request.tests.map((t) => ({ ...t, expected: t.expected?.trim() ? t.expected : null })),
   }, onEvent);
-  return {
-    cancel: () => {
-      control.cancelled = true;
-      control.abort?.();
-    },
-  };
+  return { cancel: () => cancel(control) };
 }

@@ -1,6 +1,9 @@
 import { SOURCE } from '../core/files';
 import { pchStandard } from '../core/pch';
+import type { Problem } from '../core/problem';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
+import { clangArgs } from '../core/toolchain';
+import { Stopped, cancel, newControl, type Control } from './control';
 
 interface Compiled {
   ok: boolean;
@@ -22,11 +25,6 @@ interface CheckJob {
   cancel: () => void;
 }
 
-interface Control {
-  cancelled: boolean;
-  abort: (() => void) | null;
-}
-
 const TIMEOUT_MS = 60_000;
 const CACHED_PROGRAMS = 16;
 
@@ -38,7 +36,7 @@ let checking: { control: Control; slow: boolean } | null = null;
 const pchStandards = new Set(Object.keys(__PCH__.files));
 const headerNames = new Set(__PCH__.names);
 const toolchain = { modules: new Map<string, WebAssembly.Module>(), resources: null as ArrayBuffer | null };
-const programs = new Map<string, Uint8Array>();
+const programs = new Map<string, { wasm: Uint8Array; log: string }>();
 
 const failure = (reason: string | null, ms = 0): Compiled => ({ ok: false, key: null, wasm: null, log: '', ms, reason, cached: false });
 
@@ -94,10 +92,10 @@ async function compileNow(control: Control, source: string, args: string[], name
   const key = await sha256(`${__CLANG_VERSION__}\0${name}\0${args.join('\0')}\0${source}`);
   if (control.cancelled) return failure('cancelled');
   const hit = programs.get(key);
-  if (hit) return { ok: true, key, wasm: hit, log: '', ms: 0, reason: null, cached: true };
+  if (hit) return { ok: true, key, ...hit, ms: 0, reason: null, cached: true };
   const result = await build((worker ??= startWorker()), control, key, source, args, name, false);
   if (result.ok && result.wasm) {
-    programs.set(key, result.wasm.slice());
+    programs.set(key, { wasm: result.wasm.slice(), log: result.log });
     if (programs.size > CACHED_PROGRAMS) programs.delete(programs.keys().next().value!);
   }
   return result;
@@ -125,19 +123,23 @@ export function check(source: string, args: string[], name = SOURCE): CheckJob {
 }
 
 export function compile(source: string, args: string[], name = SOURCE): CompileJob {
-  const control: Control = { cancelled: false, abort: null };
+  const control = newControl();
   builds++;
-  if (checking?.slow) {
-    checking.control.cancelled = true;
-    checking.control.abort?.();
-  }
+  if (checking?.slow) cancel(checking.control);
   const result = queue.then(() => compileNow(control, source, args, name));
   queue = result.catch(() => undefined);
-  return {
-    result,
-    cancel: () => {
-      control.cancelled = true;
-      control.abort?.();
-    },
-  };
+  return { result, cancel: () => cancel(control) };
+}
+
+export async function compileFile(control: Control, name: string, source: string, { memoryLimitMb, std }: Pick<Problem, 'memoryLimitMb' | 'std'>): Promise<WebAssembly.Module> {
+  const job = compile(source, clangArgs(memoryLimitMb, std, name), name);
+  control.abort = job.cancel;
+  const built = await job.result;
+  control.abort = null;
+  if (control.cancelled) throw new Stopped();
+  if (!built.ok || !built.wasm) {
+    const why = built.log.split('\n').find((line) => /error:/.test(line))?.trim() ?? built.reason;
+    throw new Error(`${name} did not compile${why ? `: ${why}` : ''}`);
+  }
+  return WebAssembly.compile(built.wasm as BufferSource);
 }

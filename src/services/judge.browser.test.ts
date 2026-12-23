@@ -84,6 +84,20 @@ int main() { std::vector<std::vector<int>> keep; for (int i = 0; i < 1000; i++) 
     expect(results(events).map((r) => r.verdict)).toEqual(['SKIP', 'SKIP']);
   });
 
+  it('says a run stopped while compiling was stopped, not that the code failed to compile', async () => {
+    const events: RunEvent[] = [];
+    await new Promise<void>((resolve) => {
+      const handle = startRun(request('#include <bits/stdc++.h>\nint main() { std::cout << 31337; }\n', cases(['', null], ['', null])), (event) => {
+        events.push(event);
+        if (event.type === 'finished' || event.type === 'failed') resolve();
+      });
+      setTimeout(handle.cancel, 50);
+    });
+    expect(events.map((e) => e.type)).toEqual(['caseFinished', 'caseFinished', 'finished']);
+    expect(results(events).map((r) => r.verdict)).toEqual(['SKIP', 'SKIP']);
+    expect(summary(events)).toMatchObject({ summary: { verdict: 'SKIP', passed: 0, total: 2, firstFailed: null } });
+  });
+
   it('times the same algorithm the same whether its loops sit in main or in a helper, on every case', { retry: 2 }, async () => {
     const floyd = (helper: boolean) => `#include <bits/stdc++.h>
 int d[605][605];
@@ -182,6 +196,15 @@ int main() {
     it('reports the program’s own runtime error', async () => {
       const events = await judge(interactive('#include <bits/stdc++.h>\nint main() { std::cout << "? 1" << std::endl; std::abort(); }', cases(['42 10', null])));
       expect(results(events)[0]?.verdict).toBe('RE');
+    });
+
+    it('says a run stopped while the interactor compiles was stopped', async () => {
+      const files = { 'interactor.cpp': `${INTERACTOR}\nint unusedHere;\n` };
+      const events = await judge(interactive(guesser('endl'), cases(['42 10', null]), files), (event, cancel) => {
+        if (event.type === 'compiled') setTimeout(cancel, 50);
+      });
+      expect(results(events).map((r) => r.verdict)).toEqual(['SKIP']);
+      expect(events.at(-1)).toMatchObject({ type: 'finished', summary: { verdict: 'SKIP' } });
     });
 
     it('stops with a clear message when there is no interactor', async () => {

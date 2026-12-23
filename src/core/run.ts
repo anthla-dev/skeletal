@@ -41,7 +41,7 @@ export interface CompileResult {
   diagnostics: Diagnostic[];
 }
 
-interface RunSummary {
+export interface RunSummary {
   verdict: Verdict;
   passed: number;
   total: number;
