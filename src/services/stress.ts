@@ -3,9 +3,9 @@ import { BRUTE, GENERATOR, SOURCE, fileText } from '../core/files';
 import { LIMITS, MB, clamp, killAfterMs, programMemoryKb } from '../core/limits';
 import type { Problem } from '../core/problem';
 import type { RunJob } from '../core/protocol';
-import { clangArgs } from '../core/toolchain';
 import type { Verdict } from '../core/verdicts';
-import { compile } from './compiler';
+import { compileFile } from './compiler';
+import { Stopped, cancel, newControl, type Control } from './control';
 import { plainJob, startProgram, type Program, type ProgramRun } from './runner';
 
 type StressRequest = Pick<Problem, 'std' | 'source' | 'files' | 'timeLimitMs' | 'memoryLimitMb' | 'checker' | 'eps'> & { runs?: number };
@@ -21,13 +21,6 @@ export interface StressHandle {
   cancel: () => void;
 }
 
-interface Control {
-  cancelled: boolean;
-  stop: (() => void) | null;
-}
-
-class Stopped extends Error {}
-
 const decoder = new TextDecoder();
 
 const failure = (name: string, ran: ProgramRun, request: StressRequest): string | null => {
@@ -37,24 +30,15 @@ const failure = (name: string, ran: ProgramRun, request: StressRequest): string 
 
 async function build(control: Control, name: string, source: string | undefined, request: StressRequest): Promise<WebAssembly.Module> {
   if (source === undefined) throw new Error(`a stress test needs ${GENERATOR}, ${BRUTE} and ${SOURCE}; ${name} is missing`);
-  const job = compile(source, clangArgs(request.memoryLimitMb, request.std, name), name);
-  control.stop = job.cancel;
-  const built = await job.result;
-  control.stop = null;
-  if (control.cancelled) throw new Stopped();
-  if (!built.ok || !built.wasm) {
-    const first = built.log.split('\n').find((line) => /error:/.test(line));
-    throw new Error(`${name} did not compile${first ? `: ${first.trim()}` : built.reason ? `: ${built.reason}` : ''}`);
-  }
-  return WebAssembly.compile(built.wasm as BufferSource);
+  return compileFile(control, name, source, request);
 }
 
 async function run(control: Control, job: RunJob, killAfter: number): Promise<ProgramRun> {
   if (control.cancelled) throw new Stopped();
   const program: Program = startProgram(job, { killAfterMs: killAfter, stopAfterMs: null });
-  control.stop = () => program.stop({ error: 'cancelled' });
+  control.abort = () => program.stop({ error: 'cancelled' });
   const result = await program.done;
-  control.stop = null;
+  control.abort = null;
   if (control.cancelled) throw new Stopped();
   return result;
 }
@@ -99,20 +83,14 @@ async function stress(control: Control, request: StressRequest, emit: (event: St
 }
 
 export function startStress(request: StressRequest, onEvent: (event: StressEvent) => void): StressHandle {
-  const control: Control = { cancelled: false, stop: null };
+  const control = newControl();
   const limited = {
     ...request,
     timeLimitMs: clamp(request.timeLimitMs, LIMITS.minTimeMs, LIMITS.maxTimeMs),
     memoryLimitMb: clamp(request.memoryLimitMb, LIMITS.minMemoryMb, LIMITS.maxMemoryMb),
   };
   stress(control, limited, onEvent).catch((e: unknown) => {
-    if (e instanceof Stopped) onEvent({ type: 'failed', message: 'stopped' });
-    else onEvent({ type: 'failed', message: (e as Error).message });
+    onEvent({ type: 'failed', message: e instanceof Stopped ? 'stopped' : (e as Error).message });
   });
-  return {
-    cancel: () => {
-      control.cancelled = true;
-      control.stop?.();
-    },
-  };
+  return { cancel: () => cancel(control) };
 }

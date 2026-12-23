@@ -30,6 +30,15 @@ describe('the compile queue, with the real compiler in this browser', () => {
     expect(parseDiagnostics(checked?.log ?? '').map((d) => [d.line, d.severity])).toEqual([[3, 'warning'], [5, 'error']]);
   });
 
+  it('keeps the warnings of code it has already built', async () => {
+    const warns = '#include <bits/stdc++.h>\nint main() { int unused; std::cout << 2; }\n';
+    const first = await build(warns);
+    const again = await build(warns);
+    expect([first.cached, again.cached]).toEqual([false, true]);
+    expect(parseDiagnostics(again.log).map((d) => [d.line, d.severity])).toEqual([[2, 'warning']]);
+    expect(again.log).toBe(first.log);
+  });
+
   it('stops a slow check for a build, and skips the checks queued behind it', async () => {
     await build(OK);
     const slow = check(SLOW, checkArgs('c++23'));
