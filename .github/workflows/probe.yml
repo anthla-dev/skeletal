@@ -11,10 +11,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: shell-150, channel: '', settle: '150' }
-          - { name: chromium-150, channel: 'chromium', settle: '150' }
-          - { name: shell-600, channel: '', settle: '600' }
-          - { name: chromium-600, channel: 'chromium', settle: '600' }
+          - { name: full-file, channel: '', settle: '150', pattern: '.' }
+          - { name: without-stop, channel: '', settle: '150', pattern: '^(?!.*skips the rest).*$' }
+          - { name: without-tle, channel: '', settle: '150', pattern: '^(?!.*endless loop).*$' }
+          - { name: full-file-chromium, channel: 'chromium', settle: '150', pattern: '.' }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -29,5 +29,6 @@ jobs:
       - env:
           PROBE_CHANNEL: ${{ matrix.channel }}
           PROBE_SETTLE: ${{ matrix.settle }}
+          PATTERN: ${{ matrix.pattern }}
         run: |
-          for i in 1 2 3; do npx vitest run --project browser src/services/judge.browser.test.ts -t "times the same algorithm" 2>&1 | grep -o "times in ms[^:]*: main [0-9, ]*; helper [0-9, ]*" || true; done
+          for i in 1 2 3; do npx vitest run --project browser src/services/judge.browser.test.ts -t "$PATTERN" 2>&1 | grep -o "times in ms[^:]*: main [0-9, ]*; helper [0-9, ]*" || true; done
