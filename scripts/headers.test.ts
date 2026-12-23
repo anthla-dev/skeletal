@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { COMPILE_URL } from '../src/core/explorer';
 import { siteHeaders } from './site-headers';
@@ -38,4 +39,8 @@ describe('the security headers', () => {
     expect(headers['Referrer-Policy']).toBe('no-referrer');
     expect(headers['Permissions-Policy']).toBe('camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=()');
   });
+});
+
+it('has a 404 page, without which Cloudflare answers a missing compiler file with index.html and caches it for a year', () => {
+  expect(existsSync('public/404.html')).toBe(true);
 });
