@@ -1,5 +1,5 @@
-import { expect, test, type Locator } from '@playwright/test';
-import { openProblem } from './support';
+import { expect, type Locator } from '@playwright/test';
+import { openProblem, test } from './support';
 
 const style = (locator: Locator, property: string) => locator.evaluate((el, name) => getComputedStyle(el).getPropertyValue(name), property);
 

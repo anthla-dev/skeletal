@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { playwright } from '@vitest/browser-playwright';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { siteHeaders } from './scripts/site-headers';
 
 const clangVersion = JSON.parse(readFileSync('node_modules/@yowasp/clang/package.json', 'utf8')).version;
 const chromeLaunch = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chromium' };
@@ -26,22 +27,13 @@ const dropUnusedMonaco = {
 
 const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
 
-const security = Object.fromEntries(
-  readFileSync('public/_headers', 'utf8')
-    .split('\n/clang/*')[0]!
-    .split('\n')
-    .map((line) => /^\s+([\w-]+):\s*(.+)$/.exec(line))
-    .filter((m): m is RegExpExecArray => m !== null)
-    .map((m) => [m[1], m[2]]),
-);
-
 export default defineConfig({
   plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react()],
   optimizeDeps: { rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
   define: { __CLANG_VERSION__: JSON.stringify(clangVersion), __CLANGD_VERSION__: JSON.stringify(clangdVersion), __PCH__: JSON.stringify(pch) },
   worker: { format: 'es' },
   server: { port: 5173, headers: isolation },
-  preview: { headers: security },
+  preview: { headers: siteHeaders() },
   build: { chunkSizeWarningLimit: 8000 },
   test: {
     projects: [

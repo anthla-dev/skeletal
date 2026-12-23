@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { openProblem } from './support';
+import { expect, type Page } from '@playwright/test';
+import { openProblem, test } from './support';
 
 const CODE = `#include <bits/stdc++.h>
 using namespace std;
