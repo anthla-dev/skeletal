@@ -1,4 +1,5 @@
 import { SOURCE, hasFile, isFileName, type Files } from './files';
+import { asRecord } from './json';
 
 interface EditorTabs {
   open: string[];
@@ -7,13 +8,11 @@ interface EditorTabs {
 
 export const ONLY_SOURCE: EditorTabs = { open: [], active: SOURCE };
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
-
 export function normalizeTabs(saved: unknown): EditorTabs {
-  if (!isRecord(saved)) return ONLY_SOURCE;
-  const names = Array.isArray(saved.open) ? saved.open.filter((n): n is string => typeof n === 'string' && isFileName(n) && n !== SOURCE) : [];
+  const s = asRecord(saved);
+  const names = Array.isArray(s.open) ? s.open.filter((n): n is string => typeof n === 'string' && isFileName(n) && n !== SOURCE) : [];
   const open = [...new Set(names)];
-  const active = typeof saved.active === 'string' && open.includes(saved.active) ? saved.active : SOURCE;
+  const active = typeof s.active === 'string' && open.includes(s.active) ? s.active : SOURCE;
   return { open, active };
 }
 

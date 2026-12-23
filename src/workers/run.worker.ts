@@ -4,7 +4,8 @@ import { diffWindow } from '../core/diff';
 import { closeReader, closeWriter } from '../core/pipe';
 import type { RunJob, RunnerMessage } from '../core/protocol';
 import type { DiffWindow } from '../core/run';
-import { FileStdout, OutputLimit, PipeIn, PipeOut, join, post, runWasm } from './wasi';
+import { post } from './post';
+import { FileStdout, OutputLimit, PipeIn, PipeOut, join, runWasm } from './wasi';
 
 const KEEP_STDERR = 256 * 1024;
 

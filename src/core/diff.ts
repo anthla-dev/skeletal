@@ -1,10 +1,10 @@
-import type { DiffRow, DiffWindow } from './run';
 import { normalizeNewlines } from './checkers';
+import { clip } from './format';
+import type { DiffRow, DiffWindow } from './run';
 
-const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1)}…`);
+const SHOWN_CHARS = 240;
 
-export function diffWindow(expected: string, actual: string, expLine: number | null, actLine: number | null,
-  context = 6, maxLen = 240): DiffWindow {
+export function diffWindow(expected: string, actual: string, expLine: number | null, actLine: number | null, context = 6): DiffWindow {
   const el = normalizeNewlines(expected).split('\n'), al = normalizeNewlines(actual).split('\n');
   if (el.length && el[el.length - 1] === '') el.pop();
   if (al.length && al[al.length - 1] === '') al.pop();
@@ -17,8 +17,8 @@ export function diffWindow(expected: string, actual: string, expLine: number | n
     const a = ai >= 0 ? al[ai] ?? null : null;
     if (e === null && a === null) continue;
     rows.push({
-      expectedNo: e !== null ? ei + 1 : null, expected: e !== null ? clip(e, maxLen) : null,
-      actualNo: a !== null ? ai + 1 : null, actual: a !== null ? clip(a, maxLen) : null,
+      expectedNo: e !== null ? ei + 1 : null, expected: e !== null ? clip(e, SHOWN_CHARS) : null,
+      actualNo: a !== null ? ai + 1 : null, actual: a !== null ? clip(a, SHOWN_CHARS) : null,
       differs: (e ?? '').trimEnd() !== (a ?? '').trimEnd() || (e === null) !== (a === null),
       anchor: k === 0,
     });

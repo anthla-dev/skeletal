@@ -1,3 +1,4 @@
+import { asRecord } from './json';
 import { LIMITS } from './limits';
 
 type TabSize = 2 | 4;
@@ -53,7 +54,7 @@ export const defaultPrefs = (fontSize: number): EditorPrefs => ({
 export const samePrefs = (a: EditorPrefs, b: EditorPrefs) => (Object.keys(a) as (keyof EditorPrefs)[]).every((k) => a[k] === b[k]);
 
 export function normalizePrefs(saved: unknown, defaults: EditorPrefs): EditorPrefs {
-  const s = typeof saved === 'object' && saved !== null ? (saved as Record<string, unknown>) : {};
+  const s = asRecord(saved);
   const fontSize = Number(s.fontSize);
   return {
     autocomplete: typeof s.autocomplete === 'boolean' ? s.autocomplete : defaults.autocomplete,

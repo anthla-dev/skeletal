@@ -33,7 +33,7 @@ const pchName = (std) => {
   return `stdc++-${std}-${hash}.pch`;
 };
 const files = Object.fromEntries(STANDARDS.map((std) => [std, pchName(std)]));
-const RUNTIME_FLAGS = ['-c', '-O2', '-std=c++23', '-fno-exceptions'];
+const RUNTIME_FLAGS = JSON.parse(readFileSync(join('src', 'workers', 'fast-io.flags.json'), 'utf8'));
 const runtimeSource = readFileSync(join('src', 'workers', 'fast-io.cpp'), 'utf8');
 const runtimeName = `fast-io-${createHash('sha256').update([version, ...RUNTIME_FLAGS, runtimeSource].join('\0')).digest('hex').slice(0, 16)}.o`;
 const manifestPath = join(out, 'pch.json');

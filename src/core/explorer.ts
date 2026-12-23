@@ -1,12 +1,11 @@
 import { fileText, withoutDotSlash, type Files } from './files';
-
-const EXPLORER = 'https://godbolt.org';
+import { isRecord } from './json';
 
 export const EXPLORER_HOST = 'godbolt.org';
 
 export const GCC = { id: 'g162', version: '16.2' };
 
-export const COMPILE_URL = `${EXPLORER}/api/compiler/${GCC.id}/compile`;
+export const COMPILE_URL = `https://${EXPLORER_HOST}/api/compiler/${GCC.id}/compile`;
 
 export interface Build {
   name: string;
@@ -71,7 +70,7 @@ export const runRequest = (build: Build, stdin: string) => request(build, {
 });
 
 const isLines = (value: unknown): value is Line[] =>
-  Array.isArray(value) && value.every((l) => typeof l === 'object' && l !== null && typeof (l as Line).text === 'string');
+  Array.isArray(value) && value.every((l) => isRecord(l) && typeof l.text === 'string');
 
 const TRUNCATED = '[Truncated]';
 
@@ -81,8 +80,8 @@ const joinLines = (lines: Line[], name: string | null) =>
 const untruncated = (lines: Line[], truncated: boolean) => (truncated && lines.at(-1)?.text === TRUNCATED ? lines.slice(0, -1) : lines);
 
 export function readAnswer(json: unknown, name: string): Answer | null {
-  if (typeof json !== 'object' || json === null) return null;
-  const r = json as Record<string, unknown>;
+  if (!isRecord(json)) return null;
+  const r = json;
   const stdout = r.stdout ?? [];
   const stderr = r.stderr ?? [];
   if (typeof r.code !== 'number' || !isLines(stdout) || !isLines(stderr)) return null;

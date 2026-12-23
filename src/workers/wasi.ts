@@ -5,19 +5,17 @@ import { OVERFLOW_FLAG } from '../core/stackcheck';
 
 export class OutputLimit extends Error {}
 
-export class FileStdout extends ConsoleStdout {
-  fd_fdstat_get() {
-    const fdstat = new wasi.Fdstat(wasi.FILETYPE_REGULAR_FILE, 0);
-    fdstat.fs_rights_base = BigInt(wasi.RIGHTS_FD_WRITE);
-    return { ret: 0, fdstat };
-  }
-}
-
 const streamStat = (rights: number) => {
   const fdstat = new wasi.Fdstat(wasi.FILETYPE_REGULAR_FILE, 0);
   fdstat.fs_rights_base = BigInt(rights);
   return { ret: 0, fdstat };
 };
+
+export class FileStdout extends ConsoleStdout {
+  fd_fdstat_get() {
+    return streamStat(wasi.RIGHTS_FD_WRITE);
+  }
+}
 
 export class PipeIn extends Fd {
   constructor(private readonly pipe: SharedArrayBuffer) {
@@ -71,8 +69,6 @@ export function join(chunks: Uint8Array[], total: number): Uint8Array {
   return out;
 }
 
-export const post = (message: unknown, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(message, transfer);
-
 type Promising = (f: () => void) => () => Promise<void>;
 const promising = (WebAssembly as unknown as { promising?: Promising }).promising;
 
@@ -99,7 +95,7 @@ function trapOf(err: unknown, overflowed: boolean): Trap {
   return { kind: 'ERROR', message };
 }
 
-export async function runWasm(module: WebAssembly.Module, fds: Fd[], onStart: () => void, args: string[] = []): Promise<ProgramExit> {
+export async function runWasm(module: WebAssembly.Module, fds: Fd[], onStart: () => void, args: string[]): Promise<ProgramExit> {
   let instance: WebAssembly.Instance | null = null;
   let exit = 0;
   let trap: Trap | null = null;

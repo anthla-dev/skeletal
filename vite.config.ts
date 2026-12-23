@@ -5,7 +5,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const clangVersion = JSON.parse(readFileSync('node_modules/@yowasp/clang/package.json', 'utf8')).version;
-const chromeLaunch = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chromium' };
+const inChromium = {
+  testTimeout: 180_000,
+  fileParallelism: false,
+  browser: {
+    enabled: true,
+    headless: true,
+    provider: playwright({ launchOptions: process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chromium' } }),
+    instances: [{ browser: 'chromium' as const }],
+  },
+};
 const clangdVersion = JSON.parse(readFileSync('node_modules/@decompme/clangd-wasm-core/package.json', 'utf8')).version;
 const pchManifest = join('public', 'clang', clangVersion, 'pch.json');
 const pch = existsSync(pchManifest) ? JSON.parse(readFileSync(pchManifest, 'utf8')) : { files: {}, names: [], runtime: '' };
@@ -51,34 +60,11 @@ export default defineConfig({
       },
       {
         extends: true,
-        test: {
-          name: 'browser',
-          include: ['src/**/*.browser.test.ts'],
-          exclude: ['src/services/clangd.browser.test.ts'],
-          testTimeout: 180_000,
-          fileParallelism: false,
-          browser: {
-            enabled: true,
-            headless: true,
-            provider: playwright({ launchOptions: chromeLaunch }),
-            instances: [{ browser: 'chromium' }],
-          },
-        },
+        test: { name: 'browser', include: ['src/**/*.browser.test.ts'], exclude: ['src/services/clangd.browser.test.ts'], ...inChromium },
       },
       {
         extends: true,
-        test: {
-          name: 'clangd',
-          include: ['src/services/clangd.browser.test.ts'],
-          testTimeout: 180_000,
-          fileParallelism: false,
-          browser: {
-            enabled: true,
-            headless: true,
-            provider: playwright({ launchOptions: chromeLaunch }),
-            instances: [{ browser: 'chromium' }],
-          },
-        },
+        test: { name: 'clangd', include: ['src/services/clangd.browser.test.ts'], ...inChromium },
       },
     ],
   },

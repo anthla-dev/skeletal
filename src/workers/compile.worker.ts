@@ -3,25 +3,13 @@ import { PROGRAM, RUNTIME } from '../core/toolchain';
 import { isPchError, pchStandard, withPch } from '../core/pch';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
 import { addStackCheck } from '../core/stackcheck';
-import { post } from './wasi';
+import { CLANG_FILES, unpack, unpackBytes } from './assets';
+import { post } from './post';
 
 type RunClang = (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<string, Uint8Array>>;
 const send = (message: CompilerMessage, transfer: Transferable[] = []) => post(message, transfer);
 
-const base = new URL(`${import.meta.env.BASE_URL}clang/${__CLANG_VERSION__}/`, self.location.origin).href;
 const realFetch = globalThis.fetch.bind(globalThis);
-async function gunzipped(res: Response, headers: Record<string, string>): Promise<Response> {
-  const reader = res.body!.getReader();
-  const first = await reader.read();
-  const gz = !first.done && first.value[0] === 0x1f && first.value[1] === 0x8b;
-  const raw = new ReadableStream<Uint8Array>({
-    start(c) { if (!first.done) c.enqueue(first.value); },
-    async pull(c) { const r = await reader.read(); if (r.done) c.close(); else c.enqueue(r.value); },
-    cancel: (why) => reader.cancel(why),
-  });
-  return new Response(gz ? (raw.pipeThrough(new DecompressionStream('gzip') as never) as ReadableStream) : raw, { headers });
-}
-
 const modules = new Map<string, WebAssembly.Module>();
 let resources: ArrayBuffer | null = null;
 const TAG = 'x-skeletal-url';
@@ -30,18 +18,15 @@ const tarHeaders = { 'content-type': 'application/x-tar' };
 
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : String(input);
-  if (!url.startsWith(base) || url.endsWith('.js')) return realFetch(input, init);
+  if (!url.startsWith(CLANG_FILES) || url.endsWith('.js')) return realFetch(input, init);
   if (modules.has(url)) return new Response(new Uint8Array(0), { headers: wasmHeaders(url) });
   if (url.endsWith('.tar') && resources) return new Response(resources.slice(0), { headers: tarHeaders });
-  const res = await realFetch(`${url}.bin`, init);
-  if (!res.ok || !res.body) throw new Error(`could not download ${url}.bin (HTTP ${res.status})`);
   if (url.endsWith('.tar')) {
-    const bytes = await (await gunzipped(res, tarHeaders)).arrayBuffer();
-    resources = bytes;
-    send({ type: 'resources', bytes: bytes.slice(0) });
-    return new Response(bytes.slice(0), { headers: tarHeaders });
+    resources = (await unpackBytes(url, init)).buffer;
+    send({ type: 'resources', bytes: resources.slice(0) });
+    return new Response(resources.slice(0), { headers: tarHeaders });
   }
-  return gunzipped(res, wasmHeaders(url));
+  return unpack(url, init, wasmHeaders(url));
 };
 
 const realCompileStreaming = WebAssembly.compileStreaming.bind(WebAssembly);
@@ -59,7 +44,7 @@ WebAssembly.compileStreaming = async (source: Response | PromiseLike<Response>) 
 };
 
 let clang: Promise<{ runClang: RunClang }> | null = null;
-const bundleUrl = `${base}bundle.js`;
+const bundleUrl = `${CLANG_FILES}bundle.js`;
 const load = () => (clang ??= import(bundleUrl).catch((err) => { clang = null; throw err; }));
 
 const pchStandards = new Set(Object.keys(__PCH__.files));
@@ -73,12 +58,8 @@ function fetchPch(std: string): Precompiled {
   const known = precompiled.get(std);
   if (known) return known;
   const entry: Precompiled = { bytes: null, waited: false, ready: Promise.resolve(null) };
-  entry.ready = realFetch(`${base}${__PCH__.files[std]}.bin`, { priority: 'low' })
-    .then(async (res) => {
-      if (!res.ok || !res.body) return null;
-      entry.bytes = new Uint8Array(await (await gunzipped(res, {})).arrayBuffer());
-      return entry.bytes;
-    })
+  entry.ready = unpackBytes(`${CLANG_FILES}${__PCH__.files[std]}`, { priority: 'low' })
+    .then((bytes) => (entry.bytes = bytes))
     .catch(() => null);
   precompiled.set(std, entry);
   return entry;
@@ -87,15 +68,10 @@ function fetchPch(std: string): Precompiled {
 let runtime: Promise<Uint8Array> | null = null;
 
 function runtimeObject(): Promise<Uint8Array> {
-  runtime ??= realFetch(`${base}${__PCH__.runtime}.bin`)
-    .then(async (res) => {
-      if (!res.ok || !res.body) throw new Error(`could not download ${__PCH__.runtime}.bin (HTTP ${res.status})`);
-      return new Uint8Array(await (await gunzipped(res, {})).arrayBuffer());
-    })
-    .catch((err: unknown) => {
-      runtime = null;
-      throw err;
-    });
+  runtime ??= unpackBytes(`${CLANG_FILES}${__PCH__.runtime}`).catch((err: unknown) => {
+    runtime = null;
+    throw err;
+  });
   return runtime;
 }
 

@@ -10,8 +10,6 @@ export const PROGRAM = 'main.wasm';
 
 export const RUNTIME = 'fast-io.o';
 
-export const RUNTIME_FLAGS = ['-c', '-O2', '-std=c++23', '-fno-exceptions'];
-
 const STREAMS = '_ZNSt3__213basic_';
 const READ = `${STREAMS}istreamIcNS_11char_traitsIcEEErsER`;
 const WRITE = `${STREAMS}ostreamIcNS_11char_traitsIcEEEls`;

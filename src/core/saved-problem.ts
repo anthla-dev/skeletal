@@ -1,4 +1,5 @@
 import { isFileName, type Files } from './files';
+import { isRecord } from './json';
 import { LIMITS, clamp } from './limits';
 import { isChecker, isStandard, newCaseId, type Problem, type TestCase } from './problem';
 
@@ -19,8 +20,6 @@ export interface SavedRecord {
     files: Files;
   };
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export const toSaved = (p: Problem, savedAt: number): SavedRecord => ({
   format: SAVE_FORMAT,

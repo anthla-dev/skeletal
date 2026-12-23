@@ -1,8 +1,9 @@
 import * as yowasp from '@yowasp/clang';
 import FAST_IO from '../workers/fast-io.cpp?raw';
+import RUNTIME_FLAGS from '../workers/fast-io.flags.json';
 import STDCXX_H from '../workers/stdc++.h?raw';
 import type { Standard } from './problem';
-import { PROGRAM, RUNTIME, RUNTIME_FLAGS, clangArgs } from './toolchain';
+import { PROGRAM, RUNTIME, clangArgs } from './toolchain';
 
 type RunClang = (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<string, unknown>>;
 
