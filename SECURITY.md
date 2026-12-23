@@ -15,7 +15,7 @@ The terminal is the one exception: `g++` and the programs it builds run on Compi
 - **Output in the terminal**, from g++ or a program, can contain escape sequences, as in any terminal. Hyperlinks a program prints (OSC 8) open only if they are `http:` or `https:` links, after a confirmation, in a new tab with no link back to Skeletal. xterm.js is used without its clipboard add-on, so no escape sequence can write to the clipboard, and its window-manipulation reports stay off.
 - **Saved data is checked when it's loaded.** Limits, the output check, the C++ standard, case ids, file names and sizes are all checked, and anything else is replaced or dropped, so a damaged save can't break the page.
 - **No HTML from data.** Nothing user-supplied is inserted as HTML. Monaco's bundled DOMPurify is replaced with the npm release (`vite.config.ts`).
-- **Dependencies** are locked in `package-lock.json`. `npm audit` reported no known vulnerabilities on 14 December 2026.
+- **Dependencies**, Wrangler included, are locked in `package-lock.json`, and `.npmrc` keeps their install scripts from running. `npm audit` reported no known vulnerabilities on 23 December 2026.
 
 ## The terminal and Compiler Explorer
 
@@ -57,7 +57,7 @@ Not changed, and worth knowing:
 
 - Anything else served from the same origin could read the saved problem. Cloudflare Pages gives every project its own origin.
 - With the site open in two tabs, only one saves: the first tab holds a Web Lock, and the other says so and saves nothing until you choose **Use this tab**, which loads what the first tab saved.
-- The workflows pin their GitHub Actions to commit hashes, so a moved tag can't change what runs. The Cloudflare token is given only to the deploy steps, after the tests, and pull requests from forks never receive it.
+- The workflows pin their GitHub Actions to commit hashes, so a moved tag can't change what runs. The Cloudflare token is given only to the step that uploads the finished build, and pull requests from forks and Dependabot never receive it.
 
 ## Reporting a problem
 

@@ -1,0 +1,16 @@
+name: Set up
+description: Install Node and the locked dependencies, and restore the compiler files
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      with:
+        node-version: 22
+        package-manager-cache: false
+    - run: npm ci
+      shell: bash
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: public/clang
+        key: clang-${{ hashFiles('node_modules/@yowasp/clang/package.json', 'src/workers/stdc++.h', 'src/workers/fast-io.*', 'scripts/prepare-clang.mjs') }}
