@@ -3,6 +3,7 @@ import { isCpp } from '../core/files';
 const GLYPHS = {
   add: 0xea60,
   beaker: 0xea79,
+  book: 0xeaa4,
   check: 0xeab2,
   'chevron-down': 0xeab4,
   'chevron-left': 0xeab5,

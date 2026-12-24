@@ -19,7 +19,7 @@ A browser IDE for Codeforces-style problems. Write C++ next to your test cases, 
 | Ctrl + ` | Show or hide the terminal |
 | Ctrl/⌘ + Shift + B | Type your g++ command in the terminal |
 
-The [guide](docs/guide.md) covers verdicts, limits, stress tests, interactors, the terminal, and how Skeletal differs from Codeforces.
+The [documentation](https://skeletal.pages.dev/docs) covers verdicts, speed, limits, stress tests, interactors, the terminal, and how Skeletal differs from Codeforces.
 
 ## Development
 

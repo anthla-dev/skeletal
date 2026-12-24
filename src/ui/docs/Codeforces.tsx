@@ -1,0 +1,38 @@
+import type { ReactNode } from 'react';
+import { CLANG } from '../../core/toolchain';
+import { Table } from './parts';
+
+function Difference({ what, here, there }: { what: ReactNode; here: ReactNode; there: ReactNode }) {
+  return (
+    <tr>
+      <th scope="row">{what}</th>
+      <td>{here}</td>
+      <td>{there}</td>
+    </tr>
+  );
+}
+
+export function Codeforces() {
+  return (
+    <>
+      <p>
+        <b>Run</b> compiles with Clang for WebAssembly, and Codeforces uses GCC on Windows. Most solutions behave the same on both. These are the differences you are most likely to meet:
+      </p>
+      <Table head={['What', 'Run', 'Codeforces']}>
+        <Difference what="Compiler" here={`${CLANG}, with LLVM’s libc++`} there="GCC 13.2 for C++20 and 14.2 for C++23, in December 2026" />
+        <Difference what={<><code>try</code> and <code>catch</code></>} here="Don’t compile" there="Work" />
+        <Difference what={<code>&lt;ext/pb_ds&gt;</code>} here="Missing" there="Works" />
+        <Difference what={<code>size_t</code>} here={<>32 bits, so <code>v.size() * v.size()</code> can overflow</>} there="64 bits" />
+        <Difference what="Recursion" here="About 13,000 simple calls in Chrome, whatever the size of the stack" there="256 MB of stack" />
+        <Difference what="Writing through a null pointer" here="Goes unnoticed" there="Crashes" />
+        <Difference
+          what="Newer parts of C++23"
+          here={<>No <code>&lt;generator&gt;</code>, and no <code>enumerate</code>, <code>chunk</code>, <code>slide</code>, <code>stride</code> or <code>cartesian_product</code> in <code>views</code></>}
+          there="All there"
+        />
+      </Table>
+      <p><code>long</code> has 32 bits on both, but 64 in the terminal, which runs on Linux. <code>long long</code> has 64 everywhere.</p>
+      <p>Skeletal doesn’t do other languages, <code>testlib.h</code>, importing problems or submitting.</p>
+    </>
+  );
+}

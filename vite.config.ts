@@ -43,7 +43,7 @@ export default defineConfig({
   worker: { format: 'es' },
   server: { port: 5173, headers: isolation },
   preview: { headers: siteHeaders() },
-  build: { chunkSizeWarningLimit: 8000 },
+  build: { chunkSizeWarningLimit: 8000, rolldownOptions: { input: ['index.html', 'docs.html'] } },
   test: {
     projects: [
       {

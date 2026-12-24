@@ -23,7 +23,7 @@ const WHY: Record<Layer, string> = {
   workers: 'A worker cannot load page code. Move what both sides need into core/.',
   services: 'services/ runs outside React. Expose a store or a callback for ui/ to use instead.',
   ui: 'ui/ reaches the workers only through services/.',
-  root: 'main.tsx only wires the layers together.',
+  root: 'main.tsx and docs.tsx only wire the layers together.',
 };
 
 const PACKAGES: Record<Layer, string[]> = {
@@ -37,6 +37,7 @@ const PACKAGES: Record<Layer, string[]> = {
 const WIDGET_PACKAGES = ['monaco-editor', '@monaco-editor/react', '@xterm/xterm', '@xterm/addon-fit'];
 const EFFECTS = ['useEffect', 'useLayoutEffect', 'useInsertionEffect'];
 const STORAGE = ['localStorage', 'sessionStorage', 'indexedDB'];
+const PAGES = ['src/main.tsx', 'src/docs.tsx'];
 const PAGE_GLOBALS = [
   'window', 'document', 'navigator', 'self', 'globalThis', 'localStorage', 'sessionStorage', 'indexedDB', 'fetch', 'Worker',
   'setTimeout', 'setInterval', 'requestAnimationFrame', 'performance', 'postMessage',
@@ -176,11 +177,11 @@ const where = (f: SourceFile, line: number) => `${f.path}:${line}`;
 const unique = (messages: string[]) => [...new Set(messages)];
 
 describe('architecture', () => {
-  it('keeps src/ to the four layers, main.tsx and type declarations', () => {
+  it('keeps src/ to the four layers, the two pages and type declarations', () => {
     const loose = walkFiles(SRC, () => true)
       .filter((p) => layerOf(p) === 'root')
       .map(rel)
-      .filter((p) => p !== 'src/main.tsx' && !p.endsWith('.d.ts'));
+      .filter((p) => !PAGES.includes(p) && !p.endsWith('.d.ts'));
     expect(loose, 'Put each module in core/, workers/, services/ or ui/ (see docs/how-it-works.md).').toEqual([]);
   });
 
