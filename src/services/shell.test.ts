@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Answer } from '../core/explorer';
 import type { Files } from '../core/files';
 import { LIMITS, MB } from '../core/limits';
+import { MOD_KEY } from './platform';
 import { Shell } from './shell';
 
 interface Request {
@@ -111,6 +112,7 @@ async function open(files: Files = {}, source = 'int main() {}\n') {
       else state.files[name] = text;
     },
     openFile: (name) => state.opened.push(name),
+    compileCommand: () => 'g++ main.cpp -o main -Wall',
   });
   shell.start();
   const type = async (keys: string) => {
@@ -420,6 +422,43 @@ describe('terminal shell', () => {
     expect(t.screen.lines().at(-1)).not.toContain('queued');
     await finishAll();
     expect(t.screen.lines().slice(-2)).toEqual(['queued', '$']);
+  });
+
+  it('types the saved compile command over a half-typed line, and runs it only on Enter', async () => {
+    const t = await open();
+    await t.type('./main < i\x1b[D\x1b[D');
+    t.shell.typeCompileCommand();
+    t.shell.typeCompileCommand();
+    expect([t.line(), t.screen.cursor()]).toEqual(['$ g++ main.cpp -o main -Wall', 28]);
+    await settle();
+    expect(fake.requests).toEqual([]);
+    await t.type(' -g\r');
+    expect(fake.requests).toMatchObject([{ body: { options: { userArguments: '-Wall -g' } } }]);
+    expect(fake.saved.at(-1)).toEqual(['g++ main.cpp -o main -Wall -g']);
+  });
+
+  it('types the saved compile command after what is running, and instead of a program’s input', async () => {
+    const t = await open({ in1: '' });
+    await t.run('g++ main.cpp -o main');
+    fake.hold = true;
+    await t.type('./main < in1\r');
+    t.shell.typeCompileCommand();
+    expect(t.line()).toBe('running on godbolt.org…');
+    await finishAll();
+    expect(t.line()).toBe('$ g++ main.cpp -o main -Wall');
+    await t.type('\x15./main\r');
+    await t.type('1 2\r3');
+    t.shell.typeCompileCommand();
+    await settle();
+    expect(t.screen.lines().slice(-3)).toEqual(['1 2', '3^C', '$ g++ main.cpp -o main -Wall']);
+    expect(fake.requests).toHaveLength(2);
+  });
+
+  it('shows the saved compile command and its shortcut in help', async () => {
+    const t = await open();
+    const shown = await t.run('help');
+    expect(shown[0]).toContain(`${MOD_KEY}+Shift+B`);
+    expect(shown[1]).toBe('  g++ main.cpp -o main -Wall');
   });
 
   it('stops a compile or a run when told to, and forgets programs for a new problem', async () => {

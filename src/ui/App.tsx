@@ -5,6 +5,7 @@ import { areaOf, isVisible, setArea, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
 import { standardLabel } from '../core/problem';
 import { visibleTabs } from '../core/tabs';
+import { MOD_KEY } from '../services/platform';
 import type { Workspace } from '../services/workspace';
 import { Breadcrumbs } from './Breadcrumbs';
 import { CasesView } from './CasesView';
@@ -53,6 +54,10 @@ export function App({ workspace }: { workspace: Workspace }) {
     if (workspace.showView(view) && view === 'terminal') terminal.show(workspace);
   };
 
+  const typeCompileCommand = () => {
+    if (workspace.showView('terminal')) terminal.typeCompileCommand(workspace);
+  };
+
   const deleteFile = (name: string) => {
     if (fileText(problem.files, name)?.trim() && !confirm(`Delete ${name}? It can't be brought back.`)) return;
     workspace.deleteFile(name);
@@ -73,6 +78,9 @@ export function App({ workspace }: { workspace: Workspace }) {
     } else if (e.key.toLowerCase() === 's') {
       e.preventDefault();
       workspace.download();
+    } else if (e.shiftKey && e.key.toLowerCase() === 'b' && workspace.views.get().terminal) {
+      e.preventDefault();
+      typeCompileCommand();
     }
   });
 
@@ -96,9 +104,14 @@ export function App({ workspace }: { workspace: Workspace }) {
     }
     if (view === 'terminal') {
       return (
-        <button type="button" className="area-action" onClick={terminal.clear} title="Clear" aria-label="Clear the terminal">
-          <Icon name="clear-all" />
-        </button>
+        <>
+          <button type="button" className="area-action text" onClick={typeCompileCommand} title={`Type your g++ command (${MOD_KEY}+Shift+B)`} aria-label="Type your g++ command">
+            g++
+          </button>
+          <button type="button" className="area-action" onClick={terminal.clear} title="Clear" aria-label="Clear the terminal">
+            <Icon name="clear-all" />
+          </button>
+        </>
       );
     }
     if (view === 'cases') {

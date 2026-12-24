@@ -509,6 +509,15 @@ describe('workspace', () => {
     w.terminal.openFile('out1');
     expect([w.terminal.source(), w.terminal.files()]).toEqual([defaultTemplate(4), { out1: '5\n' }]);
     expect(w.tabs.get().active).toBe('out1');
-    expect(Object.keys(w.terminal).sort()).toEqual(['files', 'openFile', 'setFile', 'source']);
+    expect(Object.keys(w.terminal).sort()).toEqual(['compileCommand', 'files', 'openFile', 'setFile', 'source']);
+  });
+
+  it('gives the terminal the compile command last saved in Settings', () => {
+    fake.local.set(LOCAL_KEYS.prefs, { compileCommand: 'g++ main.cpp\n-o main' });
+    const w = createWorkspace(NOTHING_SAVED);
+    expect(w.terminal.compileCommand()).toBe('g++ main.cpp -o main');
+    w.updatePrefs({ compileCommand: 'g++ -Wconversion main.cpp' });
+    expect(w.terminal.compileCommand()).toBe('g++ -Wconversion main.cpp');
+    expect(fake.local.get(LOCAL_KEYS.prefs)).toMatchObject({ compileCommand: 'g++ -Wconversion main.cpp' });
   });
 });

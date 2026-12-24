@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import { VIEWS, allEnabled, defaultLayout, sameLayout, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
-import { FONT_SIZE, TAB_SIZES, samePrefs } from '../core/prefs';
+import { DEFAULT_COMPILE_COMMAND, FONT_SIZE, TAB_SIZES, samePrefs } from '../core/prefs';
 import { CHECKERS, isChecker, settingsAreDefault } from '../core/problem';
-import { DEFAULT_FONT_SIZE } from '../services/platform';
+import { DEFAULT_FONT_SIZE, MOD_KEY } from '../services/platform';
 import { DEFAULT_PREFS, type Workspace } from '../services/workspace';
 import { useModal } from './hooks/useModal';
 import { useStore } from './hooks/useStore';
@@ -93,7 +93,8 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
   const onProblemChange = workspace.edit;
   const onPrefsChange = workspace.updatePrefs;
   const resetEditor = () => {
-    if (prefs.template !== null && !confirm('Reset the editor settings? Your custom template is replaced by the default one.')) return;
+    const custom = [prefs.template !== null && 'template', prefs.compileCommand?.trim() && 'g++ command'].filter(Boolean).join(' and ');
+    if (custom && !confirm(`Reset the editor settings? This discards your custom ${custom}.`)) return;
     workspace.updatePrefs(DEFAULT_PREFS);
   };
 
@@ -189,6 +190,13 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
             <span className="field">
               <button type="button" className="ghost" onClick={onEditTemplate}>Edit template</button>
               <span className="unit">{prefs.template === null ? 'Default' : 'Custom'}</span>
+            </span>
+            <label htmlFor="set-command" className="field-top">g++ command</label>
+            <span className="field-stack">
+              <textarea id="set-command" rows={5} spellCheck={false} maxLength={LIMITS.commandChars}
+                placeholder={DEFAULT_COMPILE_COMMAND} value={prefs.compileCommand ?? DEFAULT_COMPILE_COMMAND}
+                onChange={(e) => onPrefsChange({ compileCommand: e.target.value === DEFAULT_COMPILE_COMMAND ? null : e.target.value })} />
+              <span className="unit">{MOD_KEY}+Shift+B types this in the terminal, on one line. Press Enter there to run it.</span>
             </span>
           </div>
         </section>

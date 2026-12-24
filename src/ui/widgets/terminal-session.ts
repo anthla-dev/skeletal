@@ -140,9 +140,12 @@ export const clear = () => {
   term?.focus();
 };
 
-export function show(workspace: Workspace) {
+export function show(workspace: Workspace, then?: () => void) {
   void start(workspace).then(() => requestAnimationFrame(() => {
     fit();
     term?.focus();
+    then?.();
   }));
 }
+
+export const typeCompileCommand = (workspace: Workspace) => show(workspace, () => shell?.typeCompileCommand());

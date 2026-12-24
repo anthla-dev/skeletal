@@ -1,3 +1,4 @@
+import { SOURCE } from './files';
 import { asRecord } from './json';
 import { LIMITS } from './limits';
 
@@ -12,6 +13,7 @@ export interface EditorPrefs {
   fontSize: number;
   tabSize: TabSize;
   template: string | null;
+  compileCommand: string | null;
 }
 
 export const TAB_SIZES: readonly TabSize[] = [2, 4];
@@ -33,6 +35,16 @@ export const defaultTemplate = (tabSize: TabSize) =>
 
 export const startingCode = (prefs: EditorPrefs) => prefs.template ?? defaultTemplate(prefs.tabSize);
 
+export const DEFAULT_COMPILE_COMMAND = `g++ -std=c++20 -O2
+-Wall -Wextra -Wshadow
+-DLOCAL -D_GLIBCXX_DEBUG
+-fsanitize=address,undefined -g
+${SOURCE} -o main`;
+
+const asOneLine = (text: string) => text.split(/\\?[\r\n]+/).map((line) => line.trim()).filter(Boolean).join(' ').replace(/\p{Cc}/gu, ' ');
+
+export const compileCommand = (prefs: EditorPrefs) => asOneLine(prefs.compileCommand ?? '') || asOneLine(DEFAULT_COMPILE_COMMAND);
+
 export function startPosition(code: string): { line: number; column: number } | null {
   const lines = code.split('\n');
   const i = lines.findIndex((l) => l.length > 0 && l.trim() === '');
@@ -49,6 +61,7 @@ export const defaultPrefs = (fontSize: number): EditorPrefs => ({
   fontSize,
   tabSize: 4,
   template: null,
+  compileCommand: null,
 });
 
 export const samePrefs = (a: EditorPrefs, b: EditorPrefs) => (Object.keys(a) as (keyof EditorPrefs)[]).every((k) => a[k] === b[k]);
@@ -65,5 +78,6 @@ export function normalizePrefs(saved: unknown, defaults: EditorPrefs): EditorPre
     fontSize: Number.isInteger(fontSize) && fontSize >= FONT_SIZE.min && fontSize <= FONT_SIZE.max ? fontSize : defaults.fontSize,
     tabSize: s.tabSize === 2 ? 2 : defaults.tabSize,
     template: typeof s.template === 'string' && s.template.length <= LIMITS.templateChars ? s.template : null,
+    compileCommand: typeof s.compileCommand === 'string' && s.compileCommand.length <= LIMITS.commandChars ? s.compileCommand : null,
   };
 }
