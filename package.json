@@ -14,6 +14,7 @@
     "prepare-clang": "node scripts/prepare-clang.mjs",
     "prepare-clangd": "node scripts/prepare-clangd.mjs",
     "test": "vitest run --project node",
+    "test:compile": "vitest run --project compile",
     "test:browser": "npm run prepare-clang && npm run prepare-clangd && vitest run --project browser && vitest run --project clangd",
     "test:e2e": "playwright test --project chromium",
     "bench": "playwright test --project bench",

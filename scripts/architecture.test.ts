@@ -38,6 +38,7 @@ const WIDGET_PACKAGES = ['monaco-editor', '@monaco-editor/react', '@xterm/xterm'
 const EFFECTS = ['useEffect', 'useLayoutEffect', 'useInsertionEffect'];
 const STORAGE = ['localStorage', 'sessionStorage', 'indexedDB'];
 const PAGES = ['src/main.tsx', 'src/docs.tsx'];
+const COMPILES = 'src/core/toolchain.test-support.ts';
 const PAGE_GLOBALS = [
   'window', 'document', 'navigator', 'self', 'globalThis', 'localStorage', 'sessionStorage', 'indexedDB', 'fetch', 'Worker',
   'setTimeout', 'setInterval', 'requestAnimationFrame', 'performance', 'postMessage',
@@ -262,6 +263,13 @@ describe('architecture', () => {
       .filter((name) => !used.get(f.path)?.has(name) && !used.get(f.path)?.has('*'))
       .map((name) => `${f.path} exports ${name}, which nothing imports`));
     expect(violations, 'Remove the export, or the code, instead of keeping it for later.').toEqual([]);
+  });
+
+  it('names the tests that compile real programs, so that npm test stays quick', () => {
+    const violations = files
+      .filter((f) => f.test && !f.path.endsWith('.compile.test.ts') && f.references.some((r) => r.to === COMPILES))
+      .map((f) => `${f.path} imports ${COMPILES}`);
+    expect(violations, 'Name the file *.compile.test.ts; npm run test:compile runs those.').toEqual([]);
   });
 
   it('has no import cycles', () => {

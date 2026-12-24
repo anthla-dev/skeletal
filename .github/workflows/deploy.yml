@@ -26,6 +26,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: npm run lint
       - run: npm test
+      - run: npm run test:compile
       - run: npm run build
       - run: npm run upload
         env:
