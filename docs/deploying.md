@@ -36,7 +36,9 @@ npx wrangler pages deploy dist --project-name skeletal --branch preview
 
 ## From GitHub
 
-`deploy.yml` lints, tests, builds and deploys every push to `main`, unless only Markdown changed. `ci.yml` runs the same checks and the browser tests on every pull request, then uploads a preview and puts its address in the run's summary. Pull requests from forks and from Dependabot get no preview, because GitHub doesn't give them the secrets.
+`ci.yml` runs every check and test on every pull request, then uploads a preview, checks it, and puts its address in the run's summary. Pull requests from forks and from Dependabot get no preview, because GitHub doesn't give them the secrets.
+
+`deploy.yml` runs `ci.yml` again on every push to `main`, unless only Markdown changed. If all of it passes, it builds and uploads the site, and then checks the live one.
 
 Both need two secrets, under **Settings → Secrets and variables → Actions**:
 
@@ -45,13 +47,15 @@ Both need two secrets, under **Settings → Secrets and variables → Actions**:
 
 ## Checking a deploy
 
-Open the site and press **Run**, then compile something in the terminal. If the terminal can't reach Compiler Explorer, check that `connect-src` in `public/_headers` still lists `https://godbolt.org`.
-
-Two of the headers there are easy to lose and hard to notice. Without cross-origin isolation, interactive problems and clangd stop working. Without the cache rule, every visit downloads the compiler again.
+`e2e/site.live.ts` checks a deployed copy of the site. It waits until the new build is served, compares the security headers with `public/_headers`, checks that the browser may keep the compiler, and runs a program. Every preview and every deploy goes through it. To check any copy yourself, build the same code and give the address:
 
 ```bash
-curl -sI https://skeletal.pages.dev/ | grep -i cross-origin
-curl -sI https://skeletal.pages.dev/clang/VERSION/llvm.core.wasm.bin | grep -i cache-control
+npm run build
+LIVE_URL=https://skeletal.pages.dev npm run test:live
 ```
 
-The first should show `same-origin` and `require-corp`, and the second `immutable`. `VERSION` is the version of `@yowasp/clang` in `package-lock.json`.
+It leaves out the terminal, because Compiler Explorer can be down for reasons of its own. If the terminal can't reach it, check that `connect-src` in `public/_headers` still lists `https://godbolt.org`.
+
+## Going back
+
+If the check of the live site fails, the new version is already online. In the Cloudflare dashboard, open **Workers & Pages → skeletal → Deployments**, find the last good one, and choose **Rollback to this deployment**. Then fix `main`, because the next push deploys it again.

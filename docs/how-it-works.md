@@ -51,7 +51,7 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
 
 - **A worker per run.** `services/runner.ts` starts each program in its own worker and ends it at the time limit, so an endless loop can't freeze the page. The worker compares the output too.
 - **Warm-up.** V8 starts WebAssembly on a quick baseline compiler and never swaps optimized code into a call that is already running. Loops written in `main` therefore ran unoptimized to the end: Floyd–Warshall took 155 ms, against 72 ms with the loops in a helper and 61 ms native. The judge now compiles the program once, runs the first case for 100 ms in a throwaway worker, waits 150 ms for the optimizer, and gives every case the same module. The same loops in `main` now take 65 ms. The last four programs stay warm.
-- **Fast `cin` and `cout`.** libc++ reads and prints numbers 10 to 70 times slower in WebAssembly than native. `src/workers/fast-io.cpp` replaces `>>` and `<<` for numbers, and the linker swaps them in with `--wrap`. Reading 700,000 integers went from 2.6 s to 35 ms. Anything unusual, such as hex or a width, still goes to libc++, and `core/fast-io.test.ts` checks that the results are the same.
+- **Fast `cin` and `cout`.** libc++ reads and prints numbers 10 to 70 times slower in WebAssembly than native. `src/workers/fast-io.cpp` replaces `>>` and `<<` for numbers, and the linker swaps them in with `--wrap`. Reading 700,000 integers went from 2.6 s to 35 ms. Anything unusual, such as hex or a width, still goes to libc++, and `core/fast-io.compile.test.ts` checks that the results are the same.
 - **Stack overflow.** The stack grows down towards address 0. An overflow wrapped around to the top of memory and crashed the whole tab, so `core/stackcheck.ts` rewrites each program to check the stack pointer whenever it changes.
 - **Recursion depth.** Where the browser has JSPI (`WebAssembly.promising`), the program runs on a stack of its own. That raised the limit from about 7,000 simple calls to about 13,000.
 - **Buffering.** Standard output looks like a file to the program, so the C library buffers it as it would under a judge.
@@ -98,8 +98,10 @@ Two plugins in `vite.config.ts` change what comes from Monaco:
 
 ## Testing
 
+- `npm test` takes a few seconds. The tests that compile real programs take about two minutes, so they are named `*.compile.test.ts` and run with `npm run test:compile`. `scripts/architecture.test.ts` checks the names. Every pull request and every deploy runs both.
 - The browser tests run one file at a time, so that the timing tests have the processor to themselves.
+- `e2e/site.live.ts` checks the deployed site itself, because headers and caching come from Cloudflare and no local test sees them. [Deploying](deploying.md) explains it.
 - The end-to-end tests fill in each problem through the page, as a visitor would (`openProblem` in `e2e/support.ts`).
 - On GitHub's shared machines the warm-up isn't always enough: in about half the runs, loops in `main` took 1.3 to 2 times as long as loops in a helper. The cause isn't known yet, so that one test is retried twice.
 - `e2e/look.spec.ts` compares a screenshot only when `VISUAL=1`, because fonts differ between machines. The **visual** job in `ci.yml` uploads the screenshots it records. To start comparing against them, commit the `e2e/look.spec.ts-snapshots` folder from that artifact.
-- After updating `@yowasp/clang`, run `npm test`, which fails if the stack check can't be added to its output any more. After updating clangd, run `npm run test:browser` and `npm run test:e2e`, which start the real one.
+- After updating `@yowasp/clang`, run `npm run test:compile`, which fails if the stack check can't be added to its output any more. After updating clangd, run `npm run test:browser` and `npm run test:e2e`, which start the real one.
