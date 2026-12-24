@@ -24,7 +24,7 @@ editorFont.then(() => {
   setupMonaco();
   const workspace = createWorkspace();
   window.addEventListener('beforeunload', (e) => {
-    if (workspace.hasWork()) e.preventDefault();
+    if (workspace.wouldLoseWork()) e.preventDefault();
   });
   root.render(
     <StrictMode>

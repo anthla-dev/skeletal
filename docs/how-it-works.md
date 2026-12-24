@@ -25,9 +25,18 @@ State lives in small stores (`services/store.ts`). `services/workspace.ts` creat
 The code, the cases and the settings live in memory and end with the page. So nothing stays behind on a shared computer, and each tab holds its own problem.
 
 - **Old saves.** `services/old-saves.ts` empties `localStorage` and deletes every IndexedDB database, because versions before 24 December 2026 saved there. Remove it once visitors from then have had time to come back.
-- **Leaving.** The browser asks before the page closes or reloads if it has work in it (`hasWork` in `services/workspace.ts`). `main.tsx` listens for this, not a component, so it still asks after an error has taken the page down.
+- **Leaving.** The browser asks before the page closes or reloads if it has work in it, or a problem that Undo can still bring back (`wouldLoseWork` in `services/workspace.ts`). `main.tsx` listens for this, not a component, so it still asks after an error has taken the page down.
 - **Errors.** React removes the whole page when a component throws, and the work went with it. `ui/Recovery.tsx` catches that and offers the code for download. **Try again** clears the results, the tabs and the layout (`recover` in `services/workspace.ts`), because the cause may be in one of them. Errors in event handlers and workers don't take the page down, so they don't come here.
 - **Idle tabs.** Chrome unloads idle tabs to free memory, and doesn't ask. It spares a tab once someone has typed into a text box, but it doesn't count `EditContext`, which Monaco uses by default. `ui/widgets/monaco.ts` turns that off, so typing in the editor counts. Code that was only pasted still doesn't. `chrome://discards` shows what protects a tab.
+
+## Problem files and Undo
+
+**Download problem** writes plain JSON, `<name>.skeletal.json`, and **Open** reads it (`core/problem-file.ts`).
+
+- **Reading.** A file can be damaged, edited by hand or made to cause harm, so each field is checked and held to the same limits as typing. Whatever doesn't fit is left out, and the page says so. Opening a file never runs it.
+- **Versions.** The file has a `version`. Raise it only for a change that older code would misread, because older code then refuses the file. A new field needs no new version: older code ignores it.
+- **Size.** Chrome's strings end at 512 MB, so a file larger than 256 MB (`problemFileBytes`) isn't written, since it might not open again. The file is written in parts, never as one string.
+- **Undo.** New problem and Open keep what they replace in memory (`previous` in `services/workspace.ts`), so they don't ask first. There is one step of it. An empty problem doesn't take its place, so pressing New problem twice loses nothing, and neither does a file opened by mistake and left unchanged.
 
 ## Large test cases
 

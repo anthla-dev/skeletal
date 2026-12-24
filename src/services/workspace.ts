@@ -1,4 +1,5 @@
 import { BRUTE, SOURCE, downloadName, fileText, nextInputName } from '../core/files';
+import { formatBytes } from '../core/format';
 import { ALL_VIEWS, defaultLayout, reveal, withViews, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
 import { compileCommand, defaultPrefs, startPosition, startingCode, type EditorPrefs } from '../core/prefs';
@@ -6,11 +7,12 @@ import {
   freshProblem, isFresh, newCaseId, textOf, withCase, withCaseChanged, withDefaultSettings, withFile, withRenamedFile, withText, withoutCase,
   type Problem, type TestCase,
 } from '../core/problem';
+import { problemFileName, readProblem, tooBigToSave, writeProblem } from '../core/problem-file';
 import { IDLE_RUN, applyRunEvent, beginRun, casesToRun, forgetCase, isBusy, type RunScope, type RunState } from '../core/run';
 import { sameScopes, type Scope } from '../core/symbols';
-import { ONLY_SOURCE, closeTab, openTab, renameTab, visibleTabs } from '../core/tabs';
+import { ONLY_SOURCE, closeTab, openTab, renameTab, visibleTabs, type EditorTabs } from '../core/tabs';
 import { createCodeHelp } from './code-help';
-import { downloadText } from './download';
+import { downloadFile } from './download';
 import { startRun, type RunHandle } from './judge';
 import { DEFAULT_FONT_SIZE } from './platform';
 import type { ShellHost } from './shell';
@@ -36,6 +38,12 @@ interface EditorRequests {
   focus: number;
 }
 
+interface Previous {
+  problem: Problem;
+  tabs: EditorTabs;
+  run: RunState;
+}
+
 type TerminalBridge = Omit<ShellHost, 'write' | 'cols' | 'clearScreen'>;
 
 export const DEFAULT_PREFS = defaultPrefs(DEFAULT_FONT_SIZE);
@@ -50,8 +58,10 @@ export function createWorkspace() {
   const cursor = createStore<CursorState>({ line: 1, column: 1, selected: 0, scopes: [] });
   const generation = createStore(0);
   const editor = createStore<EditorRequests>({ reveal: startPosition(problem.get().source), focus: 0 });
+  const previous = createStore<Previous | null>(null);
 
   let active: { token: object; handle: RunHandle } | null = null;
+  let onDisk: Problem | null = null;
 
   const help = createCodeHelp(problem, prefs);
   const stress = createStressTest((input, expected) => keepStressInput(input, expected));
@@ -87,6 +97,25 @@ export function createWorkspace() {
     cancelRun();
     stress.reset();
     run.set(IDLE_RUN);
+  };
+
+  const hasWork = () => !isFresh(problem.get(), startingCode(prefs.get()));
+
+  const show = (next: Previous) => {
+    clearResults();
+    help.diagnostics.set([]);
+    tabs.set(next.tabs);
+    problem.set(next.problem);
+    run.set(next.run);
+    generation.update((n) => n + 1);
+  };
+
+  const replaceProblem = (next: Problem) => {
+    if (hasWork() && (problem.get() !== onDisk || !previous.get())) {
+      previous.set({ problem: problem.get(), tabs: tabs.get(), run: isBusy(run.get()) ? IDLE_RUN : run.get() });
+    }
+    show({ problem: next, tabs: ONLY_SOURCE, run: IDLE_RUN });
+    revealInEditor(startPosition(next.source));
   };
 
   const runCases = (scope: RunScope) => {
@@ -148,15 +177,35 @@ export function createWorkspace() {
     openFile,
     showView,
 
-    hasWork: () => !isFresh(problem.get(), startingCode(prefs.get())),
+    previous,
+    hasWork,
 
-    newProblem() {
-      clearResults();
-      help.diagnostics.set([]);
-      tabs.set(ONLY_SOURCE);
-      problem.set(freshProblem(startingCode(prefs.get())));
-      generation.update((n) => n + 1);
-      revealInEditor(startPosition(problem.get().source));
+    wouldLoseWork: () => hasWork() || previous.get() !== null,
+
+    newProblem: () => replaceProblem(freshProblem(startingCode(prefs.get()))),
+
+    bringBackPrevious() {
+      const back = previous.get();
+      if (!back) return;
+      previous.set(null);
+      show(back);
+    },
+
+    async openProblem(file: File): Promise<string | null> {
+      if (file.size > LIMITS.problemFileBytes) {
+        return `Skeletal can’t open ${file.name}. It has ${formatBytes(file.size)}, and a problem file can hold ${formatBytes(LIMITS.problemFileBytes)}.`;
+      }
+      let contents: string;
+      try {
+        contents = await file.text();
+      } catch {
+        return `Your browser couldn’t read ${file.name}. It may have been moved or changed since you picked it.`;
+      }
+      const opened = readProblem(contents, freshProblem(startingCode(prefs.get())));
+      if ('error' in opened) return `Skeletal can’t open ${file.name}. ${opened.error}`;
+      replaceProblem(opened.problem);
+      onDisk = opened.leftOut ? null : opened.problem;
+      return opened.leftOut && `Opened ${file.name}, but some of it was left out: ${opened.leftOut}.`;
     },
 
     recover() {
@@ -181,7 +230,15 @@ export function createWorkspace() {
 
     download() {
       const p = problem.get();
-      downloadText(downloadName(p.name), p.source, 'text/x-c++src');
+      downloadFile(downloadName(p.name), new Blob([p.source], { type: 'text/x-c++src' }));
+    },
+
+    downloadProblem(): string | null {
+      const p = problem.get();
+      const contents = new Blob(writeProblem(p), { type: 'application/json' });
+      const tooBig = tooBigToSave(contents.size);
+      if (!tooBig) downloadFile(problemFileName(p.name), contents);
+      return tooBig;
     },
 
     newFile() {

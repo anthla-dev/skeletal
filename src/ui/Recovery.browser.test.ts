@@ -6,7 +6,7 @@ import { Recovery, StartFailure } from './Recovery';
 let root: Root;
 let broken = true;
 
-const workspace = { download: vi.fn<() => void>(), recover: vi.fn<() => void>() };
+const workspace = { download: vi.fn<() => void>(), downloadProblem: vi.fn<() => string | null>(() => null), recover: vi.fn<() => void>() };
 
 function Panel() {
   if (broken) throw new TypeError('the panel broke');
@@ -31,25 +31,30 @@ describe('an error while the page draws', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     workspace.download.mockClear();
+    workspace.downloadProblem.mockClear();
     workspace.recover.mockClear();
   });
 
-  it('shows a way to download the code instead of an empty page', async () => {
+  it('shows a way to download the work instead of an empty page', async () => {
     await show();
     expect(document.querySelector('[role=alert]')?.textContent).toContain('Your code, cases and files are still here');
     expect(document.querySelector('pre')?.textContent).toMatch(/^TypeError: the panel broke\n.*Panel/);
-    expect(document.activeElement?.textContent).toContain('Download .cpp');
+    expect(document.activeElement?.textContent).toContain('Download problem');
+    await press('Download problem');
+    expect(workspace.downloadProblem).toHaveBeenCalledTimes(1);
     await press('Download .cpp');
     expect(workspace.download).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps Ctrl+S for downloading the code', async () => {
+  it('keeps Ctrl+S and Ctrl+Shift+S for downloading', async () => {
     await show();
     const save = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true });
     window.dispatchEvent(save);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 's' }));
     expect(save.defaultPrevented).toBe(true);
     expect(workspace.download).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'S', ctrlKey: true, shiftKey: true }));
+    expect([workspace.download.mock.calls.length, workspace.downloadProblem.mock.calls.length]).toEqual([1, 1]);
   });
 
   it('comes back when trying again fails too, and leaves once it works', async () => {

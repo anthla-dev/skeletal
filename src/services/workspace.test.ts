@@ -7,7 +7,7 @@ import { createWorkspace } from './workspace';
 
 const fake = vi.hoisted(() => ({
   runs: [] as { tests: string[]; emit: (event: unknown) => void; cancelled: boolean }[],
-  downloads: [] as { name: string; text: string }[],
+  downloads: [] as { name: string; contents: Blob }[],
   stresses: [] as { emit: (event: unknown) => void; cancelled: boolean }[],
   clangd: [] as {
     std: string;
@@ -70,7 +70,7 @@ vi.mock('./clangd', () => ({
 }));
 
 vi.mock('./download', () => ({
-  downloadText: (name: string, text: string) => fake.downloads.push({ name, text }),
+  downloadFile: (name: string, contents: Blob) => fake.downloads.push({ name, contents }),
 }));
 
 vi.mock('./platform', () => ({ DEFAULT_FONT_SIZE: 14 }));
@@ -328,13 +328,105 @@ describe('workspace', () => {
     expect(w.problem.get().source).toBe('mine');
   });
 
-  it('downloads the code named after the problem', () => {
+  it('downloads the code named after the problem', async () => {
     const w = createWorkspace();
     w.edit({ name: 'A. Watermelon', source: 'code' });
     w.download();
     expect(fake.downloads).toHaveLength(1);
-    expect(fake.downloads[0]!.text).toBe('code');
+    expect(await fake.downloads[0]!.contents.text()).toBe('code');
     expect(fake.downloads[0]!.name).toMatch(/\.cpp$/);
+  });
+
+  it('downloads a whole problem, and opens it again as it was', async () => {
+    const w = createWorkspace();
+    w.edit({ name: 'A. Watermelon', source: 'code', timeLimitMs: 1000 });
+    w.updateCase(w.problem.get().tests[0]!.id, { input: '8', expected: 'YES' });
+    w.newFile();
+    const saved = w.problem.get();
+    expect(w.downloadProblem()).toBeNull();
+    expect(fake.downloads[0]!.name).toBe('A_Watermelon.skeletal.json');
+    w.newProblem();
+    const before = w.generation.get();
+    expect(await w.openProblem(new File([fake.downloads[0]!.contents], 'A.json'))).toBeNull();
+    const back = w.problem.get();
+    expect({ ...back, tests: [] }).toEqual({ ...saved, tests: [] });
+    expect(back.tests[0]).toMatchObject({ input: '8', expected: 'YES' });
+    expect(w.generation.get()).toBe(before + 1);
+    expect(w.tabs.get()).toEqual({ open: [], active: 'main.cpp' });
+  });
+
+  it('leaves the problem alone when a file can’t be opened, and says what was left out of one that can', async () => {
+    const w = createWorkspace();
+    w.edit({ source: 'mine' });
+    const mine = w.problem.get();
+    expect(await w.openProblem(new File(['int main() {}'], 'main.cpp'))).toBe('Skeletal can’t open main.cpp. It isn’t a problem saved with Download problem.');
+    const huge = new File([], 'huge.json');
+    Object.defineProperty(huge, 'size', { value: 300 * 1024 * 1024 });
+    expect(await w.openProblem(huge)).toContain('It has 300 MB, and a problem file can hold 256 MB');
+    const gone = new File([], 'gone.json');
+    gone.text = () => Promise.reject(new DOMException('gone', 'NotFoundError'));
+    expect(await w.openProblem(gone)).toContain('couldn’t read gone.json');
+    expect(w.problem.get()).toBe(mine);
+    expect(w.previous.get()).toBeNull();
+    const partly = JSON.stringify({ kind: 'skeletal-problem', version: 1, source: 'theirs', files: { 'a/b': '' } });
+    expect(await w.openProblem(new File([partly], 'partly.json'))).toBe('Opened partly.json, but some of it was left out: 1 file.');
+    expect(w.problem.get().source).toBe('theirs');
+  });
+
+  it('brings back the problem before a new one: once, with its tabs and verdicts', () => {
+    const w = createWorkspace();
+    expect(w.previous.get()).toBeNull();
+    w.newProblem();
+    expect(w.previous.get()).toBeNull();
+    w.edit({ source: 'mine' });
+    w.newFile();
+    w.runCases('all');
+    fake.runs[0]!.emit(compiled(true));
+    fake.runs[0]!.emit(finished);
+    const [mine, tabs, run] = [w.problem.get(), w.tabs.get(), w.run.get()];
+    w.newProblem();
+    w.newProblem();
+    expect(w.problem.get().source).not.toBe('mine');
+    expect(w.hasWork()).toBe(false);
+    expect(w.wouldLoseWork()).toBe(true);
+    const before = w.generation.get();
+    w.bringBackPrevious();
+    expect([w.problem.get(), w.tabs.get(), w.run.get()]).toEqual([mine, tabs, run]);
+    expect(w.generation.get()).toBe(before + 1);
+    expect(w.previous.get()).toBeNull();
+    w.bringBackPrevious();
+    expect(w.problem.get()).toBe(mine);
+  });
+
+  it('brings a problem back without verdicts when a run was cut short, and keeps only the last one', () => {
+    const w = createWorkspace();
+    w.edit({ source: 'first' });
+    w.newProblem();
+    w.edit({ source: 'second' });
+    w.runCases('all');
+    w.newProblem();
+    expect(fake.runs[0]!.cancelled).toBe(true);
+    w.bringBackPrevious();
+    expect(w.problem.get().source).toBe('second');
+    expect(w.run.get().phase).toBe('idle');
+    expect(w.previous.get()).toBeNull();
+  });
+
+  it('keeps the earlier work when the wrong file is opened first', async () => {
+    const file = (source: string) => new File([JSON.stringify({ kind: 'skeletal-problem', version: 1, source })], `${source}.json`);
+    const w = createWorkspace();
+    w.edit({ source: 'mine' });
+    await w.openProblem(file('wrong'));
+    await w.openProblem(file('right'));
+    expect(w.previous.get()?.problem.source).toBe('mine');
+    w.edit({ name: 'changed since' });
+    await w.openProblem(file('other'));
+    expect(w.previous.get()?.problem.source).toBe('right');
+    w.bringBackPrevious();
+    await w.openProblem(file('wrong'));
+    w.bringBackPrevious();
+    w.newProblem();
+    expect(w.previous.get()?.problem.source).toBe('right');
   });
 
   it('checks the code as it changes, holds off during a run, and keeps marks only for the current code', () => {
