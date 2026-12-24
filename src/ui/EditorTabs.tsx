@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent } from 'react';
+import { caseOf } from '../core/case-text';
 import { SOURCE } from '../core/files';
 import { LIMITS } from '../core/limits';
 import { FileIcon, Icon } from './Icon';
@@ -8,22 +9,30 @@ interface Props {
   tabs: string[];
   active: string;
   canCreate: boolean;
+  title: (name: string) => string;
   check: (name: string, current: string) => string | null;
   onSelect: (name: string) => void;
-  onDelete: (name: string) => void;
+  onClose: (name: string) => void;
   onNew: () => void;
   onRename: (from: string, to: string) => void;
 }
 
-export function EditorTabs({ tabs, active, canCreate, check, onSelect, onDelete, onNew, onRename }: Props) {
+const isFile = (name: string) => name !== SOURCE && !caseOf(name);
+
+function hint(name: string, title: string) {
+  if (name === SOURCE) return `${SOURCE}, your solution. The terminal compiles it with g++ ${SOURCE}`;
+  return isFile(name) ? `${name}. Double-click to rename` : `${title}. Closing this tab keeps the case`;
+}
+
+export function EditorTabs({ tabs, active, canCreate, title, check, onSelect, onClose, onNew, onRename }: Props) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const keys = (name: string) => (e: KeyboardEvent) => {
     if (renaming || e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       onSelect(name);
-    } else if (e.key === 'F2' && name !== SOURCE) setRenaming(name);
-    else if (e.key === 'Delete' && name !== SOURCE) onDelete(name);
+    } else if (e.key === 'F2' && isFile(name)) setRenaming(name);
+    else if (e.key === 'Delete' && name !== SOURCE) onClose(name);
   };
   return (
     <div className="editor-tabs" role="tablist" aria-label="Open files">
@@ -41,15 +50,15 @@ export function EditorTabs({ tabs, active, canCreate, check, onSelect, onDelete,
             role="tab"
             aria-selected={selected}
             tabIndex={selected ? 0 : -1}
-            title={name === SOURCE ? `${SOURCE}, your solution. The terminal compiles it with g++ ${SOURCE}` : `${name}. Double-click to rename`}
+            title={hint(name, title(name))}
             onClick={() => onSelect(name)}
             onMouseDown={(e) => {
               if (e.button === 1 && name !== SOURCE) {
                 e.preventDefault();
-                onDelete(name);
+                onClose(name);
               }
             }}
-            onDoubleClick={() => name !== SOURCE && setRenaming(name)}
+            onDoubleClick={() => isFile(name) && setRenaming(name)}
             onKeyDown={keys(name)}
           >
             <FileIcon name={name} />
@@ -65,17 +74,17 @@ export function EditorTabs({ tabs, active, canCreate, check, onSelect, onDelete,
                 onCancel={() => setRenaming(null)}
               />
             ) : (
-              <span className="tab-name">{name}</span>
+              <span className="tab-name">{title(name)}</span>
             )}
             {name !== SOURCE && (
               <button
                 type="button"
                 className="tab-close"
-                title={`Delete ${name}`}
-                aria-label={`Delete ${name}`}
+                title={`${isFile(name) ? 'Delete' : 'Close'} ${title(name)}`}
+                aria-label={`${isFile(name) ? 'Delete' : 'Close'} ${title(name)}`}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onDelete(name);
+                  onClose(name);
                 }}
               >
                 <Icon name="close" />

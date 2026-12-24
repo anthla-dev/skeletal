@@ -1,3 +1,4 @@
+import { caseTab } from '../core/case-text';
 import { BRUTE, GENERATOR, hasFile } from '../core/files';
 import { LIMITS } from '../core/limits';
 import { isBusy } from '../core/run';
@@ -61,6 +62,7 @@ export function CasesView({ workspace, cards, onAdd }: { workspace: Workspace; c
             canRemove={problem.tests.length > 1}
             interactive={problem.checker === 'interactive'}
             onChange={(patch) => workspace.updateCase(t.id, patch)}
+            onOpen={(field) => workspace.openFile(caseTab(t.id, field))}
             onRemove={() => workspace.removeCase(t.id)}
             onRun={() => workspace.runCases({ caseId: t.id })}
             onUseOutput={() => workspace.copyOutputToExpected(t.id)}

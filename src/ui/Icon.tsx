@@ -1,3 +1,4 @@
+import { caseOf } from '../core/case-text';
 import { isCpp } from '../core/files';
 
 const GLYPHS = {
@@ -49,4 +50,5 @@ function CppIcon() {
   );
 }
 
-export const FileIcon = ({ name }: { name: string }) => (isCpp(name) ? <CppIcon /> : <Icon name="file" className="file-glyph" />);
+export const FileIcon = ({ name }: { name: string }) =>
+  (isCpp(name) ? <CppIcon /> : <Icon name={caseOf(name) ? 'beaker' : 'file'} className="file-glyph" />);

@@ -4,6 +4,8 @@ const trimmed = (n: number) => String(Number(n.toFixed(1)));
 
 export const clip = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
 
+export const normalizeNewlines = (text: string) => text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
 export function formatBytes(bytes: number): string {
   if (bytes >= MB) return `${trimmed(bytes / MB)} MB`;
   if (bytes >= KB) return `${trimmed(bytes / KB)} KB`;

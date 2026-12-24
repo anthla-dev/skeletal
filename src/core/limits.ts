@@ -8,6 +8,8 @@ export const LIMITS = {
   maxMemoryMb: 1024,
   maxCases: 20,
   caseChars: 8 * MB,
+  boxChars: 64 * KB,
+  boxLines: 2000,
   maxFiles: 50,
   fileChars: 4 * MB,
   totalFileChars: 32 * MB,

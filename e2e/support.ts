@@ -23,12 +23,22 @@ export const test = base.extend<{ policyHolds: void }>({
 export const editorTab = (page: Page, name: string) =>
   page.getByRole('tablist', { name: 'Open files' }).getByRole('tab').filter({ has: page.getByText(name, { exact: true }) });
 
+export async function copyText(page: Page, text: string) {
+  await page.evaluate((value) => {
+    const field = document.body.appendChild(document.createElement('textarea'));
+    field.value = 'copied';
+    field.select();
+    document.addEventListener('copy', (event) => {
+      event.clipboardData?.setData('text/plain', value);
+      event.preventDefault();
+      field.remove();
+    }, { once: true });
+  }, text);
+  await page.keyboard.press('ControlOrMeta+C');
+}
+
 export async function pasteCode(page: Page, code: string) {
-  const field = await page.evaluateHandle(() => document.body.appendChild(document.createElement('textarea')));
-  await field.fill(code);
-  await field.press('ControlOrMeta+A');
-  await field.press('ControlOrMeta+X');
-  await field.evaluate((element) => element.remove());
+  await copyText(page, code);
   await page.locator('.editor .monaco-editor textarea').first().focus();
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.press('Delete');

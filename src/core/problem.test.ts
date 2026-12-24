@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { caseTab } from './case-text';
 import { countDiagnostics, parseDiagnostics } from './diagnostics';
 import { downloadName } from './files';
 import { formatBytes, formatMemory, formatTime, plural } from './format';
 import { LIMITS } from './limits';
 import {
-  DEFAULT_SETTINGS, freshProblem, isFresh, settingsAreDefault, withCase, withCaseChanged, withDefaultSettings, withFile,
-  withRenamedFile, withoutCase,
+  DEFAULT_SETTINGS, freshProblem, isFresh, settingsAreDefault, textOf, withCase, withCaseChanged, withDefaultSettings, withFile,
+  withRenamedFile, withText, withoutCase,
 } from './problem';
 import { overallVerdict } from './verdicts';
 
@@ -28,6 +29,25 @@ describe('problem changes', () => {
     expect(withoutCase(p, 'x').tests).toHaveLength(1);
     for (let i = 0; i < 30; i++) p = withCase(p, `c${i}`);
     expect(p.tests).toHaveLength(LIMITS.maxCases);
+  });
+
+  it('cuts case texts at the limit, whoever writes them', () => {
+    const long = 'x'.repeat(LIMITS.caseChars + 3);
+    const p = withCaseChanged(withCase(freshProblem(START), 'x'), 'x', { input: long, expected: long });
+    expect([p.tests[1]!.input.length, p.tests[1]!.expected?.length]).toEqual([LIMITS.caseChars, LIMITS.caseChars]);
+    expect(withCaseChanged(p, 'x', { expected: null }).tests[1]!.expected).toBeNull();
+  });
+
+  it('reads and writes the text behind a tab, be it the code, a file or a case', () => {
+    let p = withFile(withCase(freshProblem(START), 'x'), 'in1', '1\n');
+    p = withCaseChanged(p, 'x', { expected: null });
+    expect(['main.cpp', 'in1', caseTab('x', 'input'), caseTab('x', 'expected')].map((tab) => textOf(p, tab))).toEqual([START, '1\n', '', '']);
+    expect([textOf(p, 'in2'), textOf(p, caseTab('gone', 'input'))]).toEqual([undefined, undefined]);
+    for (const tab of ['main.cpp', 'in1', caseTab('x', 'input'), caseTab('x', 'expected')]) p = withText(p, tab, `new ${tab}`);
+    expect([p.source, p.files, p.tests[1]]).toEqual([
+      'new main.cpp', { in1: 'new in1' }, { id: 'x', input: `new ${caseTab('x', 'input')}`, expected: `new ${caseTab('x', 'expected')}` },
+    ]);
+    expect(withText(p, caseTab('gone', 'input'), 'late').tests).toEqual(p.tests);
   });
 
   it('writes, cuts, renames and deletes files', () => {

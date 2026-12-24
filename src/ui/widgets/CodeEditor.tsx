@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import { editor as monacoEditor } from 'monaco-editor';
+import { hasUndrawnText } from '../../core/case-text';
 import type { Diagnostic } from '../../core/diagnostics';
 import type { EditorPrefs } from '../../core/prefs';
 import { enclosingScopes } from '../../core/symbols';
@@ -9,11 +10,11 @@ import type { CursorState, Reveal, Workspace } from '../../services/workspace';
 import { useLatest } from '../hooks/useLatest';
 import { CPP, EDITOR_THEME } from './editor-theme';
 import { registerIntelligence } from './intelligence';
-import { applyIndent, editorOptions, type CodeEditorInstance } from './monaco';
+import { editorOptions, setupModel, type CodeEditorInstance } from './monaco';
 
 interface Props {
   path: string;
-  files: readonly string[];
+  kept: readonly string[];
   generation: number;
   language: string;
   value: string;
@@ -22,7 +23,7 @@ interface Props {
   prefs: EditorPrefs;
   reveal: Reveal | null;
   focusRequest: number;
-  onChange: (value: string) => void;
+  onChange: (value: string) => string;
   onRun: (scope: 'all' | 'failing') => void;
   onDownload: () => void;
   onCursor: (cursor: CursorState) => void;
@@ -64,6 +65,13 @@ function showValue(editor: CodeEditorInstance, value: string) {
   editor.pushUndoStop();
 }
 
+function cutTo(editor: CodeEditorInstance | null, length: number) {
+  const model = editor?.getModel();
+  if (!model) return;
+  const from = model.getPositionAt(length);
+  editor?.executeEdits('', [{ range: model.getFullModelRange().setStartPosition(from.lineNumber, from.column), text: '' }]);
+}
+
 function trackCursor(editor: CodeEditorInstance, report: (cursor: CursorState) => void) {
   let frame = 0;
   const update = () => {
@@ -84,7 +92,7 @@ function trackCursor(editor: CodeEditorInstance, report: (cursor: CursorState) =
 }
 
 export function CodeEditor(props: Props) {
-  const { path, files, generation, language, value, markers, prefs, reveal, focusRequest, onChange } = props;
+  const { path, kept, generation, language, value, markers, prefs, reveal, focusRequest, onChange } = props;
   const editorRef = useRef<CodeEditorInstance | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
   const latest = useLatest(props);
@@ -101,7 +109,7 @@ export function CodeEditor(props: Props) {
     editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => latest.current.onDownload(), 'skeletalMainEditor');
     intelligence.current?.dispose();
     intelligence.current = registerIntelligence(monaco, () => latest.current.lsp);
-    applyIndent(editor, latest.current.prefs.tabSize);
+    setupModel(editor, latest.current.prefs.tabSize);
     showValue(editor, latest.current.value);
     trackCursor(editor, (cursor) => latest.current.onCursor(cursor));
     whenSized(editor, () => {
@@ -117,7 +125,7 @@ export function CodeEditor(props: Props) {
   }, []);
 
   useEffect(() => {
-    applyIndent(editorRef.current, prefs.tabSize);
+    setupModel(editorRef.current, prefs.tabSize);
   }, [prefs.tabSize, path]);
 
   useEffect(() => {
@@ -129,11 +137,11 @@ export function CodeEditor(props: Props) {
     shown.current.add(path);
     if (!monaco) return;
     for (const name of shown.current) {
-      if (name === path || files.includes(name)) continue;
+      if (name === path || kept.includes(name)) continue;
       monaco.editor.getModel(monaco.Uri.parse(name))?.dispose();
       shown.current.delete(name);
     }
-  }, [files, path]);
+  }, [kept, path]);
 
   useEffect(() => {
     if (generation) editorRef.current?.getModel()?.setValue(latest.current.value);
@@ -166,7 +174,13 @@ export function CodeEditor(props: Props) {
     if (focusRequest) requestAnimationFrame(() => document.activeElement?.closest('.rename') || editorRef.current?.focus());
   }, [focusRequest]);
 
-  const options = useMemo(() => editorOptions(prefs, false), [prefs]);
+  const change = (text: string) => {
+    const { length } = onChange(text);
+    if (length < text.length) cutTo(editorRef.current, length);
+  };
+
+  const wordWrap = hasUndrawnText(value) ? 'on' : 'off';
+  const options = useMemo(() => ({ ...editorOptions(prefs, false), wordWrap }) as const, [prefs, wordWrap]);
 
   return (
     <Editor
@@ -175,7 +189,7 @@ export function CodeEditor(props: Props) {
       value={value}
       theme={EDITOR_THEME}
       onMount={onMount}
-      onChange={(v) => onChange(v ?? '')}
+      onChange={(v) => change(v ?? '')}
       options={options}
     />
   );

@@ -14,6 +14,7 @@ export function Limits() {
         <Row name="Memory limit">{LIMITS.minMemoryMb} to {number(LIMITS.maxMemoryMb)} MB. It starts at {DEFAULT_SETTINGS.memoryLimitMb} MB.</Row>
         <Row name="Stack">A quarter of the memory limit, up to {LIMITS.maxStackMb} MB. It comes on top of the limit, and the memory shown on a case leaves it out.</Row>
         <Row name="Cases">{LIMITS.maxCases}, with up to {formatBytes(LIMITS.caseChars)} in each input and each expected output</Row>
+        <Row name="A case’s text box">{number(LIMITS.boxLines)} lines or {formatBytes(LIMITS.boxChars)}. A longer text shows its first lines, and <b>Open in editor</b> shows all of it.</Row>
         <Row name="Files">{LIMITS.maxFiles}, up to {formatBytes(LIMITS.fileChars)} each and {formatBytes(LIMITS.totalFileChars)} in all</Row>
         <Row name="Output of a program">{formatBytes(LIMITS.outputBytes)}. A case shows the first {formatBytes(LIMITS.shownStdoutChars)} of it.</Row>
         <Row name="One run">No new case starts after {LIMITS.runBudgetMs / 60_000} minutes</Row>

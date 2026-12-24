@@ -22,11 +22,22 @@ State lives in small stores (`services/store.ts`). `services/workspace.ts` creat
 
 ## Nothing is saved
 
-The code, the cases and the settings live in memory and end with the page. So nothing stays behind on a shared computer, each tab holds its own problem, and a test case big enough to crash the tab can't crash it again on the next visit.
+The code, the cases and the settings live in memory and end with the page. So nothing stays behind on a shared computer, and each tab holds its own problem.
 
 - **Old saves.** `services/old-saves.ts` empties `localStorage` and deletes every IndexedDB database, because versions before 24 December 2026 saved there. Remove it once visitors from then have had time to come back.
 - **Leaving.** The browser asks before the page closes or reloads if it has work in it (`hasWork` in `services/workspace.ts`).
 - **Idle tabs.** Chrome unloads idle tabs to free memory, and doesn't ask. It spares a tab once someone has typed into a text box, but it doesn't count `EditContext`, which Monaco uses by default. `ui/widgets/monaco.ts` turns that off, so typing in the editor counts. Code that was only pasted still doesn't. `chrome://discards` shows what protects a tab.
+
+## Large test cases
+
+Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB and 2 s to show, and one of 2 million lines crashed the tab. So a text over 2,000 lines or 64 KB (`boxLines` and `boxChars` in `core/limits.ts`) shows its first lines instead, and opens in Monaco, which draws only the lines in view.
+
+- **Pasting.** The browser lays a paste out before it sends `input`, so `ui/CaseText.tsx` catches a large one in `beforeinput`.
+- **Typing.** A box that grows past the limit while someone types in it stays until it loses focus.
+- **Tabs.** A case's tab is named `case/<id>/input` or `case/<id>/expected`, which no file can be called. `textOf` and `withText` in `core/problem.ts` read and write whatever a tab shows.
+- **Long lines.** Monaco stops drawing a line after 10,000 characters, so a tab with a longer line wraps.
+- **Full texts.** Text past a limit is cut as it's written, and `CodeEditor` cuts the same part from the editor. Otherwise `@monaco-editor/react` puts the whole text in again: a key typed at the top of a full case took 4.8 s, and the cursor jumped to the end.
+- **Newlines.** Monaco ends lines with `\r\n` on Windows, which a program would read, so `setupModel` in `ui/widgets/monaco.ts` sets `\n`.
 
 ## Compiling
 

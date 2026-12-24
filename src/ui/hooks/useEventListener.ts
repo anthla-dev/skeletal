@@ -1,6 +1,6 @@
-import { useEffect, useEffectEvent } from 'react';
+import { useEffect, useEffectEvent, type RefObject } from 'react';
 
-type Target = Window | Document;
+type Target = Window | Document | RefObject<HTMLElement | null>;
 type EventOf<K extends string> = K extends keyof WindowEventMap ? WindowEventMap[K] : K extends keyof DocumentEventMap ? DocumentEventMap[K] : Event;
 
 export function useEventListener<K extends string>(
@@ -11,9 +11,10 @@ export function useEventListener<K extends string>(
 ) {
   const onEvent = useEffectEvent((event: Event) => handler(event as EventOf<K>));
   useEffect(() => {
-    if (!enabled) return;
+    const node = 'current' in target ? target.current : target;
+    if (!enabled || !node) return;
     const listener = (event: Event) => onEvent(event);
-    target.addEventListener(type, listener);
-    return () => target.removeEventListener(type, listener);
+    node.addEventListener(type, listener);
+    return () => node.removeEventListener(type, listener);
   }, [target, type, enabled]);
 }

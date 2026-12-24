@@ -1,4 +1,4 @@
-import { clip } from './format';
+import { clip, normalizeNewlines } from './format';
 import type { Checker } from './problem';
 
 export interface CheckResult { ok: boolean; message: string; expectedLine: number | null; actualLine: number | null }
@@ -7,7 +7,6 @@ const ok = (message: string): CheckResult => ({ ok: true, message, expectedLine:
 const fail = (message: string, expectedLine: number | null, actualLine: number | null): CheckResult =>
   ({ ok: false, message, expectedLine, actualLine });
 
-export const normalizeNewlines = (t: string) => t.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 const short = (s: string) => clip(s, 60);
 const g3 = (x: number) => (Number.isFinite(x) ? String(Number(x.toPrecision(3))) : String(x));
 const words = (s: string) => s.split(/[ \t\n\r\f\v]+/).filter(Boolean).join(' ');

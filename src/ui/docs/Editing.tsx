@@ -12,6 +12,9 @@ export function Editing() {
         Double-click a tab to rename it. The <b>Explorer</b> on the left lists every file.
       </p>
       <p>Closing a tab deletes its file. If there is something in it, Skeletal asks first. <code>{SOURCE}</code> can’t be closed.</p>
+      <p>
+        A large test case opens here too, in a tab such as <b>Case 1 input</b>. What you change there changes the case, and closing the tab keeps it.
+      </p>
 
       <Topic id="checks" title="Errors as you type" />
       <p>

@@ -1,4 +1,5 @@
-import { fileRoom, hasFile, nameProblem, type Files } from './files';
+import { caseOf } from './case-text';
+import { SOURCE, fileRoom, fileText, hasFile, nameProblem, type Files } from './files';
 import { LIMITS } from './limits';
 
 export type Standard = 'c++20' | 'c++23';
@@ -86,7 +87,25 @@ export function withRenamedFile(p: Problem, from: string, to: string): Problem |
 export const withCase = (p: Problem, id: string): Problem =>
   p.tests.length >= LIMITS.maxCases ? p : { ...p, tests: [...p.tests, emptyCase(id)] };
 
-export const withCaseChanged = (p: Problem, id: string, patch: Partial<Omit<TestCase, 'id'>>): Problem =>
-  ({ ...p, tests: p.tests.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
+export function withCaseChanged(p: Problem, id: string, patch: Partial<Omit<TestCase, 'id'>>): Problem {
+  const cut = { ...patch };
+  if (cut.input && cut.input.length > LIMITS.caseChars) cut.input = cut.input.slice(0, LIMITS.caseChars);
+  if (cut.expected && cut.expected.length > LIMITS.caseChars) cut.expected = cut.expected.slice(0, LIMITS.caseChars);
+  return { ...p, tests: p.tests.map((t) => (t.id === id ? { ...t, ...cut } : t)) };
+}
 
 export const withoutCase = (p: Problem, id: string): Problem => ({ ...p, tests: p.tests.filter((t) => t.id !== id) });
+
+export function textOf(p: Problem, tab: string): string | undefined {
+  if (tab === SOURCE) return p.source;
+  const at = caseOf(tab);
+  if (!at) return fileText(p.files, tab);
+  const test = p.tests.find((t) => t.id === at.id);
+  return test && (test[at.field] ?? '');
+}
+
+export function withText(p: Problem, tab: string, text: string): Problem {
+  if (tab === SOURCE) return { ...p, source: text };
+  const at = caseOf(tab);
+  return at ? withCaseChanged(p, at.id, { [at.field]: text }) : withFile(p, tab, text);
+}
