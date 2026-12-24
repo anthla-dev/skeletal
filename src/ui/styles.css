@@ -394,6 +394,7 @@ body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-s
   color: var(--fg);
   cursor: pointer;
 }
+.area-action.text { width: auto; padding: 0 5px; font-family: var(--mono); font-size: 12px; }
 .area-action:hover:not(:disabled) { background: var(--hover); }
 .area-action:active:not(:disabled) { background: var(--active); }
 .area-body { flex: 1; min-height: 0; position: relative; }
@@ -662,6 +663,9 @@ dialog.settings::backdrop, dialog.template-dialog::backdrop { background: #00000
 .settings .fields select { justify-self: start; max-width: 100%; }
 .settings .field { display: flex; align-items: center; gap: 6px; }
 .settings .unit { color: var(--fg-faint); }
+.settings .field-top { align-self: start; padding-top: 4px; }
+.settings .field-stack { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.settings textarea { font-size: 12px; }
 .settings input.wide { width: 120px; }
 .settings input[aria-invalid='true'] { border-color: var(--error); }
 .settings .check { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer; }

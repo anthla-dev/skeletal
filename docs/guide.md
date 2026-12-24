@@ -52,12 +52,21 @@ Set **Compare output** to **Interactive, with interactor.cpp** and add a file wi
 
 `g++` in the terminal is GCC 16.2 on Compiler Explorer. What you compile or run there is sent to godbolt.org; nothing else in Skeletal is.
 
+Ctrl/⌘ + Shift + B, or **g++** at the top of the panel, types your g++ command at the prompt. Enter runs it. You can change it in Settings, under **Editor**; the default is:
+
 ```bash
-g++ main.cpp -o main -O2 -Wall -Wextra -fsanitize=address,undefined -g
+g++ -std=c++20 -O2 -Wall -Wextra -Wshadow -DLOCAL -D_GLIBCXX_DEBUG -fsanitize=address,undefined -g main.cpp -o main
+```
+
+Then run the program:
+
+```bash
 ./main < in1
 ./main < in1 > out1
 ```
 
+- The command is typed as you saved it, so its `-std` doesn't follow the C++20/C++23 picker. End it with `&& ./main < in1` to run a test as well.
+- The default flags are for finding mistakes, not for speed. The programs in `bench/` took about 4 times as long as with `-O2` alone, and one took 135 times as long, so use small inputs here and **Run** for big ones. They also use more stack: with 8 MB of it, a DFS overflowed at about 11,000 calls, which Codeforces allows.
 - `./main` alone asks for the input first; Ctrl+D sends it. The program can't wait for more while it runs.
 - A program is stopped after 20 seconds or 1 MB of output, which are Compiler Explorer's limits.
 - `code in1` opens a file in a tab, and `help` lists the other commands. `&&`, `;`, `<`, `>` and `>>` work; pipes don't.

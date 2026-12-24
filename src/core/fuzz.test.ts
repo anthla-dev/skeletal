@@ -4,7 +4,7 @@ import { SOURCE, fileRoom, fileText, hasFile, isFileName, nameProblem } from './
 import { planCompile } from './gpp';
 import { AREAS, VIEWS, defaultLayout, normalizeEnabledViews, normalizeLayout } from './layout';
 import { LIMITS } from './limits';
-import { FONT_SIZE, TAB_SIZES, defaultPrefs, normalizePrefs } from './prefs';
+import { FONT_SIZE, TAB_SIZES, compileCommand, defaultPrefs, normalizePrefs } from './prefs';
 import { freshProblem } from './problem';
 import { restoreProblem } from './saved-problem';
 import { enclosingScopes } from './symbols';
@@ -176,10 +176,10 @@ describe('fuzz: saved layouts', () => {
 });
 
 describe('fuzz: saved editor settings', () => {
-  it('always gives booleans, a whole font size in range, a known tab size and a template within the limit', () => {
+  it('always gives booleans, a whole font size in range, a known tab size, a template within the limit and a compile command of one line', () => {
     const r = rng(11);
     const defaults = defaultPrefs(14);
-    const KEYS = ['autocomplete', 'autoClose', 'minimap', 'squiggles', 'clangd', 'fontSize', 'tabSize', 'template'];
+    const KEYS = ['autocomplete', 'autoClose', 'minimap', 'squiggles', 'clangd', 'fontSize', 'tabSize', 'template', 'compileCommand'];
     for (let i = 0; i < 20000; i++) {
       const saved = r() < 0.5 ? Object.fromEntries(KEYS.filter(() => r() < 0.7).map((k) => [k, randomValue(r)])) : randomValue(r);
       const p = normalizePrefs(saved, defaults);
@@ -188,6 +188,7 @@ describe('fuzz: saved editor settings', () => {
       expect(Number.isInteger(p.fontSize) && p.fontSize >= FONT_SIZE.min && p.fontSize <= FONT_SIZE.max).toBe(true);
       expect(TAB_SIZES).toContain(p.tabSize);
       expect(p.template === null || (typeof p.template === 'string' && p.template.length <= LIMITS.templateChars)).toBe(true);
+      expect(compileCommand(p)).toMatch(/^\P{Cc}+$/u);
     }
   });
 });

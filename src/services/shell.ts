@@ -8,6 +8,7 @@ import { printable, splitKeys } from '../core/keys';
 import { LIMITS, MB } from '../core/limits';
 import { CANCELLED, send } from './explorer';
 import { LineEditor } from './line-editor';
+import { MOD_KEY } from './platform';
 
 export interface ShellHost {
   write: (text: string) => void;
@@ -17,6 +18,7 @@ export interface ShellHost {
   files: () => Files;
   setFile: (name: string, text: string | null) => void;
   openFile: (name: string) => void;
+  compileCommand: () => string;
 }
 
 interface Sink {
@@ -34,9 +36,9 @@ interface Input {
 
 const BUILTINS = ['cat', 'cd', 'clear', 'code', 'echo', 'help', 'ls', 'rm', 'time'];
 
-const HELP = [
-  `Compile the editor's code (it is ${SOURCE}) with your usual flags:`,
-  `  g++ ${SOURCE} -o main -O2 -Wall -Wextra -Wshadow -D_GLIBCXX_DEBUG -fsanitize=address,undefined -g`,
+const help = (compileCommand: string) => [
+  `Compile the editor's code (it is ${SOURCE}) with your usual flags. ${MOD_KEY}+Shift+B types this for you, and Settings changes it:`,
+  `  ${compileCommand}`,
   `g++ is GCC ${GCC.version} on Compiler Explorer (${EXPLORER_HOST}): your code and its input are sent there to compile and run.`,
   'Run it, type the input, then press Ctrl+D to send it; Ctrl+C stops waiting:',
   '  ./main',
@@ -102,6 +104,11 @@ export class Shell {
     this.host.clearScreen();
     this.atLineStart = true;
     if (this.mode === 'prompt') this.editor.redraw();
+  }
+
+  typeCompileCommand() {
+    if (this.mode === 'input') this.stop();
+    this.receive(`\x05\x15${this.host.compileCommand()}`);
   }
 
   receive(data: string) {
@@ -327,7 +334,7 @@ export class Shell {
   private async dispatch(name: string, args: string[], stdin: string | null, sink: Sink): Promise<number> {
     switch (name) {
       case 'help':
-        sink.write(HELP);
+        sink.write(help(this.host.compileCommand()));
         return 0;
       case 'clear':
         this.clear();

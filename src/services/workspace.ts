@@ -3,7 +3,7 @@ import {
   ALL_VIEWS, defaultLayout, normalizeEnabledViews, normalizeLayout, reveal, withViews, type ViewId,
 } from '../core/layout';
 import { LIMITS } from '../core/limits';
-import { defaultPrefs, normalizePrefs, startPosition, startingCode, type EditorPrefs } from '../core/prefs';
+import { compileCommand, defaultPrefs, normalizePrefs, startPosition, startingCode, type EditorPrefs } from '../core/prefs';
 import {
   freshProblem, newCaseId, withCase, withCaseChanged, withDefaultSettings, withFile, withRenamedFile, withoutCase,
   type Problem, type TestCase,
@@ -152,6 +152,7 @@ export function createWorkspace(saved: SavedWorkspace) {
     files: () => problem.get().files,
     setFile,
     openFile,
+    compileCommand: () => compileCommand(prefs.get()),
   };
 
   return {
