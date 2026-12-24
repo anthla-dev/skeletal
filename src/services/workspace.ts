@@ -83,6 +83,12 @@ export function createWorkspace() {
     active = null;
   };
 
+  const clearResults = () => {
+    cancelRun();
+    stress.reset();
+    run.set(IDLE_RUN);
+  };
+
   const runCases = (scope: RunScope) => {
     if (!views.get().cases) return;
     const p = problem.get();
@@ -145,14 +151,18 @@ export function createWorkspace() {
     hasWork: () => !isFresh(problem.get(), startingCode(prefs.get())),
 
     newProblem() {
-      cancelRun();
-      stress.reset();
-      run.set(IDLE_RUN);
+      clearResults();
       help.diagnostics.set([]);
       tabs.set(ONLY_SOURCE);
       problem.set(freshProblem(startingCode(prefs.get())));
       generation.update((n) => n + 1);
       revealInEditor(startPosition(problem.get().source));
+    },
+
+    recover() {
+      clearResults();
+      tabs.set(ONLY_SOURCE);
+      resetLayout();
     },
 
     runCases,
