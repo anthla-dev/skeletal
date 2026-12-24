@@ -32,7 +32,7 @@ const IDLE_POLL_MS = 100;
 
 const empty = new Uint8Array(0);
 
-const blank: ProgramRun = {
+export const blankRun: ProgramRun = {
   exit: 0, trap: null, wallMs: 0, memoryBytes: 0, timedOut: false, error: null,
   stdout: empty, stderr: empty, stdoutBytes: 0, check: null, diff: null, stuck: false, endedAt: 0,
 };
@@ -52,7 +52,7 @@ function startProgram(job: RunJob, timing: Timing): Program {
       if (job.stdout) closeWriter(job.stdout);
       if (job.stdin) closeReader(job.stdin);
       const cut = (r.timedOut || r.stuck) && startedAt ? { wallMs: Math.round(performance.now() - startedAt) } : {};
-      resolve({ ...blank, ...cut, ...r, endedAt: endedAt || performance.now() });
+      resolve({ ...blankRun, ...cut, ...r, endedAt: endedAt || performance.now() });
     };
     stop = finish;
     let timer = setTimeout(() => finish({ error: `the program did not start within ${START_TIMEOUT_MS / 1000} s` }), START_TIMEOUT_MS);

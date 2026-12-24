@@ -1,5 +1,5 @@
 import { BRUTE, GENERATOR, SOURCE } from '../../core/files';
-import { formatBytes } from '../../core/format';
+import { count, formatBytes } from '../../core/format';
 import { LIMITS } from '../../core/limits';
 import { StressDiagram } from './diagrams';
 import { Cpp } from './parts';
@@ -32,7 +32,7 @@ export function Stress() {
         <li><b>Add {BRUTE}</b> the same way. It solves the problem slowly but surely.</li>
         <li>
           <b>Press Stress test.</b> It stops when {SOURCE} crashes, runs out of time or gives a different answer, or
-          after {LIMITS.stressRuns.toLocaleString('en-US')} rounds or {LIMITS.stressBudgetMs / 1000} seconds.
+          after {count(LIMITS.stressRuns)} rounds or {LIMITS.stressBudgetMs / 1000} seconds.
         </li>
       </ol>
       <p>The input that broke {SOURCE} becomes a new case, with the answer from {BRUTE} as its expected output, and runs straight away.</p>

@@ -1,9 +1,10 @@
 export function lastBytes(max: number) {
-  const ring = new Uint8Array(max);
+  let ring = new Uint8Array(0);
   let at = 0;
   let full = false;
   return {
     push(bytes: Uint8Array) {
+      if (!ring.length) ring = new Uint8Array(max);
       const kept = bytes.length > max ? bytes.subarray(-max) : bytes;
       const room = max - at;
       if (kept.length < room) {

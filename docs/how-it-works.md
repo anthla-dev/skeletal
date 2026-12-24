@@ -93,6 +93,14 @@ After each case, `checker.cpp` runs in a worker of its own on `input.txt`, `outp
 
 Shared memory needs the cross-origin isolation headers in `public/_headers`. clangd's threads need them too.
 
+## Stress tests
+
+Each round runs `gen.cpp`, `brute.cpp`, `main.cpp` and the checker, if there is one. With a worker for each program, as in **Run**, 29 rounds a second were possible. Now one worker plays them all (`workers/stress.worker.ts`), at about 900 a second in Chrome and 200 in Firefox for small inputs.
+
+- **Watching it.** The worker never stops to answer, so it notes in shared memory which program is running, how many rounds matched, and the current input (`core/stress-progress.ts`). The page looks every 100 ms and ends the worker if a program runs too long.
+- **Keeping the input.** `gen.cpp` may print something else the next time, for example if it uses the clock. So the input that broke a program comes from that round, never from running `gen.cpp` again.
+- **Deep recursion.** If a program fills its stack, the page swaps in the copy that can go deeper and repeats the round with the same input. The rounds after it use that copy too.
+
 ## clangd
 
 `@decompme/clangd-wasm-core` is clangd built with Emscripten. Its worker copies the standard headers out of the compiler's own `llvm-resources.tar` and passes Language Server Protocol messages to `services/clangd.ts`, a small client that ignores diagnostics for anything but the latest version of the code. It assumes that a missing header stays missing, so a change in an included file asks for a full rebuild (`forceRebuild`). That takes as long as starting up when `<bits/stdc++.h>` is involved, so edits in a header wait until you stop typing for 1.5 s. While cases run, edits are held back from it, because it competes for the processor: cases that take 115 ms took 250 to 340 ms while clangd was starting.

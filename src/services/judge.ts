@@ -3,6 +3,7 @@ import { classify, slowness } from '../core/classify';
 import { decisionOf } from '../core/decision';
 import { parseDiagnostics } from '../core/diagnostics';
 import { CHECKER, INTERACTOR, SOURCE, fileText } from '../core/files';
+import { asFile, judgeFiles } from '../core/judge-files';
 import { LIMITS, MB, clamp, killAfterMs, programMemoryKb, stackMb } from '../core/limits';
 import type { Problem, TestCase } from '../core/problem';
 import type { ProgramJob } from '../core/protocol';
@@ -30,14 +31,6 @@ const WARM_MODULES = 8;
 
 const warmModules = new Map<string, WebAssembly.Module>();
 
-const asFile = (contents: string) => {
-  const text = contents.replace(/\r\n/g, '\n');
-  return new TextEncoder().encode(text && !text.endsWith('\n') ? `${text}\n` : text);
-};
-
-const judgeFiles = (test: Pick<TestCase, 'input' | 'expected'>, output: Uint8Array = new Uint8Array(0)) =>
-  ({ 'input.txt': asFile(test.input), 'output.txt': output, 'answer.txt': asFile(test.expected ?? '') });
-
 const caseJob = (request: RunRequest, test: TestCase) => ({
   input: asFile(test.input),
   outputLimit: LIMITS.outputBytes,
@@ -52,7 +45,7 @@ const caseTiming = (request: RunRequest) => ({ killAfterMs: killAfterMs(request.
 const helperJob = (request: Pick<RunRequest, 'checker' | 'eps'>) =>
   ({ input: new Uint8Array(0), outputLimit: LIMITS.outputBytes, keepStdout: SEND_STDOUT, expected: null, checker: request.checker, eps: request.eps });
 
-export function runChecker(control: Control, checker: Executable, request: Pick<RunRequest, 'checker' | 'eps'>, test: Pick<TestCase, 'input' | 'expected'>, output: Uint8Array): Promise<ProgramRun> {
+function runChecker(control: Control, checker: Executable, request: Pick<RunRequest, 'checker' | 'eps'>, test: Pick<TestCase, 'input' | 'expected'>, output: Uint8Array): Promise<ProgramRun> {
   const files = judgeFiles(test, output);
   return run(control, checker, { ...helperJob(request), args: Object.keys(files), files }, { killAfterMs: killAfterMs(LIMITS.maxTimeMs), stopAfterMs: null });
 }

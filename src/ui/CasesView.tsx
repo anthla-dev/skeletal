@@ -1,5 +1,6 @@
 import { caseTab } from '../core/case-text';
 import { BRUTE, GENERATOR, hasFile } from '../core/files';
+import { count } from '../core/format';
 import { LIMITS } from '../core/limits';
 import { isBusy } from '../core/run';
 import { MOD_KEY } from '../services/platform';
@@ -13,7 +14,7 @@ import { VerdictStrip } from './VerdictStrip';
 
 function stressStatus(stress: StressState): string | null {
   if (stress.phase === 'compiling') return `Stress test: compiling main.cpp, ${BRUTE} and ${GENERATOR}…`;
-  if (stress.phase === 'running') return `Stress test: ${stress.runs} random ${stress.runs === 1 ? 'test' : 'tests'} matched ${BRUTE} so far…`;
+  if (stress.phase === 'running') return `Stress test: ${count(stress.runs)} random ${stress.runs === 1 ? 'test' : 'tests'} matched ${BRUTE} so far…`;
   return stress.message;
 }
 
@@ -44,7 +45,7 @@ export function CasesView({ workspace, cards, onAdd }: { workspace: Workspace; c
           className="ghost stress"
           onClick={workspace.stressTest}
           disabled={busy || stressBlocked !== null}
-          title={stressBlocked ?? `Run ${GENERATOR}, ${BRUTE} and main.cpp on up to ${LIMITS.stressRuns} random inputs until they disagree`}
+          title={stressBlocked ?? `Run ${GENERATOR}, ${BRUTE} and main.cpp on up to ${count(LIMITS.stressRuns)} random inputs until they disagree`}
         >
           <Icon name="beaker" />Stress test
         </button>

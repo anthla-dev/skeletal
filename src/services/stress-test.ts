@@ -1,4 +1,5 @@
 import { BRUTE } from '../core/files';
+import { count } from '../core/format';
 import type { Problem } from '../core/problem';
 import { VERDICT_LABELS } from '../core/verdicts';
 import { createStore } from './store';
@@ -20,7 +21,7 @@ export function createStressTest(keepInput: (input: string, expected: string | n
   let current: { token: object; handle: StressHandle } | null = null;
 
   const end = (message: string, found = false) => state.update(({ runs }) => ({ phase: 'done', runs, message, found }));
-  const stopped = () => `Stopped after ${state.get().runs} matching runs`;
+  const stopped = () => `Stopped after ${count(state.get().runs)} matching runs`;
 
   const onEvent = (token: object, event: StressEvent) => {
     if (current?.token !== token) return;
@@ -32,7 +33,7 @@ export function createStressTest(keepInput: (input: string, expected: string | n
         return;
       case 'passed':
         current = null;
-        end(`All ${event.runs} random tests matched ${BRUTE} (${(event.ms / 1000).toFixed(1)} s)`);
+        end(`All ${count(event.runs)} random tests matched ${BRUTE} (${(event.ms / 1000).toFixed(1)} s)`);
         return;
       case 'failed':
         current = null;
@@ -41,7 +42,7 @@ export function createStressTest(keepInput: (input: string, expected: string | n
       case 'found': {
         current = null;
         const what = event.expected === null ? event.reason : `${VERDICT_LABELS[event.verdict]}: ${event.reason}`;
-        end(`Stress run ${event.run}: ${what}. ${keepInput(event.input, event.expected)}`, true);
+        end(`Stress run ${count(event.run)}: ${what}. ${keepInput(event.input, event.expected)}`, true);
       }
     }
   };
