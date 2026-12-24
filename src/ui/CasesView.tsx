@@ -60,7 +60,7 @@ export function CasesView({ workspace, cards, onAdd }: { workspace: Workspace; c
             test={t}
             state={run.cases[t.id]}
             canRemove={problem.tests.length > 1}
-            interactive={problem.checker === 'interactive'}
+            checker={problem.checker}
             onChange={(patch) => workspace.updateCase(t.id, patch)}
             onOpen={(field) => workspace.openFile(caseTab(t.id, field))}
             onRemove={() => workspace.removeCase(t.id)}

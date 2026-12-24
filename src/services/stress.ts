@@ -1,11 +1,12 @@
 import { classify } from '../core/classify';
-import { BRUTE, GENERATOR, SOURCE, fileText } from '../core/files';
+import { BRUTE, CHECKER, GENERATOR, SOURCE, fileText } from '../core/files';
 import { LIMITS, MB, clamp, killAfterMs, programMemoryKb } from '../core/limits';
 import type { Problem } from '../core/problem';
 import type { RunJob } from '../core/protocol';
 import type { Verdict } from '../core/verdicts';
 import { compileFile } from './compiler';
 import { Stopped, cancel, newControl, type Control } from './control';
+import { compileHelpers, judgeVerdict, runChecker } from './judge';
 import { plainJob, startProgram, type Program, type ProgramRun } from './runner';
 
 type StressRequest = Pick<Problem, 'std' | 'source' | 'files' | 'timeLimitMs' | 'memoryLimitMb' | 'checker' | 'eps'> & { runs?: number };
@@ -49,6 +50,7 @@ async function stress(control: Control, request: StressRequest, emit: (event: St
   const main = await build(control, SOURCE, request.source, request);
   const brute = await build(control, BRUTE, fileText(request.files, BRUTE), request);
   const gen = await build(control, GENERATOR, fileText(request.files, GENERATOR), request);
+  const { checker } = await compileHelpers(control, request);
   const base = { input: new Uint8Array(0), outputLimit: LIMITS.outputBytes, keepStdout: LIMITS.caseChars, expected: null, checker: request.checker, eps: request.eps };
   const generous = killAfterMs(LIMITS.maxTimeMs);
   const startedAt = performance.now();
@@ -70,10 +72,15 @@ async function stress(control: Control, request: StressRequest, emit: (event: St
     }
     if (truth.stdoutBytes > LIMITS.caseChars) throw new Error(`${BRUTE} printed more than a case can hold (run ${number})`);
     const expected = decoder.decode(truth.stdout);
-    const tried = await run(control, plainJob({ ...base, module: main, input, expected, keepStdout: 0 }), killAfterMs(request.timeLimitMs));
+    const tried = await run(control, plainJob({ ...base, module: main, input, ...(checker ? { keepStdout: LIMITS.outputBytes } : { expected, keepStdout: 0 }) }), killAfterMs(request.timeLimitMs));
     const verdict = classify({ ...tried, memoryKb: programMemoryKb(tried.memoryBytes, request.memoryLimitMb), stderr: decoder.decode(tried.stderr) }, request.timeLimitMs, request.memoryLimitMb);
-    if (verdict || !tried.check?.ok) {
-      emit({ type: 'found', run: number, input: text, expected, verdict: verdict?.verdict ?? 'WA', reason: verdict?.reason ?? tried.check?.message ?? 'the output was not compared' });
+    const checked = checker && !verdict ? judgeVerdict('checker', await runChecker(control, checker, request, { input: text, expected }, tried.stdout), null) : null;
+    if (control.cancelled) throw new Stopped();
+    if (checked?.verdict === 'IE') throw new Error(`${CHECKER} (run ${number}): ${checked.reason}${checked.checkMessage ? `: ${checked.checkMessage}` : ''}`);
+    const right = checked ? checked.verdict === 'AC' : tried.check?.ok;
+    if (verdict || !right) {
+      const reason = verdict?.reason ?? checked?.checkMessage ?? checked?.reason ?? tried.check?.message ?? 'the output was not compared';
+      emit({ type: 'found', run: number, input: text, expected, verdict: verdict?.verdict ?? 'WA', reason });
       return;
     }
     runs = number;

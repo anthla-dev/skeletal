@@ -32,7 +32,7 @@ export function Codeforces() {
         />
       </Table>
       <p><code>long</code> has 32 bits on both, but 64 in the terminal, which runs on Linux. <code>long long</code> has 64 everywhere.</p>
-      <p>Skeletal doesn’t do other languages, <code>testlib.h</code>, importing problems or submitting.</p>
+      <p>Skeletal doesn’t do other languages, importing problems or submitting.</p>
     </>
   );
 }

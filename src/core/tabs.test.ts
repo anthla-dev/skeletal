@@ -38,6 +38,7 @@ describe('editor tabs', () => {
     const tabs = { open: [caseTab(first, 'expected'), 'in1', caseTab('b', 'input')], active: caseTab(first, 'expected') };
     expect(tabs.open.map((name) => tabTitle(p, name))).toEqual(['Case 1 expected output', 'in1', 'Case 2 input']);
     expect(tabTitle({ ...p, checker: 'interactive' }, caseTab(first, 'expected'))).toBe('Case 1 answer');
+    expect(tabTitle({ ...p, checker: 'custom' }, caseTab(first, 'expected'))).toBe('Case 1 answer');
     p = withoutCase(p, first);
     expect(visibleTabs(tabs, p, false)).toEqual({ open: [caseTab('b', 'input')], active: 'main.cpp' });
     expect(tabTitle(p, caseTab('b', 'input'))).toBe('Case 1 input');

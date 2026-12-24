@@ -102,3 +102,12 @@ test('the interactor on the page accepts a binary search and explains why it rej
   expect(await verdicts(page)).toEqual(['Wrong answer']);
   await expect(page.getByRole('region', { name: 'Case 1' })).toContainText('The number was not found in 20 guesses.');
 });
+
+test('the checker on the page accepts any pair with the right sum, and no other', async ({ page }) => {
+  const files = { 'checker.cpp': await exampleCode(page, 'checker.cpp') };
+  const source = '#include <bits/stdc++.h>\nint main() { int n; std::cin >> n; std::cout << 1 << " " << std::min(n - 1, 8); }\n';
+  await openProblem(page, { source, checker: 'custom', tests: [{ input: '9' }, { input: '10' }], files });
+  await runAll(page);
+  expect(await verdicts(page)).toEqual(['Accepted', 'Wrong answer']);
+  await expect(page.getByRole('region', { name: 'Case 2' })).toContainText('1 + 8 is not 10');
+});

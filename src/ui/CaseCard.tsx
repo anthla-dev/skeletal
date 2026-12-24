@@ -2,7 +2,7 @@ import type { Ref } from 'react';
 import type { CaseField } from '../core/case-text';
 import { formatBytes, formatMemory, formatTime } from '../core/format';
 import { LIMITS } from '../core/limits';
-import type { TestCase } from '../core/problem';
+import type { Checker, TestCase } from '../core/problem';
 import type { CaseState } from '../core/run';
 import { VERDICT_LABELS, isFailure, verdictTone } from '../core/verdicts';
 import { CaseText } from './CaseText';
@@ -14,7 +14,7 @@ interface Props {
   test: TestCase;
   state?: CaseState;
   canRemove: boolean;
-  interactive: boolean;
+  checker: Checker;
   onChange: (patch: Partial<TestCase>) => void;
   onOpen: (field: CaseField) => void;
   onRemove: () => void;
@@ -22,10 +22,13 @@ interface Props {
   onUseOutput: () => void;
 }
 
-export function CaseCard({ ref, index, test, state, canRemove, interactive, onChange, onOpen, onRemove, onRun, onUseOutput }: Props) {
+const JUDGED_BY: Partial<Record<Checker, string>> = { custom: 'checker', interactive: 'interactor' };
+
+export function CaseCard({ ref, index, test, state, canRemove, checker, onChange, onOpen, onRemove, onRun, onUseOutput }: Props) {
   const result = state?.status === 'done' ? state.result : null;
   const tone = result ? verdictTone(result.verdict) : state ? state.status : 'idle';
   const failed = result && isFailure(result.verdict);
+  const judge = JUDGED_BY[checker];
 
   return (
     <section ref={ref} className={`case tone-${tone}`} aria-label={`Case ${index + 1}`}>
@@ -56,15 +59,15 @@ export function CaseCard({ ref, index, test, state, canRemove, interactive, onCh
 
       <div className="io">
         <CaseText
-          label={interactive ? 'Input, for the interactor as input.txt' : 'Input'}
+          label={checker === 'interactive' ? 'Input, for the interactor as input.txt' : 'Input'}
           text={test.input}
           onChange={(input) => onChange({ input })}
           onOpen={() => onOpen('input')}
         />
         <CaseText
-          label={interactive ? 'Answer, for the interactor as answer.txt' : 'Expected output'}
+          label={judge ? `Answer, for the ${judge} as answer.txt` : 'Expected output'}
           text={test.expected ?? ''}
-          placeholder={interactive ? 'Optional' : 'Leave empty to run without checking'}
+          placeholder={judge ? 'Optional' : 'Leave empty to run without checking'}
           onChange={(expected) => onChange({ expected })}
           onOpen={() => onOpen('expected')}
         />
@@ -73,7 +76,7 @@ export function CaseCard({ ref, index, test, state, canRemove, interactive, onCh
       {result && (
         <div className="result">
           {result.reason && result.verdict !== 'AC' && <p className="reason">{result.reason}</p>}
-          {result.checkMessage && result.verdict === 'WA' && <p className="reason">{result.checkMessage}</p>}
+          {result.checkMessage && failed && <p className="reason">{result.checkMessage}</p>}
           {result.diff && <DiffView diff={result.diff} />}
           {result.stdout !== undefined && (
             <details open={result.verdict === 'RAN' || (!!failed && !result.diff)}>

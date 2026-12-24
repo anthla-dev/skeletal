@@ -89,3 +89,26 @@ test('two tabs hold two problems', async ({ page, context }) => {
   await runAll(page);
   expect(await verdicts(page)).toEqual(['Accepted']);
 });
+
+test('a checker with testlib.h accepts any right answer, and shows why it rejects one', async ({ page }) => {
+  const checker = `#include "testlib.h"
+int main(int argc, char* argv[]) {
+    registerTestlibCmd(argc, argv);
+    int n = inf.readInt(), a = ouf.readInt(), b = ouf.readInt();
+    if (n == 99) quitf(_fail, "no such case");
+    if (a + b != n) quitf(_wa, "%d + %d is not %d", a, b, n);
+    quitf(_ok, "right");
+}
+`;
+  await openProblem(page, {
+    source: '#include <bits/stdc++.h>\nint main() { int n; std::cin >> n; std::cout << n / 2 << " " << n / 2; }\n',
+    checker: 'custom',
+    tests: [{ input: '10' }, { input: '7' }, { input: '99' }],
+    files: { 'checker.cpp': checker },
+  });
+  await expect(page.getByRole('region', { name: 'Case 1' })).toContainText('Answer, for the checker as answer.txt');
+  await runAll(page);
+  expect(await verdicts(page)).toEqual(['Accepted', 'Wrong answer', 'Judge error']);
+  await expect(page.getByRole('region', { name: 'Case 2' })).toContainText('wrong answer 3 + 3 is not 7');
+  await expect(page.getByRole('region', { name: 'Case 3' })).toContainText('FAIL no such case');
+});

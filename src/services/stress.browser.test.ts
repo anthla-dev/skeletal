@@ -62,6 +62,27 @@ describe('stress testing with the real compiler in this browser', () => {
     expect(events.at(-1)).toMatchObject({ type: 'passed', runs: 5 });
   });
 
+  it('lets checker.cpp decide when there are many right answers, with testlib.h in the generator too', async () => {
+    const files = {
+      'gen.cpp': '#include "testlib.h"\nint main(int argc, char* argv[]) { registerGen(argc, argv, 1); println(rnd.next(2, 50)); }',
+      'brute.cpp': '#include <cstdio>\nint main() { int n; std::scanf("%d", &n); std::printf("1 %d", n - 1); }',
+      'checker.cpp': `#include "testlib.h"
+int main(int argc, char* argv[]) {
+    registerTestlibCmd(argc, argv);
+    int n = inf.readInt(), a = ouf.readInt(), b = ouf.readInt();
+    if (ans.readInt() + ans.readInt() != n) quitf(_fail, "brute.cpp is wrong");
+    if (a + b != n) quitf(_wa, "%d + %d is not %d", a, b, n);
+    quitf(_ok, "right");
+}`,
+    };
+    const solve = (from: string) => `#include <cstdio>\nint main() { int n; std::scanf("%d", &n); std::printf("%d %d", ${from}, n - ${from}); }`;
+    expect((await stress({ ...request(solve('2'), files, 5), checker: 'custom' })).at(-1)).toMatchObject({ type: 'passed', runs: 5 });
+    const found = (await stress({ ...request(solve('n / 7 * 7 % 5'), { ...files, 'checker.cpp': files['checker.cpp'].replace('a + b != n', 'a == 0') }, 50), checker: 'custom' })).at(-1);
+    expect(found).toMatchObject({ type: 'found', verdict: 'WA', reason: expect.stringMatching(/^wrong answer 0 \+ \d+ is not \d+$/) });
+    const wrongBrute = await stress({ ...request(solve('2'), { ...files, 'brute.cpp': '#include <cstdio>\nint main() { std::puts("0 0"); }' }, 5), checker: 'custom' });
+    expect(wrongBrute.at(-1)).toMatchObject({ type: 'failed', message: 'checker.cpp (run 1): the checker exited with code 3: FAIL brute.cpp is wrong' });
+  });
+
   it('gives gen.cpp the run number as its seed', async () => {
     const files = {
       'gen.cpp': '#include <cstdio>\nint main(int argc, char** argv) { std::puts(argv[1]); }',

@@ -1,9 +1,9 @@
 const PCH_PATH = 'bits/stdc++.h.pch';
 
-const BITS_INCLUDE = /^#[ \t]*include[ \t]*<bits\/stdc\+\+\.h>/;
+const STANDARD_HEADERS = /^#[ \t]*include[ \t]*(?:<bits\/stdc\+\+\.h>|[<"](?:\.\/)?testlib\.h[>"])/;
 const SPLICED = /\\[ \t\r]*$/;
 
-export function startsWithBitsInclude(source: string): boolean {
+export function startsWithStandardHeaders(source: string): boolean {
   let i = 0;
   while (i < source.length) {
     if (/\s/.test(source.charAt(i))) i++;
@@ -18,12 +18,12 @@ export function startsWithBitsInclude(source: string): boolean {
       i = end + 2;
     } else break;
   }
-  return BITS_INCLUDE.test(source.slice(i, i + 64));
+  return STANDARD_HEADERS.test(source.slice(i, i + 64));
 }
 
 export function pchStandard(source: string, args: string[], standards: ReadonlySet<string>): string | null {
   const std = args.find((a) => a.startsWith('-std='))?.slice('-std='.length);
-  return std && standards.has(std) && startsWithBitsInclude(source) ? std : null;
+  return std && standards.has(std) && startsWithStandardHeaders(source) ? std : null;
 }
 
 export const withPch = (args: string[]) => [...args.slice(0, 2), '-include-pch', PCH_PATH, ...args.slice(2)];

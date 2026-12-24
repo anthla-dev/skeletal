@@ -30,7 +30,7 @@ self.onmessage = async (e: MessageEvent<RunJob>) => {
   const stderr = new ConsoleStdout(errors.push);
   const fds: Fd[] = [stdin ? new PipeIn(stdin) : new OpenFile(new File(input)), stdout, stderr];
   const names = Object.entries(files);
-  if (names.length) fds.push(new PreopenDirectory('.', new Map(names.map(([name, bytes]) => [name, new File(bytes, { readonly: true })]))));
+  if (names.length) fds.push(new PreopenDirectory('.', new Map(names.map(([name, bytes]) => [name, new File(bytes)]))));
   const exit = await runWasm(module, fds, () => send({ type: 'started' }), args);
   if (pipe) closeWriter(pipe);
   if (stdin) closeReader(stdin);

@@ -251,4 +251,98 @@ int main() {
       expect(events.at(-1)).toMatchObject({ type: 'failed', message: expect.stringContaining('interactor.cpp') });
     });
   });
+
+  describe('a checker', () => {
+    const PAIR = `#include "testlib.h"
+int main(int argc, char* argv[]) {
+    registerTestlibCmd(argc, argv);
+    int n = inf.readInt();
+    int a = ouf.readInt(1, n, "a"), b = ouf.readInt(1, n, "b");
+    ans.readInt();
+    if (a == 13) quitf(_fail, "the jury has no such answer");
+    if (a == 12) quitf(_pc(16), "%d of the way", a);
+    if (a + b != n) quitf(_wa, "%d + %d is not %d", a, b, n);
+    quitf(_ok, "%d + %d = %d", a, b, n);
+}`;
+
+    const ECHO = '#include <bits/stdc++.h>\nint main() { int n; std::string s; std::cin >> n >> std::ws; std::getline(std::cin, s); std::cout << s; }';
+
+    const checked = (source: string, tests: TestCase[], checker = PAIR, patch: Partial<Request> = {}) =>
+      request(source, tests, { checker: 'custom', files: { 'checker.cpp': checker }, ...patch });
+
+    it('with testlib.h accepts any right answer, and says why it rejects others', async () => {
+      const events = await judge(checked(ECHO, cases(['5 2 3', '1'], ['5 1 4', '1'], ['5 2 2', '1'], ['5 9 9', '1'], ['5 2 x', '1'], ['5 2', '1'])));
+      const all = results(events);
+      expect(all.map((r) => r.verdict)).toEqual(['AC', 'AC', 'WA', 'WA', 'WA', 'WA']);
+      expect(all[0]?.checkMessage).toBe('ok 2 + 3 = 5');
+      expect(all[2]).toMatchObject({ checkMessage: 'wrong answer 2 + 2 is not 5', diff: null, reason: 'the checker rejected the answer (exit code 1)', stdout: '2 2' });
+      expect(all[3]?.checkMessage).toMatch(/violates the range/);
+      expect(all[4]?.checkMessage).toMatch(/Expected integer, but "x" found/);
+      expect(all[5]?.checkMessage).toMatch(/Unexpected end of file/);
+      expect(summary(events)).toMatchObject({ summary: { verdict: 'WA', passed: 2, total: 6, firstFailed: 'c2' } });
+    });
+
+    it('can give part of the points, or say that it failed itself', async () => {
+      const [partial, failed, needsAnswer] = results(await judge(checked(ECHO, cases(['20 12 1', '1'], ['20 13 1', '1'], ['5 2 3', null]))));
+      expect(partial).toMatchObject({ verdict: 'WA', reason: 'the checker gave the answer only a part of the points (exit code 66)', checkMessage: 'partially correct (16) 12 of the way' });
+      expect(failed).toMatchObject({ verdict: 'IE', reason: 'the checker exited with code 3', checkMessage: 'FAIL the jury has no such answer' });
+      expect(needsAnswer).toMatchObject({ verdict: 'IE', checkMessage: expect.stringContaining('Unexpected end of file') });
+    });
+
+    it('can be plain C++, sees the whole output, and needs no expected output', async () => {
+      const plain = `#include <bits/stdc++.h>
+int main(int argc, char** argv) {
+    std::ifstream in(argv[1]), out(argv[2]), answer("answer.txt");
+    long long n, x, count = 0, last = 0;
+    in >> n;
+    while (out >> x) { last = x; count++; }
+    std::cout << count << " numbers, last " << last << ", answer " << (answer.peek() == EOF ? "empty" : "given");
+    return count == n && last == n ? 0 : 1;
+}`;
+      const prints = '#include <cstdio>\nint main() { int n; std::scanf("%d", &n); for (int i = 1; i <= n; i++) std::printf("%d\\n", i); }';
+      const [big] = results(await judge(checked(prints, cases(['1000000', null]), plain)));
+      expect(big).toMatchObject({ verdict: 'AC', checkMessage: '1000000 numbers, last 1000000, answer empty', stdoutBytes: 6888896, stdoutTruncated: true });
+    });
+
+    it('isn’t asked about a program that crashed, and its own crash isn’t the program’s fault', async () => {
+      const crashes = '#include <cstdlib>\nint main() { std::abort(); }';
+      expect(results(await judge(checked(crashes, cases(['5', '1']))))[0]).toMatchObject({ verdict: 'RE', checkMessage: null });
+      expect(results(await judge(checked(ECHO, cases(['5 2 3', '1']), crashes)))[0]).toMatchObject({ verdict: 'IE', reason: expect.stringMatching(/^the checker crashed/) });
+    });
+
+    it('is missed when it isn’t there or doesn’t compile', async () => {
+      const missing = await judge(checked(ECHO, cases(['5 2 3', '1']), PAIR, { files: {} }));
+      expect(missing.at(-1)).toEqual({ type: 'failed', message: expect.stringContaining('needs a file named checker.cpp') });
+      const broken = await judge(checked(ECHO, cases(['5 2 3', '1']), 'int main() { return x; }'));
+      expect(broken.at(-1)).toEqual({ type: 'failed', message: expect.stringMatching(/checker\.cpp did not compile: .*use of undeclared identifier 'x'/) });
+    });
+
+    it('stops with the run', async () => {
+      const endless = 'int main() { volatile unsigned long long x = 0; for (;;) x++; }';
+      const events = await judge(checked(ECHO, cases(['5 2 3', '1']), endless), (event, cancel) => {
+        if (event.type === 'caseStarted') setTimeout(cancel, 1500);
+      });
+      expect(results(events)[0]).toMatchObject({ verdict: 'SKIP' });
+    });
+
+    it('shares testlib.h with interactors, which can write their own output.txt', async () => {
+      const interactor = `#include "testlib.h"
+int main(int argc, char* argv[]) {
+    registerInteraction(argc, argv);
+    int secret = inf.readInt();
+    for (int turn = 1;; turn++) {
+        int guess = ouf.readInt(1, 100);
+        tout << guess << std::endl;
+        if (guess == secret) { std::cout << "=" << std::endl; quitf(_ok, "found in %d turns, answer %d", turn, ans.readInt()); }
+        if (turn == 7) quitf(_wa, "too many turns");
+        std::cout << (guess < secret ? ">" : "<") << std::endl;
+    }
+}`;
+      const guess = (step: string) => `#include <bits/stdc++.h>
+int main() { int lo = 1, hi = 100; for (;;) { int mid = ${step}; std::cout << mid << std::endl; char c; std::cin >> c; if (c == '=') return 0; (c == '>' ? lo : hi) = mid + (c == '>' ? 1 : -1); } }`;
+      const play = async (step: string) => results(await judge(request(guess(step), cases(['37', '7']), { checker: 'interactive', files: { 'interactor.cpp': interactor } })))[0];
+      expect(await play('(lo + hi) / 2')).toMatchObject({ verdict: 'AC', checkMessage: expect.stringMatching(/^ok found in \d turns, answer 7$/) });
+      expect(await play('lo')).toMatchObject({ verdict: 'WA', checkMessage: 'wrong answer too many turns' });
+    });
+  });
 });

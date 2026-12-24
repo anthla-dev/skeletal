@@ -13,7 +13,7 @@ export function tabTitle(p: Problem, name: string): string {
   const at = caseOf(name);
   if (!at) return name;
   const number = p.tests.findIndex((t) => t.id === at.id) + 1;
-  const expected = p.checker === 'interactive' ? 'answer' : 'expected output';
+  const expected = p.checker === 'interactive' || p.checker === 'custom' ? 'answer' : 'expected output';
   return `Case ${number} ${at.field === 'input' ? 'input' : expected}`;
 }
 
