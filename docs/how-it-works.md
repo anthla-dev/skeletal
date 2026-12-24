@@ -50,6 +50,17 @@ Shared memory needs the cross-origin isolation headers in `public/_headers`. cla
 
 `services/shell.ts` is a small shell drawn with xterm.js. `g++` and the programs it builds are requests to Compiler Explorer, built in `core/explorer.ts`. To use another GCC, change `GCC` there to an id from `https://godbolt.org/api/compilers/c++`. Compiler Explorer calls the source file `<source>`; the terminal puts the real name back in g++'s messages, but leaves what the program prints alone.
 
+## The documentation page
+
+`/docs` is a page of its own (`docs.html` and `src/docs.tsx`), so it opens without loading Monaco or the compiler. Its sections are in `src/ui/docs/`, which imports the limits, the verdict names, the default g++ command and the test case component from the app. When those change, the page changes too.
+
+Two things on it don't update themselves:
+
+- The times in the chart are in `src/ui/docs/speed.ts`. After a change that affects speed, run `npm run bench` and copy the new ones there.
+- The differences from Codeforces are written out in `src/ui/docs/Codeforces.tsx`. Check them after updating `@yowasp/clang`.
+
+`src/ui/docs/docs.test.ts` checks the links, and that every verdict, g++ flag and benchmark program is there. `e2e/docs.spec.ts` runs the example programs in the app.
+
 ## The bundle
 
 Two plugins in `vite.config.ts` change what comes from Monaco:

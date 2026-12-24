@@ -1,0 +1,112 @@
+import type { MouseEvent, ReactNode } from 'react';
+import { LIMITS } from '../../core/limits';
+import { useActiveSection } from '../hooks/useActiveSection';
+import { useHashTarget } from '../hooks/useHashTarget';
+import { Codeforces } from './Codeforces';
+import { Editing } from './Editing';
+import { Interactive } from './Interactive';
+import { Limits } from './Limits';
+import { Privacy } from './Privacy';
+import { Questions } from './Questions';
+import { REPOSITORY } from './repository';
+import { Speed } from './Speed';
+import { Start } from './Start';
+import { Stress } from './Stress';
+import { Terminal } from './Terminal';
+import { Verdicts } from './Verdicts';
+
+const SECTIONS = [
+  { id: 'start', tab: 'Start', title: 'Getting started', Body: Start },
+  { id: 'verdicts', tab: 'Verdicts', title: 'Verdicts', Body: Verdicts },
+  { id: 'speed', tab: 'Speed', title: 'Speed', Body: Speed },
+  { id: 'limits', tab: 'Limits', title: 'Limits', Body: Limits },
+  { id: 'stress', tab: 'Stress tests', title: 'Stress tests', Body: Stress },
+  { id: 'interactive', tab: 'Interactive', title: 'Interactive problems', Body: Interactive },
+  { id: 'terminal', tab: 'Terminal', title: 'The terminal', Body: Terminal },
+  { id: 'editor', tab: 'Editor', title: 'The editor', Body: Editing },
+  { id: 'privacy', tab: 'Privacy', title: 'Saving and privacy', Body: Privacy },
+  { id: 'codeforces', tab: 'Codeforces', title: 'Differences from Codeforces', Body: Codeforces },
+  { id: 'questions', tab: 'Questions', title: 'Common questions', Body: Questions },
+];
+
+const IDS = SECTIONS.map(({ id }) => id);
+const REACHED_AT = 120;
+
+const FACTS: { title: string; text: ReactNode; href: string; more: string }[] = [
+  {
+    title: `You get ${LIMITS.timeAllowance} times the time limit`,
+    text: 'Your program runs as WebAssembly, which is usually slower than native code. A case fails on time only past that.',
+    href: '#speed',
+    more: 'How the speed compares',
+  },
+  {
+    title: 'Your code stays with you',
+    text: 'Compiling, running and checking all happen in your browser. Only the terminal sends code away, to Compiler Explorer.',
+    href: '#sent',
+    more: 'What leaves your computer',
+  },
+  {
+    title: 'Run uses Clang, not GCC',
+    text: 'pb_ds, exceptions and very deep recursion don’t work there. The terminal has real g++ for a second opinion.',
+    href: '#codeforces',
+    more: 'All the differences',
+  },
+];
+
+function centerInStrip(tab: HTMLAnchorElement | null) {
+  const strip = tab?.parentElement;
+  if (tab && strip) strip.scrollTo({ left: tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2 });
+}
+
+function returnToEditor(event: MouseEvent) {
+  const editor = window.opener as Window | null;
+  if (editor && !editor.closed) window.close();
+  if (window.closed) event.preventDefault();
+  else window.name = '';
+}
+
+export function DocsPage() {
+  const active = useActiveSection(IDS, REACHED_AT);
+  useHashTarget();
+  return (
+    <>
+      <header className="docs-top">
+        <a className="docs-home" href="/" onClick={returnToEditor}>Skeletal</a>
+        <a className="tb-button" href={REPOSITORY}>GitHub</a>
+        <a className="docs-open" href="/" onClick={returnToEditor}>Open the editor</a>
+      </header>
+
+      <div className="docs-intro">
+        <h1>Skeletal documentation</h1>
+        <p>
+          Write C++ beside your test cases, press Run, and get a verdict for each one, as on Codeforces.
+          This page explains how verdicts are decided, what each part does, and where Skeletal differs from the real judge.
+        </p>
+        <ul>
+          {FACTS.map(({ title, text, href, more }) => (
+            <li key={href}>
+              <b>{title}</b>
+              <p>{text}</p>
+              <a href={href}>{more}</a>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <nav className="docs-tabs" aria-label="Sections">
+        {SECTIONS.map(({ id, tab }) => (
+          <a key={id} href={`#${id}`} aria-current={id === active || undefined} ref={id === active ? centerInStrip : undefined}>{tab}</a>
+        ))}
+      </nav>
+
+      <main>
+        {SECTIONS.map(({ id, title, Body }) => (
+          <section key={id} id={id} aria-labelledby={`${id}-title`}>
+            <h2 id={`${id}-title`}><a href={`#${id}`}>{title}</a></h2>
+            <div className="docs-body"><Body /></div>
+          </section>
+        ))}
+      </main>
+    </>
+  );
+}

@@ -105,7 +105,8 @@ button:disabled { opacity: 0.4; cursor: default; }
   background: var(--window);
   overflow: hidden;
 }
-.title-group { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.title-group { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
+.title-group:last-child { flex: none; }
 .tb-button {
   display: inline-flex;
   align-items: center;
@@ -119,6 +120,7 @@ button:disabled { opacity: 0.4; cursor: default; }
   white-space: nowrap;
   cursor: pointer;
 }
+a.tb-button { text-decoration: none; }
 .tb-button:hover { background: var(--hover); }
 .tb-button .ci { color: var(--fg); }
 
@@ -154,6 +156,8 @@ select.std { height: 24px; margin-left: 4px; font-size: 12px; padding: 0 4px; cu
   cursor: help;
 }
 .save-warning .ci { font-size: 14px; }
+@media (max-width: 600px) { .title-group:last-child .tb-button { gap: 0; font-size: 0; } }
+@media (max-width: 880px) { .titlebar:has(.save-warning) .title-group:last-child .tb-button { gap: 0; font-size: 0; } }
 
 button.ghost {
   background: transparent;

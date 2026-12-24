@@ -73,6 +73,9 @@ export function TitleBar({ workspace, onSettings }: { workspace: Workspace; onSe
         <button type="button" className="tb-button" onClick={workspace.download} title={`Downloads ${downloadName(problem.name)} (${MOD_KEY}+S)`}>
           <Icon name="desktop-download" />Download .cpp
         </button>
+        <a className="tb-button" href="/docs" target="skeletal-docs" title="Open the documentation">
+          <Icon name="book" />Docs
+        </a>
         <button type="button" className="tb-button" onClick={onSettings}>
           <Icon name="gear" />Settings
         </button>

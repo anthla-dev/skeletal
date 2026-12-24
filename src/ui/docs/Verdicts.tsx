@@ -1,0 +1,81 @@
+import type { ReactNode } from 'react';
+import { check } from '../../core/checkers';
+import { diffWindow } from '../../core/diff';
+import { formatBytes } from '../../core/format';
+import { LIMITS } from '../../core/limits';
+import { CHECKERS, DEFAULT_SETTINGS, type Checker } from '../../core/problem';
+import type { CaseState } from '../../core/run';
+import { VERDICT_LABELS, verdictTone, type Verdict } from '../../core/verdicts';
+import { CaseCard } from '../CaseCard';
+import { Row, Table, Topic } from './parts';
+
+const COMPARISONS: Record<Checker, ReactNode> = {
+  tokens: 'The same words and numbers come in the same order, however they are spaced. This is the default.',
+  'tokens_ci': 'As above, but YES and yes count as the same.',
+  float: <>Numbers may be off by the tolerance, as an absolute or a relative error. It starts at {DEFAULT_SETTINGS.eps.toFixed(6)}. Everything else must match.</>,
+  lines: 'Every line matches, apart from spaces at the end of a line and empty lines at the end.',
+  exact: 'The output is identical, down to the last space and newline.',
+  interactive: <>Your own interactor accepts it. See <a href="#interactive">Interactive problems</a>.</>,
+};
+
+const INPUT = '3\n4 7\n10 5\n6 6';
+const EXPECTED = '11\n15\n12';
+const PRINTED = '11\n5\n12\n';
+
+function wrongAnswer(): CaseState {
+  const result = check('tokens', EXPECTED, PRINTED);
+  return {
+    status: 'done',
+    result: {
+      id: 'example',
+      verdict: 'WA',
+      reason: '',
+      checkMessage: result.message,
+      timeMs: 15,
+      memoryKb: 1792,
+      diff: diffWindow(EXPECTED, PRINTED, result.expectedLine, result.actualLine),
+    },
+  };
+}
+
+const ignore = () => {};
+
+const Label = ({ of }: { of: Verdict }) => <span className={`docs-verdict tone-${verdictTone(of)}`}>{VERDICT_LABELS[of]}</span>;
+
+export function Verdicts() {
+  return (
+    <>
+      <p>
+        A case passes when your program prints what its <b>Expected output</b> says. Leave that empty to just run the case.
+        {' '}<b>Use as expected output</b> then copies what was printed into it.
+      </p>
+      <p>The first verdict in this list that fits is the one you get:</p>
+      <Table head={['Verdict', 'When']}>
+        <Row name={<Label of="CE" />}>The code doesn’t compile, so no case runs. <b>Output</b> shows the compiler’s messages.</Row>
+        <Row name={<Label of="TLE" />}>It ran for more than {LIMITS.timeAllowance} times the time limit. Skeletal stops it {LIMITS.graceMs} ms after that.</Row>
+        <Row name={<Label of="OLE" />}>It printed more than {formatBytes(LIMITS.outputBytes)}.</Row>
+        <Row name={<Label of="MLE" />}>It went over the memory limit, or an allocation failed. Global arrays too big for the limit get this before anything runs.</Row>
+        <Row name={<Label of="RE" />}>It crashed or returned a non-zero exit code. The reason says why, such as a division by zero, a failed assert or a stack overflow.</Row>
+        <Row name={<Label of="RAN" />}>There is no expected output to compare with.</Row>
+        <Row name={<Label of="WA" />}>The output doesn’t match. Skeletal shows the lines around the first difference.</Row>
+        <Row name={<Label of="AC" />}>The output matches.</Row>
+      </Table>
+      <p>
+        A case shows <Label of="SKIP" /> if you press <b>Stop</b> before it finishes, or if the run has already taken {LIMITS.runBudgetMs / 60_000} minutes when its turn comes.
+      </p>
+      <figure className="docs-specimen">
+        <div inert>
+          <CaseCard ref={null} index={0} test={{ id: 'example', input: INPUT, expected: EXPECTED }} state={wrongAnswer()} canRemove={false}
+            interactive={false} onChange={ignore} onRemove={ignore} onRun={ignore} onUseOutput={ignore} />
+        </div>
+        <figcaption>A wrong answer. The sentence names the first difference, and the table shows the lines around it.</figcaption>
+      </figure>
+
+      <Topic id="comparing" title="How output is compared" />
+      <p>Choose this for each problem in Settings, under <b>Compare output</b>.</p>
+      <Table head={['Setting', 'A case passes when']}>
+        {CHECKERS.map(({ id, label }) => <Row key={id} name={label}>{COMPARISONS[id]}</Row>)}
+      </Table>
+    </>
+  );
+}
