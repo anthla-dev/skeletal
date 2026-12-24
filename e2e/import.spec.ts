@@ -102,6 +102,44 @@ test('a copied page is imported as it is pasted, and Undo brings back what was t
   await expect(code(page)).toContainText('return 42');
 });
 
+test('Submit copies the code and opens the submit page, after a warning about files of your own', async ({ page, context }) => {
+  const link = `/#import=${encodeURIComponent(JSON.stringify({ url: `${CONTEST}/problem/A`, text: 'A. Sum\ntime limit per test\n1 second\nExample\nInput\n1\nOutput\n1\n', samples: [] }))}`;
+  await page.goto(link);
+  await expect(name(page)).toHaveValue('A. Sum', { timeout: 60_000 });
+  const asked: string[] = [];
+  page.on('dialog', (question) => {
+    asked.push(question.message());
+    void (asked.length === 1 ? question.dismiss() : question.accept());
+  });
+  const submit = page.locator('.titlebar').getByRole('button', { name: 'Submit' });
+
+  await pasteCode(page, '#include "in1"\nint main() { return 7; }');
+  await page.getByRole('button', { name: 'New file' }).click();
+  await submit.click();
+  expect(asked).toEqual([expect.stringContaining('main.cpp includes in1')]);
+  expect(context.pages()).toHaveLength(1);
+
+  const opened = context.waitForEvent('page');
+  await submit.click();
+  expect(asked).toHaveLength(2);
+  await expect(await opened).toHaveURL(`${CONTEST}/submit/A`);
+  await page.bringToFront();
+  await fields(page, 1).nth(1).fill('');
+  await fields(page, 1).nth(1).press('ControlOrMeta+V');
+  await expect(fields(page, 1).nth(1)).toHaveValue('#include "in1"\nint main() { return 7; }');
+
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'writeText', { value: () => Promise.reject(new Error('denied')) });
+    window.open = () => {
+      document.title = 'opened a page';
+      return null;
+    };
+  });
+  await submit.click();
+  await expect.poll(() => asked.at(-1)).toContain(`${CONTEST}/submit/A`);
+  await expect(page).not.toHaveTitle('opened a page');
+});
+
 test('a link that holds no problem says so and changes nothing', async ({ page }) => {
   const said = page.waitForEvent('dialog');
   await page.goto('/#import=%7Bbroken');

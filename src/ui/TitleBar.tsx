@@ -1,3 +1,4 @@
+import { submitUrl } from '../core/codeforces';
 import { downloadName } from '../core/files';
 import { LIMITS } from '../core/limits';
 import { STANDARDS, isStandard } from '../core/problem';
@@ -7,7 +8,7 @@ import { MOD_KEY } from '../services/platform';
 import type { Workspace } from '../services/workspace';
 import { useStore } from './hooks/useStore';
 import { Icon } from './Icon';
-import { bringBack, downloadProblem, openProblem } from './problem-actions';
+import { bringBack, downloadProblem, openProblem, submit } from './problem-actions';
 
 interface Props {
   workspace: Workspace;
@@ -57,6 +58,11 @@ export function TitleBar({ workspace, onImport, onSettings }: Props) {
           <a className="tb-button" href={problem.url} target="_blank" rel="noreferrer" title="Open the statement on Codeforces">
             <Icon name="link-external" />Statement
           </a>
+        )}
+        {problem.url && submitUrl(problem.url) && (
+          <button type="button" className="tb-button" onClick={() => void submit(workspace)} title="Copy your code and open the submit page on Codeforces, where you paste it">
+            <Icon name="send" />Submit
+          </button>
         )}
       </div>
 

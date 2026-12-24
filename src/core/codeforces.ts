@@ -13,3 +13,5 @@ export function problemUrl(address: string, name: string): string | null {
   const [, index] = /^([A-Z]\d*)\./.exec(name) ?? [];
   return url.origin + (contest && index ? `${contest}/problem/${index}` : url.pathname);
 }
+
+export const submitUrl = (problem: string) => (/\/problem\/[^/]/.test(problem) ? problem.replace('/problem/', '/submit/') : null);

@@ -6,7 +6,7 @@ A browser IDE for Codeforces-style problems. Write C++ next to your test cases, 
 
 - **Runs in your browser.** Clang, built as WebAssembly, compiles C++20 or C++23, and each case runs in its own worker. There is no server, and your code stays on your machine.
 - **Checks code as you type**, with optional clangd for completions, hovers and go to definition.
-- **Imports from Codeforces**: a bookmark brings a problem's name, limits and samples.
+- **Imports from Codeforces**: a bookmark brings a problem's name, limits and samples, and **Submit** copies the code and opens the submit page.
 - **Stress tests** your solution against a brute force and keeps the first input that breaks it.
 - **Judges with your own checker or interactor**, for problems with many right answers and for interactive ones. `testlib.h` is built in.
 - **Has a terminal with real g++**, through [Compiler Explorer](https://godbolt.org/). It is the only part that sends code anywhere.

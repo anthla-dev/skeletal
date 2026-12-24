@@ -30,6 +30,7 @@ const GLYPHS = {
   pass: 0xeba4,
   play: 0xeb2c,
   save: 0xeb4b,
+  send: 0xec0f,
   'symbol-method': 0xea8c,
   terminal: 0xea85,
   trash: 0xea81,
