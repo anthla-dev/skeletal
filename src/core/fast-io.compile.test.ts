@@ -54,7 +54,6 @@ int main() {
     probe<int>(line, "int"); probe<unsigned>(line, "unsigned");
     probe<long>(line, "long"); probe<unsigned long>(line, "ulong");
     probe<long long>(line, "ll"); probe<unsigned long long>(line, "ull");
-    probe<double>(line, "double");
   }
 }
 `;
@@ -126,9 +125,9 @@ int main() {
 `;
 
 describe('fast stream input and output', () => {
-  it('reads every integer type and double exactly as libc++ does, flags and leftovers included', async () => {
+  it('reads every integer type exactly as libc++ does, flags and leftovers included', async () => {
     const { fast, plain } = await both(READ_EVERY_TYPE, `${TRICKY_NUMBERS.join('\n')}\n`);
-    expect(fast.split('\n').length).toBe(TRICKY_NUMBERS.length * 9 + 1);
+    expect(fast.split('\n').length).toBe(TRICKY_NUMBERS.length * 8 + 1);
     expect(fast).toBe(plain);
   }, 240_000);
 

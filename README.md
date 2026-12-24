@@ -39,6 +39,7 @@ The first start takes about a minute, because it precompiles the standard header
 | `npm test` | Unit tests in Node, in a few seconds |
 | `npm run test:compile` | Compiles and runs real programs with the site's Clang, in Node |
 | `npm run test:browser` | Tests the judge, the compiler and clangd in Chromium |
+| `npm run test:parity` | Runs contest programs in Chromium and compares them with GCC |
 | `npm run test:e2e` | Builds the site and drives it with Playwright |
 | `npm run bench` | Times the programs in `bench/` against native `g++ -O2` |
 

@@ -6,11 +6,12 @@
     "moduleResolution": "bundler",
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "isolatedModules": true,
     "noUnusedLocals": true,
     "noUncheckedIndexedAccess": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "playwright.config.ts", "scripts/*.ts", "e2e/**/*.ts", "bench/**/*.ts"]
+  "include": ["vite.config.ts", "playwright.config.ts", "scripts/*.ts", "e2e/**/*.ts", "bench/**/*.ts", "parity/**/*.ts"]
 }

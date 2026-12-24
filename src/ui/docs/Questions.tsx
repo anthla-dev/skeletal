@@ -35,7 +35,7 @@ export function Questions() {
         <p>Not from <b>Run</b>, which works inside your browser. The terminal is different: it sends what you compile to Compiler Explorer. See <a href="#sent">what leaves your computer</a>.</p>
       </Question>
       <Question id="slow-start" title="Why is the first run so slow?">
-        <p>It downloads the C++ compiler, about 45 MB. Your browser keeps it, so later runs start in <a href="#waiting">a second or two</a>.</p>
+        <p>It downloads the C++ compiler, about 47 MB. Your browser keeps it, so later runs start in <a href="#waiting">a second or two</a>.</p>
       </Question>
       <Question id="times" title="Are the times the same as on Codeforces?">
         <p>No. They are what your program took as WebAssembly on your own computer. <a href="#speed">The chart</a> shows how that compares with native code.</p>

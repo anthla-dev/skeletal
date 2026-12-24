@@ -61,7 +61,7 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
 
 - **A worker per run.** `services/runner.ts` starts each program in its own worker and ends it at the time limit, so an endless loop can't freeze the page. The worker compares the output too.
 - **Warm-up.** V8 starts WebAssembly on a quick baseline compiler and never swaps optimized code into a call that is already running. Loops written in `main` therefore ran unoptimized to the end: Floyd–Warshall took 155 ms, against 72 ms with the loops in a helper and 61 ms native. The judge now compiles the program once, runs the first case for 100 ms in a throwaway worker, waits 150 ms for the optimizer, and gives every case the same module. The same loops in `main` now take 65 ms. The last four programs stay warm.
-- **Fast `cin` and `cout`.** libc++ reads and prints numbers 10 to 70 times slower in WebAssembly than native. `src/workers/fast-io.cpp` replaces `>>` and `<<` for numbers, and the linker swaps them in with `--wrap`. Reading 700,000 integers went from 2.6 s to 35 ms. Anything unusual, such as hex or a width, still goes to libc++, and `core/fast-io.compile.test.ts` checks that the results are the same.
+- **Fast `cin` and `cout`.** libc++ reads and prints numbers 10 to 70 times slower in WebAssembly than native. `src/workers/fast-io.cpp` replaces `>>` and `<<` for numbers, and the linker swaps them in with `--wrap`. Reading 700,000 integers went from 2.6 s to 35 ms. Anything unusual, such as hex or a width, still goes to libc++, and `core/fast-io.compile.test.ts` checks that the results are the same. A `double` is read the way GCC reads it, because libc++ also takes the letters of hex numbers, so it fails on `1.5apples`, where GCC reads 1.5.
 - **Stack overflow.** The stack grows down towards address 0. An overflow wrapped around to the top of memory and crashed the whole tab, so `core/stackcheck.ts` rewrites each program to check the stack pointer whenever it changes.
 - **Recursion depth.** Where the browser has JSPI (`WebAssembly.promising`), the program runs on a stack of its own. That raised the limit from about 7,000 simple calls to about 13,000.
 - **Buffering.** Standard output looks like a file to the program, so the C library buffers it as it would under a judge.
@@ -88,6 +88,20 @@ Shared memory needs the cross-origin isolation headers in `public/_headers`. cla
 
 `services/shell.ts` is a small shell drawn with xterm.js. `g++` and the programs it builds are requests to Compiler Explorer, built in `core/explorer.ts`. To use another GCC, change `GCC` there to an id from `https://godbolt.org/api/compilers/c++`. Compiler Explorer calls the source file `<source>`; the terminal puts the real name back in g++'s messages, but leaves what the program prints alone.
 
+## Parity with GCC
+
+`parity/programs/` holds contest programs that use what solutions use, and `parity/gcc.json` holds what they print and how they end with GCC 13.2 for C++20 and 14.2 for C++23, with 256 MB of stack, as on Codeforces. `src/services/parity.browser.test.ts` runs each one through the judge and compares. A program that can't get GCC's verdict is listed in `parity/corpus.ts` with the verdict it gets and the reason, and the suite fails when that verdict changes, so the reasons stay true.
+
+To add a program, write it, list it in `corpus.ts`, and record it. With no names, everything is recorded again:
+
+```bash
+GCC13=/path/to/g++-13.2 GCC14=/path/to/g++-14.2 node parity/record.ts NAME
+```
+
+Both versions are on conda-forge as `gxx_linux-64`. When a difference goes away, take it out of `src/ui/docs/Codeforces.tsx` too.
+
+`src/workers/stdc++.h` stands in for GCC's `<bits/stdc++.h>`. It includes what GCC's does, except for threads, the file system, and a few headers that libc++ lacks or contests don't need. It turns on the old names that libc++ hides, such as `random_shuffle`, and defines `__gcd` and `__lg`, which are GCC's own and common in contest code.
+
 ## The documentation page
 
 `/docs` is a page of its own (`docs.html` and `src/docs.tsx`), so it opens without loading Monaco or the compiler. Its sections are in `src/ui/docs/`, which imports the limits, the verdict names, the default g++ command and the test case component from the app. When those change, the page changes too.
@@ -108,10 +122,10 @@ Two plugins in `vite.config.ts` change what comes from Monaco:
 
 ## Testing
 
-- `npm test` takes a few seconds. The tests that compile real programs take about two minutes, so they are named `*.compile.test.ts` and run with `npm run test:compile`. `scripts/architecture.test.ts` checks the names. Every pull request and every deploy runs both.
+- `npm test` takes a few seconds. The tests that compile real programs take about two minutes, so they are named `*.compile.test.ts` and run with `npm run test:compile`. `scripts/architecture.test.ts` checks the names. `npm run test:parity` takes about a minute and a half. Every pull request and every deploy runs all three.
 - The browser tests run one file at a time, so that the timing tests have the processor to themselves.
 - `e2e/site.live.ts` checks the deployed site itself, because headers and caching come from Cloudflare and no local test sees them. [Deploying](deploying.md) explains it.
 - The end-to-end tests fill in each problem through the page, as a visitor would (`openProblem` in `e2e/support.ts`).
 - On GitHub's shared machines the warm-up isn't always enough: in about half the runs, loops in `main` took 1.3 to 2 times as long as loops in a helper. The cause isn't known yet, so that one test is retried twice.
 - `e2e/look.spec.ts` compares a screenshot only when `VISUAL=1`, because fonts differ between machines. The **visual** job in `ci.yml` uploads the screenshots it records. To start comparing against them, commit the `e2e/look.spec.ts-snapshots` folder from that artifact.
-- After updating `@yowasp/clang`, run `npm run test:compile`, which fails if the stack check can't be added to its output any more. After updating clangd, run `npm run test:browser` and `npm run test:e2e`, which start the real one.
+- After updating `@yowasp/clang`, run `npm run test:compile`, which fails if the stack check can't be added to its output any more, and `npm run test:parity`, which shows what changed for real programs. After updating clangd, run `npm run test:browser` and `npm run test:e2e`, which start the real one.

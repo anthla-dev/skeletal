@@ -40,7 +40,7 @@ const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-E
 
 export default defineConfig({
   plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react()],
-  optimizeDeps: { include: ['react', 'react-dom/client'], rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
+  optimizeDeps: { include: ['react', 'react-dom/client', '@bjorn3/browser_wasi_shim'], rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
   define: { __CLANG_VERSION__: JSON.stringify(clangVersion), __CLANGD_VERSION__: JSON.stringify(clangdVersion), __PCH__: JSON.stringify(pch), __HEADERS__: JSON.stringify(headers) },
   worker: { format: 'es' },
   server: { port: 5173, headers: isolation },
@@ -58,11 +58,15 @@ export default defineConfig({
       },
       {
         extends: true,
-        test: { name: 'browser', include: ['src/**/*.browser.test.ts'], exclude: ['src/services/clangd.browser.test.ts'], ...inChromium },
+        test: { name: 'browser', include: ['src/**/*.browser.test.ts'], exclude: ['src/services/clangd.browser.test.ts', 'src/services/parity.browser.test.ts'], ...inChromium },
       },
       {
         extends: true,
         test: { name: 'clangd', include: ['src/services/clangd.browser.test.ts'], ...inChromium },
+      },
+      {
+        extends: true,
+        test: { name: 'parity', include: ['src/services/parity.browser.test.ts'], ...inChromium },
       },
     ],
   },
