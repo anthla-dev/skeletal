@@ -22,6 +22,7 @@ function testStatus(run: RunState, caseNumber: (id: string | null) => number): {
   const counts = `${summary.passed}/${summary.total}`;
   switch (summary.verdict) {
     case 'AC': return { icon: 'pass', text: `${counts} accepted`, tone: 'ok' };
+    case 'SLOW': return { icon: 'pass', text: `${counts} accepted, but slow`, tone: 'slow' };
     case 'RAN': return { icon: 'check', text: `Finished, ${counts} accepted` };
     case 'SKIP': return { icon: 'circle-slash', text: `Stopped, ${counts} accepted` };
     case 'CE': return { icon: 'error', text: 'Compilation error', tone: 'error' };

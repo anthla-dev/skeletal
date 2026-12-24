@@ -1,6 +1,6 @@
 import { placeOf, type Diagnostic } from './diagnostics';
 import type { TestCase } from './problem';
-import type { Verdict } from './verdicts';
+import { isAccepted, type Verdict } from './verdicts';
 
 export interface DiffRow {
   expectedNo: number | null;
@@ -77,7 +77,7 @@ export interface RunState {
 
 export const IDLE_RUN: RunState = { phase: 'idle', caseIds: [], cases: {}, compile: null, summary: null, error: null };
 
-const passed = (state: CaseState | undefined) => state?.status === 'done' && state.result.verdict === 'AC';
+const passed = (state: CaseState | undefined) => state?.status === 'done' && isAccepted(state.result.verdict);
 
 export function casesToRun(tests: TestCase[], cases: Record<string, CaseState>, scope: RunScope): TestCase[] {
   if (scope === 'all') return tests;

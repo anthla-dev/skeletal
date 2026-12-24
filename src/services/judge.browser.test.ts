@@ -51,6 +51,17 @@ describe('the judge, running real programs in this browser', () => {
     expect(summary(events)).toMatchObject({ summary: { verdict: 'CE' } });
   });
 
+  it('accepts a right answer over the time limit as slow, and says so for a case that is only run', async () => {
+    const source = `#include <bits/stdc++.h>
+int main() { using clock = std::chrono::steady_clock; auto end = clock::now() + std::chrono::milliseconds(300); while (clock::now() < end); std::cout << 7; }`;
+    const events = await judge(request(source, cases(['', '7'], ['', null], ['', '8']), { timeLimitMs: 200 }));
+    const [slow, ran, wrong] = results(events);
+    expect(slow).toMatchObject({ verdict: 'SLOW', reason: expect.stringMatching(/^took \d+ ms, over the time limit of 200 ms/), checkMessage: '1 token match' });
+    expect(ran).toMatchObject({ verdict: 'RAN', reason: expect.stringMatching(/^no expected output to compare against; took/) });
+    expect(wrong).toMatchObject({ verdict: 'WA', reason: '' });
+    expect(summary(events)).toMatchObject({ summary: { passed: 1, total: 3, firstFailed: 'c2' } });
+  });
+
   it('stops an endless loop at the time limit', async () => {
     const source = 'int main() { volatile unsigned long long x = 0; for (;;) x++; }';
     const [result] = results(await judge(request(source, cases(['', null]), { timeLimitMs: 100 })));
@@ -193,6 +204,12 @@ int main() {
       expect(results(events).map((r) => r.verdict)).toEqual(['AC', 'AC', 'AC']);
       expect(results(events)[0]?.checkMessage).toMatch(/^ok, found 42 in \d+ queries$/);
       expect(results(events)[0]?.stdout).toContain('! 42');
+    });
+
+    it('says when an accepted program was over the time limit', async () => {
+      const wait = 'auto end = chrono::steady_clock::now() + chrono::milliseconds(300); while (chrono::steady_clock::now() < end);';
+      const [result] = results(await judge({ ...interactive(guesser('endl', wait), cases(['42 10', null])), timeLimitMs: 200 }));
+      expect(result).toMatchObject({ verdict: 'SLOW', checkMessage: expect.stringMatching(/^ok, found 42/) });
     });
 
     it('works with fast streams as long as the program flushes', async () => {

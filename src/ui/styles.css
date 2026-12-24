@@ -32,6 +32,7 @@
   --scrollbar-active: #a8a9aa9c;
 
   --v-ac: #73c991;
+  --v-slow: #b5bd4c;
   --v-wa: #f14c4c;
   --v-tle: #cca700;
   --v-mle: #b180d7;
@@ -82,6 +83,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .file-icon { flex: none; }
 
 .tone-ac { --tone: var(--v-ac); }
+.tone-slow { --tone: var(--v-slow); }
 .tone-wa { --tone: var(--v-wa); }
 .tone-tle, .tone-ile { --tone: var(--v-tle); }
 .tone-mle { --tone: var(--v-mle); }
@@ -501,6 +503,7 @@ button.status-item:hover { background: var(--hover); color: var(--fg); }
 .status-item .ci { font-size: 14px; }
 .status-item .ci + .ci, .status-item .ci:not(:first-child) { margin-left: 4px; }
 .status-ok .ci { color: var(--v-ac); }
+.status-slow .ci { color: var(--v-slow); }
 .status-error .ci { color: var(--v-wa); }
 
 .explorer ul { list-style: none; margin: 0; padding: 4px 0 8px; }
@@ -562,7 +565,7 @@ button.status-item:hover { background: var(--hover); color: var(--fg); }
   padding: 8px 12px 10px;
 }
 .strip h2 { margin: 0; font-size: 18px; line-height: 1.25; font-weight: 600; color: var(--fg-strong); }
-.strip.tone-ac h2, .strip.tone-wa h2, .strip.tone-tle h2, .strip.tone-ile h2, .strip.tone-mle h2,
+.strip.tone-ac h2, .strip.tone-slow h2, .strip.tone-wa h2, .strip.tone-tle h2, .strip.tone-ile h2, .strip.tone-mle h2,
 .strip.tone-re h2, .strip.tone-ole h2, .strip.tone-ce h2 { color: var(--tone); }
 .strip p { margin: 4px 0 0; color: var(--fg-muted); }
 
