@@ -3,12 +3,13 @@ name: CI
 on:
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -25,6 +26,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Deploy a preview
+        id: preview
         if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
         shell: bash
         env:
@@ -35,6 +37,14 @@ jobs:
           node_modules/.bin/wrangler pages deploy dist --project-name skeletal --branch "$BRANCH" | tee deploy.log
           url=$(grep -oE 'https://[a-z0-9.-]+\.pages\.dev' deploy.log | tail -1)
           echo "Preview: $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Check the preview
+        if: steps.preview.outputs.url
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:live
+        env:
+          LIVE_URL: ${{ steps.preview.outputs.url }}
 
   compile:
     runs-on: ubuntu-latest
@@ -77,6 +87,7 @@ jobs:
       - run: npx playwright test --project=firefox
 
   visual:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     continue-on-error: true

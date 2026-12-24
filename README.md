@@ -56,7 +56,7 @@ The code is in four layers, and `npm test` fails if one imports from a layer it 
 
 ## Deploying
 
-Every push to `main` deploys to Cloudflare Pages, and pull requests get a preview. [Deploying](docs/deploying.md) covers the setup.
+Every push to `main` is tested, deployed to Cloudflare Pages and checked there, and pull requests get a preview. [Deploying](docs/deploying.md) covers the setup.
 
 ## Security
 
