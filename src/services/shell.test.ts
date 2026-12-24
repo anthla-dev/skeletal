@@ -17,8 +17,6 @@ interface Request {
 }
 
 const fake = vi.hoisted(() => ({
-  history: [] as unknown,
-  saved: [] as unknown[],
   hold: false,
   error: null as string | null,
   requests: [] as { body: Request; name: string; cancelled: boolean }[],
@@ -38,12 +36,6 @@ function reply(body: Request, name: string): Answer {
   const program = Object.entries(fake.programs).find(([key]) => body.source.includes(key))?.[1];
   return answer({ ran: true, ms: 12, build: answer({}), ...(program ? program(stdin) : { stdout: stdin.toUpperCase() }) });
 }
-
-vi.mock('./storage', () => ({
-  LOCAL_KEYS: { history: 'history' },
-  readLocal: () => fake.history,
-  writeLocal: (_key: string, value: unknown) => fake.saved.push(structuredClone(value)),
-}));
 
 vi.mock('./explorer', () => ({
   CANCELLED: 'cancelled',
@@ -134,8 +126,6 @@ const finishAll = async () => {
 };
 
 beforeEach(() => {
-  fake.history = [];
-  fake.saved = [];
   fake.hold = false;
   fake.error = null;
   fake.requests = [];
@@ -198,21 +188,20 @@ describe('terminal shell', () => {
     await t.run('g++ main.cpp -o b');
     expect(await t.run('sol')).toEqual(['sol: command not found (your compiled programs are ./a, ./b)', '$']);
   });
-  it('remembers commands, walks them with the arrow keys and keeps them for next time', async () => {
-    fake.history = ['echo saved', 42];
+  it('walks earlier commands with the arrow keys', async () => {
     const t = await open();
+    await t.run('echo 0');
     await t.run('echo 1');
     await t.run('echo 1');
     await t.run('   ');
     await t.run('echo 2');
-    expect(fake.saved.at(-1)).toEqual(['echo saved', 'echo 1', 'echo 2']);
     await t.type('draft');
     await t.type('\x1b[A');
     expect(t.line()).toBe('$ echo 2');
     await t.type('\x1b[A\x1b[A');
-    expect(t.line()).toBe('$ echo saved');
+    expect(t.line()).toBe('$ echo 0');
     await t.type('\x1b[A');
-    expect(t.line()).toBe('$ echo saved');
+    expect(t.line()).toBe('$ echo 0');
     await t.type('\x1b[B\x1b[B\x1b[B');
     expect(t.line()).toBe('$ draft');
   });
@@ -424,7 +413,7 @@ describe('terminal shell', () => {
     expect(t.screen.lines().slice(-2)).toEqual(['queued', '$']);
   });
 
-  it('types the saved compile command over a half-typed line, and runs it only on Enter', async () => {
+  it('types the compile command over a half-typed line, and runs it only on Enter', async () => {
     const t = await open();
     await t.type('./main < i\x1b[D\x1b[D');
     t.shell.typeCompileCommand();
@@ -434,10 +423,11 @@ describe('terminal shell', () => {
     expect(fake.requests).toEqual([]);
     await t.type(' -g\r');
     expect(fake.requests).toMatchObject([{ body: { options: { userArguments: '-Wall -g' } } }]);
-    expect(fake.saved.at(-1)).toEqual(['g++ main.cpp -o main -Wall -g']);
+    await t.type('\x1b[A');
+    expect(t.line()).toBe('$ g++ main.cpp -o main -Wall -g');
   });
 
-  it('types the saved compile command after what is running, and instead of a program’s input', async () => {
+  it('types the compile command after what is running, and instead of a program’s input', async () => {
     const t = await open({ in1: '' });
     await t.run('g++ main.cpp -o main');
     fake.hold = true;
@@ -454,7 +444,7 @@ describe('terminal shell', () => {
     expect(fake.requests).toHaveLength(2);
   });
 
-  it('shows the saved compile command and its shortcut in help', async () => {
+  it('shows the compile command and its shortcut in help', async () => {
     const t = await open();
     const shown = await t.run('help');
     expect(shown[0]).toContain(`${MOD_KEY}+Shift+B`);

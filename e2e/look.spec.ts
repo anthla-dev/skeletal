@@ -5,7 +5,7 @@ const style = (locator: Locator, property: string) => locator.evaluate((el, name
 
 test.describe('the VS Code look', () => {
   test.beforeEach(async ({ page }) => {
-    await openProblem(page, { source: '#include <bits/stdc++.h>\nint main() {\n    return 0;\n}\n', tests: [{ id: 'a', input: '1', expected: '1' }] });
+    await openProblem(page, { source: '#include <bits/stdc++.h>\nint main() {\n    return 0;\n}\n', tests: [{ input: '1', expected: '1' }] });
   });
 
   test('keeps Dark+ colours, fonts and bar sizes', async ({ page }) => {

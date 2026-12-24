@@ -52,7 +52,7 @@ int main() {
 `;
 
 test('stress testing finds the input that breaks main.cpp and adds it as a case', async ({ page }) => {
-  await openProblem(page, { source: OVERFLOWS, tests: [{ id: 'a', input: '1\n5', expected: '5' }], files: { 'gen.cpp': GEN, 'brute.cpp': BRUTE } });
+  await openProblem(page, { source: OVERFLOWS, tests: [{ input: '1\n5', expected: '5' }], files: { 'gen.cpp': GEN, 'brute.cpp': BRUTE } });
   await page.getByRole('button', { name: 'Stress test' }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Stress run \d+: Wrong answer/ })).toBeVisible({ timeout: 240_000 });
   await expect(page.getByRole('region', { name: 'Case 2' })).toBeVisible();
@@ -61,7 +61,7 @@ test('stress testing finds the input that breaks main.cpp and adds it as a case'
 });
 
 test('stress testing waits for gen.cpp and brute.cpp', async ({ page }) => {
-  await openProblem(page, { source: OVERFLOWS, tests: [{ id: 'a', input: '1\n5', expected: '5' }] });
+  await openProblem(page, { source: OVERFLOWS, tests: [{ input: '1\n5', expected: '5' }] });
   const button = page.getByRole('button', { name: 'Stress test' });
   await expect(button).toBeDisabled();
   await expect(button).toHaveAttribute('title', /Add gen\.cpp and brute\.cpp/);
@@ -71,7 +71,7 @@ test('judges an interactive problem with interactor.cpp', async ({ page }) => {
   await openProblem(page, {
     source: GUESSER,
     checker: 'interactive',
-    tests: [{ id: 'a', input: '37', expected: null }, { id: 'b', input: '100', expected: null }],
+    tests: [{ input: '37' }, { input: '100' }],
     files: { 'interactor.cpp': INTERACTOR },
   });
   await expect(page.getByRole('region', { name: 'Case 1' })).toContainText('Input, for the interactor as input.txt');
@@ -79,14 +79,13 @@ test('judges an interactive problem with interactor.cpp', async ({ page }) => {
   expect(await verdicts(page)).toEqual(['Accepted', 'Accepted']);
 });
 
-test('only one tab saves, and another can take over', async ({ page, context }) => {
-  await openProblem(page, { source: BRUTE, tests: [{ id: 'a', input: '1\n5', expected: '5' }] });
-  await expect(page.locator('.save-warning')).toHaveCount(0);
+test('two tabs hold two problems', async ({ page, context }) => {
+  await openProblem(page, { source: BRUTE, tests: [{ input: '1\n5', expected: '5' }] });
   const other = await context.newPage();
-  await other.goto('/');
-  await expect(other.locator('.save-warning')).toHaveText(/open in another tab/);
-  await other.getByRole('button', { name: 'Use this tab' }).click();
-  await expect(other.locator('.save-warning')).toHaveCount(0);
-  await expect(page.locator('.save-warning')).toHaveText(/open in another tab/);
-  await expect(page.getByRole('button', { name: 'Use this tab' })).toBeVisible();
+  await openProblem(other, { source: OVERFLOWS, tests: [{ input: '2\n5 6', expected: '11' }] });
+  await runAll(other);
+  expect(await verdicts(other)).toEqual(['Accepted']);
+  await expect(page.getByRole('region', { name: 'Case 1' }).getByRole('textbox').first()).toHaveValue('1\n5');
+  await runAll(page);
+  expect(await verdicts(page)).toEqual(['Accepted']);
 });

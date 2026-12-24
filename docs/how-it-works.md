@@ -11,14 +11,22 @@ core ← services ← ui
 
 | Folder | What goes there | What it may import |
 | --- | --- | --- |
-| `src/core/` | Plain logic and data: the problem, the limits, verdicts, compiler flags, the saved format, the layout. It uses no browser API, so the page, the workers and Node all run it. | Only `core/` |
+| `src/core/` | Plain logic and data: the problem, the limits, verdicts, compiler flags, the layout. It uses no browser API, so the page, the workers and Node all run it. | Only `core/` |
 | `src/workers/` | Clang, clangd, and running one program | `core/` and the WASI shim |
-| `src/services/` | What the page does outside React: stores, saving, the compile queue, the judge, the terminal's shell. Only this layer starts workers. | `core/` |
+| `src/services/` | What the page does outside React: stores, the compile queue, the judge, the terminal's shell. Only this layer starts workers. | `core/` |
 | `src/ui/` | React components. Effects live in `ui/hooks/`, and Monaco and xterm in `ui/widgets/`. | `core/`, `services/` and those libraries |
 
-State lives in small stores (`services/store.ts`). `services/workspace.ts` creates them, saves them and holds the actions that change them. Components read a store with `useStore` and keep only view state, such as which dialog is open.
+State lives in small stores (`services/store.ts`). `services/workspace.ts` creates them and holds the actions that change them. Components read a store with `useStore` and keep only view state, such as which dialog is open.
 
-`scripts/architecture.test.ts` checks these rules in every `npm test`. It also allows no import cycles, no unused exports, no comments, no browser storage outside `services/storage.ts`, and no snake_case outside the saved format. Each failure says what to do instead.
+`scripts/architecture.test.ts` checks these rules in every `npm test`. It also allows no import cycles, no unused exports, no comments, no browser storage outside `services/old-saves.ts`, and no snake_case outside the workers. Each failure says what to do instead.
+
+## Nothing is saved
+
+The code, the cases and the settings live in memory and end with the page. So nothing stays behind on a shared computer, each tab holds its own problem, and a test case big enough to crash the tab can't crash it again on the next visit.
+
+- **Old saves.** `services/old-saves.ts` empties `localStorage` and deletes every IndexedDB database, because versions before 24 December 2026 saved there. Remove it once visitors from then have had time to come back.
+- **Leaving.** The browser asks before the page closes or reloads if it has work in it (`hasWork` in `services/workspace.ts`).
+- **Idle tabs.** Chrome unloads idle tabs to free memory, and doesn't ask. It spares a tab once someone has typed into a text box, but it doesn't count `EditContext`, which Monaco uses by default. `ui/widgets/monaco.ts` turns that off, so typing in the editor counts. Code that was only pasted still doesn't. `chrome://discards` shows what protects a tab.
 
 ## Compiling
 
@@ -71,6 +79,7 @@ Two plugins in `vite.config.ts` change what comes from Monaco:
 ## Testing
 
 - The browser tests run one file at a time, so that the timing tests have the processor to themselves.
+- The end-to-end tests fill in each problem through the page, as a visitor would (`openProblem` in `e2e/support.ts`).
 - On GitHub's shared machines the warm-up isn't always enough: in about half the runs, loops in `main` took 1.3 to 2 times as long as loops in a helper. The cause isn't known yet, so that one test is retried twice.
 - `e2e/look.spec.ts` compares a screenshot only when `VISUAL=1`, because fonts differ between machines. The **visual** job in `ci.yml` uploads the screenshots it records. To start comparing against them, commit the `e2e/look.spec.ts-snapshots` folder from that artifact.
 - After updating `@yowasp/clang`, run `npm test`, which fails if the stack check can't be added to its output any more. After updating clangd, run `npm run test:browser` and `npm run test:e2e`, which start the real one.

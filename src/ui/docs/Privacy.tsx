@@ -6,12 +6,11 @@ export function Privacy() {
   return (
     <>
       <p>
-        Your code, cases, files and settings are saved in this browser as you type. There is no account, so they don’t follow you to another
-        browser or computer. Clearing the site’s data deletes them.
+        Skeletal saves nothing. Your code, cases, files and settings last until you close or reload the page, and your browser asks before it lets your work go.
+        A crash doesn’t ask, so use <b>Download .cpp</b> for code you want to keep.
       </p>
-      <p>
-        Only one tab saves at a time. A second one says <b>Not saved: open in another tab</b>. There, <b>Use this tab</b> loads what the first one saved, and saves from then on.
-      </p>
+      <p>Each tab is separate, so two tabs can hold two problems.</p>
+      <p>Only the site’s own files stay behind: your browser caches them, so that you don’t download the 45 MB compiler on every visit.</p>
 
       <Topic id="sent" title="What leaves your computer" />
       <Table head={['What you do', 'What is sent']}>

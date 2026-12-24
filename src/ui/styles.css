@@ -146,18 +146,7 @@ input.name {
 input.name::placeholder { color: var(--fg-muted); }
 input.name:hover { border-color: var(--input-border); }
 select.std { height: 24px; margin-left: 4px; font-size: 12px; padding: 0 4px; cursor: pointer; }
-.save-warning {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--warning);
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: help;
-}
-.save-warning .ci { font-size: 14px; }
 @media (max-width: 600px) { .title-group:last-child .tb-button { gap: 0; font-size: 0; } }
-@media (max-width: 880px) { .titlebar:has(.save-warning) .title-group:last-child .tb-button { gap: 0; font-size: 0; } }
 
 button.ghost {
   background: transparent;

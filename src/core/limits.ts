@@ -11,7 +11,6 @@ export const LIMITS = {
   maxFiles: 50,
   fileChars: 4 * MB,
   totalFileChars: 32 * MB,
-  nameChars: 500,
   downloadNameChars: 100,
   templateChars: 64 * KB,
   commandChars: 16 * KB,

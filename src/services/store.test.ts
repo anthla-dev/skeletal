@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createStore, persist } from './store';
+import { createStore } from './store';
 
 describe('store', () => {
   it('tells listeners about real changes only, and stops when they unsubscribe', () => {
@@ -28,14 +28,5 @@ describe('store', () => {
     s.set(1);
     s.set(2);
     expect(seen).toEqual(['a', 'b', 'a']);
-  });
-
-  it('saves every change it persists, and nothing before the first one', () => {
-    const saved: number[] = [];
-    const s = persist(createStore(1), (v) => saved.push(v));
-    s.set(1);
-    s.set(2);
-    s.update((v) => v * 10);
-    expect(saved).toEqual([2, 20]);
   });
 });

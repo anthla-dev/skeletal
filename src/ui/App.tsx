@@ -84,6 +84,10 @@ export function App({ workspace }: { workspace: Workspace }) {
     }
   });
 
+  useEventListener(window, 'beforeunload', (e) => {
+    if (workspace.hasWork()) e.preventDefault();
+  });
+
   const renderView = (view: ViewId, visible: boolean) => {
     if (view === 'files') {
       return <FilesView files={problem.files} active={active} onOpen={workspace.openFile} onRename={workspace.renameFile} onDelete={deleteFile} check={checkName} />;

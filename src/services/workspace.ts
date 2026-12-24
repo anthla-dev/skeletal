@@ -1,24 +1,20 @@
 import { BRUTE, SOURCE, downloadName, fileText, nextInputName } from '../core/files';
-import {
-  ALL_VIEWS, defaultLayout, normalizeEnabledViews, normalizeLayout, reveal, withViews, type ViewId,
-} from '../core/layout';
+import { ALL_VIEWS, defaultLayout, reveal, withViews, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
-import { compileCommand, defaultPrefs, normalizePrefs, startPosition, startingCode, type EditorPrefs } from '../core/prefs';
+import { compileCommand, defaultPrefs, startPosition, startingCode, type EditorPrefs } from '../core/prefs';
 import {
-  freshProblem, newCaseId, withCase, withCaseChanged, withDefaultSettings, withFile, withRenamedFile, withoutCase,
+  freshProblem, isFresh, newCaseId, withCase, withCaseChanged, withDefaultSettings, withFile, withRenamedFile, withoutCase,
   type Problem, type TestCase,
 } from '../core/problem';
 import { IDLE_RUN, applyRunEvent, beginRun, casesToRun, forgetCase, isBusy, type RunScope, type RunState } from '../core/run';
-import { restoreProblem, savedAt } from '../core/saved-problem';
 import { sameScopes, type Scope } from '../core/symbols';
-import { ONLY_SOURCE, closeTab, normalizeTabs, openTab, renameTab, visibleTabs } from '../core/tabs';
+import { ONLY_SOURCE, closeTab, openTab, renameTab, visibleTabs } from '../core/tabs';
 import { createCodeHelp } from './code-help';
 import { downloadText } from './download';
 import { startRun, type RunHandle } from './judge';
 import { DEFAULT_FONT_SIZE } from './platform';
 import type { ShellHost } from './shell';
-import { LOCAL_KEYS, claimWriter, createSaver, loadSavedWorkspace, readLocal, writeLocal, type SaveStatus, type SavedWorkspace } from './storage';
-import { createStore, persist } from './store';
+import { createStore } from './store';
 import { createStressTest, isStressing } from './stress-test';
 
 export interface Reveal {
@@ -44,33 +40,16 @@ type TerminalBridge = Omit<ShellHost, 'write' | 'cols' | 'clearScreen'>;
 
 export const DEFAULT_PREFS = defaultPrefs(DEFAULT_FONT_SIZE);
 
-export function createWorkspace(saved: SavedWorkspace) {
-  const prefs = persist(createStore(normalizePrefs(readLocal(LOCAL_KEYS.prefs), DEFAULT_PREFS)), (p) => writeLocal(LOCAL_KEYS.prefs, p));
-  const views = persist(createStore(normalizeEnabledViews(readLocal(LOCAL_KEYS.views))), (v) => writeLocal(LOCAL_KEYS.views, v));
-  const layout = persist(createStore(normalizeLayout(readLocal(LOCAL_KEYS.layout), window.innerWidth, views.get())), (l) => writeLocal(LOCAL_KEYS.layout, l));
-  const tabs = persist(createStore(normalizeTabs(readLocal(LOCAL_KEYS.tabs))), (t) => writeLocal(LOCAL_KEYS.tabs, t));
-  const saveStatus = createStore<SaveStatus>(saved.available ? 'saved' : 'unavailable');
-  const saver = createSaver(saved.available, saveStatus.set, savedAt(saved.saved));
-  const fresh = freshProblem(startingCode(prefs.get()));
-  const problem = persist(createStore(restoreProblem(saved.saved, fresh) ?? fresh), saver.schedule);
+export function createWorkspace() {
+  const prefs = createStore(DEFAULT_PREFS);
+  const views = createStore(ALL_VIEWS);
+  const layout = createStore(defaultLayout(window.innerWidth));
+  const tabs = createStore(ONLY_SOURCE);
+  const problem = createStore(freshProblem(startingCode(DEFAULT_PREFS)));
   const run = createStore<RunState>(IDLE_RUN);
   const cursor = createStore<CursorState>({ line: 1, column: 1, selected: 0, scopes: [] });
   const generation = createStore(0);
-  const editor = createStore<EditorRequests>({
-    reveal: problem.get().source === startingCode(prefs.get()) ? startPosition(problem.get().source) : null,
-    focus: 0,
-  });
-  if (saved.fromBackup) saver.schedule(problem.get());
-  const onWriter = (writer: boolean) => {
-    saver.setWriter(writer);
-    if (!writer) saveStatus.set('elsewhere');
-    else if (saveStatus.get() === 'elsewhere') saveStatus.set('saved');
-  };
-  if (saved.available) claimWriter(onWriter);
-  window.addEventListener('pagehide', saver.hide);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') saver.hide();
-  });
+  const editor = createStore<EditorRequests>({ reveal: startPosition(problem.get().source), focus: 0 });
 
   let active: { token: object; handle: RunHandle } | null = null;
 
@@ -102,15 +81,6 @@ export function createWorkspace(saved: SavedWorkspace) {
   const cancelRun = () => {
     active?.handle.cancel();
     active = null;
-  };
-
-  const replaceProblem = (next: Problem) => {
-    cancelRun();
-    stress.reset();
-    run.set(IDLE_RUN);
-    help.diagnostics.set([]);
-    problem.set(next);
-    generation.update((n) => n + 1);
   };
 
   const runCases = (scope: RunScope) => {
@@ -157,7 +127,6 @@ export function createWorkspace(saved: SavedWorkspace) {
 
   return {
     problem,
-    saveStatus,
     prefs,
     views,
     layout,
@@ -174,22 +143,17 @@ export function createWorkspace(saved: SavedWorkspace) {
     openFile,
     showView,
 
-    newProblem() {
-      tabs.set(ONLY_SOURCE);
-      replaceProblem(freshProblem(startingCode(prefs.get())));
-      revealInEditor(startPosition(problem.get().source));
-    },
+    hasWork: () => !isFresh(problem.get(), startingCode(prefs.get())),
 
-    takeOver() {
-      claimWriter((writer) => {
-        if (!writer) return onWriter(false);
-        void loadSavedWorkspace().then((latest) => {
-          const restored = restoreProblem(latest.saved, problem.get());
-          if (restored) replaceProblem(restored);
-          onWriter(true);
-          saver.schedule(problem.get());
-        });
-      }, true);
+    newProblem() {
+      cancelRun();
+      stress.reset();
+      run.set(IDLE_RUN);
+      help.diagnostics.set([]);
+      tabs.set(ONLY_SOURCE);
+      problem.set(freshProblem(startingCode(prefs.get())));
+      generation.update((n) => n + 1);
+      revealInEditor(startPosition(problem.get().source));
     },
 
     runCases,

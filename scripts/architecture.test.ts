@@ -225,11 +225,11 @@ describe('architecture', () => {
     expect(violations, 'A name that starts with use is a React hook. Put hooks in src/ui/hooks; give anything else another name.').toEqual([]);
   });
 
-  it('reads and writes browser storage only in services/storage.ts', () => {
+  it('touches browser storage only in services/old-saves.ts', () => {
     const violations = product
-      .filter((f) => f.path !== 'src/services/storage.ts')
+      .filter((f) => f.path !== 'src/services/old-saves.ts')
       .flatMap((f) => f.identifiers.filter((id) => id.reference && STORAGE.includes(id.name)).map((id) => `${where(f, id.line)} uses ${id.name}`));
-    expect(unique(violations), 'Use readLocal, writeLocal or the saver in services/storage.ts, which validate what they read and survive storage being off or full.').toEqual([]);
+    expect(unique(violations), 'Skeletal saves nothing. services/old-saves.ts only deletes what earlier versions saved.').toEqual([]);
   });
 
   it('keeps core/ free of page globals', () => {
@@ -239,11 +239,11 @@ describe('architecture', () => {
     expect(unique(violations), WHY.core).toEqual([]);
   });
 
-  it('names things in camelCase outside the saved format and the WASI workers', () => {
+  it('names things in camelCase outside the WASI workers', () => {
     const violations = product
-      .filter((f) => f.layer !== 'workers' && f.path !== 'src/core/saved-problem.ts')
+      .filter((f) => f.layer !== 'workers')
       .flatMap((f) => f.identifiers.filter((id) => SNAKE_CASE.test(id.name)).map((id) => `${where(f, id.line)} names ${id.name}`));
-    expect(unique(violations), 'Only core/saved-problem.ts uses snake_case, because it reads and writes the format already saved in browsers.').toEqual([]);
+    expect(unique(violations), 'Only src/workers uses snake_case, for the names WASI gives its calls.').toEqual([]);
   });
 
   it('passes refs as props, as React 19 does', () => {

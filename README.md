@@ -9,7 +9,7 @@ A browser IDE for Codeforces-style problems. Write C++ next to your test cases, 
 - **Stress tests** your solution against a brute force and keeps the first input that breaks it.
 - **Judges interactive problems** with your own interactor.
 - **Has a terminal with real g++**, through [Compiler Explorer](https://godbolt.org/). It is the only part that sends code anywhere.
-- **Saves as you go**, and looks like VS Code.
+- **Looks like VS Code, and saves nothing.** Your code, cases and settings last until you close or reload the page.
 
 | Keys | Action |
 | --- | --- |
@@ -36,7 +36,7 @@ The first start takes about a minute, because it precompiles the standard header
 | --- | --- |
 | `npm run lint` and `npm run typecheck` | Run oxlint and TypeScript |
 | `npm test` | Unit tests in Node, some of which compile real programs |
-| `npm run test:browser` | Tests the judge, the compiler, clangd and saving in Chromium |
+| `npm run test:browser` | Tests the judge, the compiler and clangd in Chromium |
 | `npm run test:e2e` | Builds the site and drives it with Playwright |
 | `npm run bench` | Times the programs in `bench/` against native `g++ -O2` |
 
@@ -48,7 +48,7 @@ The code is in four layers, and `npm test` fails if one imports from a layer it 
 | --- | --- |
 | `src/core/` | Plain logic with no browser APIs, shared by everything else |
 | `src/workers/` | Clang, clangd, and running one program |
-| `src/services/` | State, saving, the judge and the terminal's shell |
+| `src/services/` | State, the judge and the terminal's shell |
 | `src/ui/` | React components |
 
 [How it works](docs/how-it-works.md) explains the design and the reasons for it.

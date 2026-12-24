@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { openProblem, test } from './support';
 
-const PROBLEM = { source: 'int main() {}\n', tests: [{ id: 'a', input: '1', expected: '1' }] };
+const PROBLEM = { source: 'int main() {}\n', tests: [{ input: '1', expected: '1' }] };
 
 const tabNames = (page: Page) => page.locator('.editor-tab .tab-name').allTextContents();
 const tab = (page: Page, name: string) => page.locator('.editor-tab').filter({ hasText: name });
@@ -47,7 +47,11 @@ test('closing a tab deletes its file, and asks first when there is something in 
 
 test('the Explorer can be turned off, and then every file has a tab', async ({ page }) => {
   const names = ['gen.cpp', ...Array.from({ length: 15 }, (_, i) => `in${i + 1}`)];
-  await openProblem(page, { ...PROBLEM, files: Object.fromEntries(names.map((name) => [name, '1\n'])) });
+  await openProblem(page, PROBLEM);
+  await page.locator('.xterm').click();
+  await page.keyboard.type(names.map((name) => `echo 1 > ${name}`).join('; '));
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.xterm-rows')).toContainText('$ echo 1 > gen.cpp');
   expect(await tabNames(page)).toEqual(['main.cpp']);
   await expect(page.locator('.area-left')).toBeVisible();
 
@@ -59,10 +63,6 @@ test('the Explorer can be turned off, and then every file has a tab', async ({ p
   expect(await page.locator('.tab-name').evaluateAll((all) => all.filter((name) => name.scrollWidth > name.clientWidth).length)).toBe(0);
   await tab(page, 'in7').click();
   expect(await tabNames(page)).toEqual(['main.cpp', ...names]);
-
-  await page.reload();
-  await expect(tab(page, 'in7')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('.area-left')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('checkbox', { name: /^Explorer/ }).check();

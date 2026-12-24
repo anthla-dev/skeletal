@@ -113,13 +113,11 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
           <h2 id="settings-title">Settings</h2>
           <button type="button" className="ghost" onClick={onClose}>Done</button>
         </header>
+        <p className="settings-note">Settings last until you close or reload the page.</p>
 
         <section className="settings-group" aria-labelledby="settings-problem">
           <GroupHead id="settings-problem" title="This problem" isDefault={settingsAreDefault(problem)} onReset={workspace.resetSettings} what="limits and output check" />
-          <p className="settings-note">
-            Saved in this browser with your code and cases. Time limit up to {LIMITS.maxTimeMs.toLocaleString()} ms,
-            memory limit up to {LIMITS.maxMemoryMb} MB.
-          </p>
+          <p className="settings-note">Time limit up to {LIMITS.maxTimeMs.toLocaleString()} ms, memory limit up to {LIMITS.maxMemoryMb} MB.</p>
           <div className="fields">
             <label htmlFor="set-time">Time limit</label>
             <NumberField id="set-time" value={problem.timeLimitMs} min={LIMITS.minTimeMs} max={LIMITS.maxTimeMs} step={100} unit="ms"
@@ -144,7 +142,7 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
 
         <section className="settings-group" aria-labelledby="settings-editor">
           <GroupHead id="settings-editor" title="Editor" isDefault={samePrefs(prefs, DEFAULT_PREFS)} onReset={resetEditor} what="editor settings" />
-          <p className="settings-note">Remembered in this browser. The defaults are VS Code’s.</p>
+          <p className="settings-note">The defaults are VS Code’s.</p>
           <label className="check">
             <input type="checkbox" checked={prefs.autocomplete}
               onChange={(e) => onPrefsChange({ autocomplete: e.target.checked })} />
@@ -170,7 +168,7 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
               onChange={(e) => onPrefsChange({ clangd: e.target.checked })} />
             Code intelligence with clangd: completions, hover and go to definition
           </label>
-          {prefs.clangd && <p className="settings-note">Downloads 22 MB the first time. Each time the page opens, clangd takes about 20 s to read the standard headers, and runs are slower until it has settled, about 15 s after that.</p>}
+          {prefs.clangd && <p className="settings-note">Downloads 22 MB the first time. clangd then takes about 20 s to read the standard headers, and runs are slower until it has settled, about 15 s after that.</p>}
           <div className="fields">
             <span className="field-label" id="set-tab-label">Tab size</span>
             <div className="choices" role="radiogroup" aria-labelledby="set-tab-label">
@@ -205,7 +203,7 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
           <GroupHead id="settings-layout" title="Panels" isDefault={allEnabled(views) && sameLayout(layout, defaultLayout(window.innerWidth))}
             onReset={workspace.resetPanels} what="panels and their layout" />
           <p className="settings-note">
-            Remembered in this browser. Turn off the panels you don’t use; the editor always stays.
+            Turn off the panels you don’t use; the editor always stays.
             Drag a panel’s tab to move it between the left, right and bottom, or right-click it. The arrow on each one folds it away.
           </p>
           {VIEWS.map((view) => (

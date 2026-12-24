@@ -40,10 +40,10 @@ const FACTS: { title: string; text: ReactNode; href: string; more: string }[] = 
     more: 'How the speed compares',
   },
   {
-    title: 'Your code stays with you',
-    text: 'Compiling, running and checking all happen in your browser. Only the terminal sends code away, to Compiler Explorer.',
-    href: '#sent',
-    more: 'What leaves your computer',
+    title: 'Nothing is saved',
+    text: 'Your code and cases are gone once you close or reload the page, so download what you need. Only the terminal sends code anywhere.',
+    href: '#privacy',
+    more: 'Saving and privacy',
   },
   {
     title: 'Run uses Clang, not GCC',

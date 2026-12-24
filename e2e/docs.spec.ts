@@ -32,7 +32,7 @@ async function exampleCode(page: Page, name: string) {
 }
 
 test('Docs opens a tab of its own, which closes on the way back to the editor', async ({ page, context }) => {
-  await openProblem(page, { source: SUM, tests: [{ id: 'a', input: '1\n5', expected: '5' }] });
+  await openProblem(page, { source: SUM, tests: [{ input: '1\n5', expected: '5' }] });
   const [docs] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'Docs' }).click()]);
   await expect(docs.getByRole('heading', { level: 1 })).toHaveText('Skeletal documentation');
   await tabs(docs).getByRole('link', { name: 'Terminal' }).click();
@@ -40,7 +40,6 @@ test('Docs opens a tab of its own, which closes on the way back to the editor', 
   const closed = docs.waitForEvent('close');
   await docs.getByRole('link', { name: 'Open the editor' }).click().catch(() => undefined);
   await closed;
-  await expect(page.locator('.save-warning')).toHaveCount(0);
   await expect(page.locator('.editor .view-lines')).toHaveText(/main/);
 });
 
@@ -87,14 +86,14 @@ test('Copy puts the g++ command on the clipboard', async ({ page, context, brows
 
 test('the generator on the page makes a new input each round, until one breaks main.cpp', async ({ page }) => {
   const files = { 'gen.cpp': await exampleCode(page, 'gen.cpp'), 'brute.cpp': SUM };
-  await openProblem(page, { source: IGNORES_SEVENS, tests: [{ id: 'a', input: '1\n5', expected: '5' }], files });
+  await openProblem(page, { source: IGNORES_SEVENS, tests: [{ input: '1\n5', expected: '5' }], files });
   await page.getByRole('button', { name: 'Stress test' }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Stress run [2-9]: Wrong answer/ })).toBeVisible({ timeout: 240_000 });
 });
 
 test('the interactor on the page accepts a binary search and explains why it rejects a slow one', async ({ page }) => {
   const files = { 'interactor.cpp': await exampleCode(page, 'interactor.cpp') };
-  const tests = [{ id: 'a', input: '777', expected: null }];
+  const tests = [{ input: '777' }];
   await openProblem(page, { source: GUESSER, checker: 'interactive', tests, files });
   await runAll(page);
   expect(await verdicts(page)).toEqual(['Accepted']);

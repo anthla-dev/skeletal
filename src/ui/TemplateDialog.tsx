@@ -18,7 +18,7 @@ function TemplateForm({ workspace, onClose }: Omit<Props, 'open'>) {
   const [draft, setDraft] = useState(() => startingCode(prefs));
   const tooLong = draft.length > LIMITS.templateChars;
 
-  const save = () => {
+  const apply = () => {
     workspace.updatePrefs({ template: draft === defaultValue ? null : draft });
     onClose();
   };
@@ -28,13 +28,13 @@ function TemplateForm({ workspace, onClose }: Omit<Props, 'open'>) {
       <header className="settings-head">
         <h2 id="template-title">Starting template</h2>
       </header>
-      <p className="settings-note">New problems start with this code.</p>
+      <p className="settings-note">New problems start with this code until you close or reload the page.</p>
       <div className="template-editor">
         <TemplateEditor value={draft} prefs={prefs} onChange={setDraft} />
       </div>
       {tooLong && (
         <p className="template-error" role="alert">
-          The template is {draft.length.toLocaleString()} characters. Shorten it to {LIMITS.templateChars.toLocaleString()} or fewer to save it.
+          The template is {draft.length.toLocaleString()} characters. Shorten it to {LIMITS.templateChars.toLocaleString()} or fewer to use it.
         </p>
       )}
       <footer className="template-actions">
@@ -43,7 +43,7 @@ function TemplateForm({ workspace, onClose }: Omit<Props, 'open'>) {
         </button>
         <span className="spacer" />
         <button type="button" className="ghost" onClick={onClose}>Cancel</button>
-        <button type="button" className="run" onClick={save} disabled={tooLong}>Save</button>
+        <button type="button" className="run" onClick={apply} disabled={tooLong}>Use template</button>
       </footer>
     </div>
   );
