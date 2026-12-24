@@ -28,6 +28,8 @@ const FINDERS: Record<string, Finder> = {
   '.gitignore': hashes,
   '.npmrc': hashes,
   _headers: hashes,
+  functional: slashes,
+  type_traits: slashes,
   '.html': markup,
   '.md': markup,
   '.png': none,

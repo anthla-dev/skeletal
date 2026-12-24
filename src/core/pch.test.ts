@@ -18,6 +18,12 @@ describe('startsWithStandardHeaders', () => {
     expect(startsWithStandardHeaders('#include "mytestlib.h"\n')).toBe(false);
   });
 
+  it('accepts pb_ds first, which doesn’t change the standard headers', () => {
+    expect(startsWithStandardHeaders('#include <ext/pb_ds/assoc_container.hpp>\n#include <bits/stdc++.h>\n')).toBe(true);
+    expect(startsWithStandardHeaders('#include <bits/extc++.h>\n')).toBe(true);
+    expect(startsWithStandardHeaders('#include <ext/rope>\n')).toBe(false);
+  });
+
   it('refuses anything that could change what the header means', () => {
     expect(startsWithStandardHeaders('#define _GLIBCXX_DEBUG\n#include <bits/stdc++.h>\n')).toBe(false);
     expect(startsWithStandardHeaders('#pragma GCC optimize("O3")\n#include <bits/stdc++.h>\n')).toBe(false);

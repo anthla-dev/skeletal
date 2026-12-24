@@ -1,0 +1,12 @@
+#pragma once
+#include <functional>
+#include <type_traits>
+namespace std::tr1 {
+template <class T>
+struct hash {
+  size_t operator()(const T& value) const {
+    if constexpr (is_integral_v<T>) return static_cast<size_t>(value);
+    else return std::hash<T>()(value);
+  }
+};
+}

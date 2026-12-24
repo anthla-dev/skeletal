@@ -48,6 +48,10 @@ describe('clangd, the real one, in this browser', () => {
       clangd.change(code(SOURCE.replace('int y = ;', 'int y = bitset<9>(4)._Find_first();')));
       await expect.poll(() => published.at(-1)!.version, { timeout: 60_000, interval: 100 }).toBe(clangd.version());
       expect(published.at(-1)!.diagnostics.filter((d) => d.severity === 1)).toEqual([]);
+
+      clangd.change(code(`#include <ext/pb_ds/assoc_container.hpp>\n${SOURCE.replace('int y = ;', '__gnu_pbds::gp_hash_table<int, int> h; int y = h[1];')}`));
+      await expect.poll(() => published.at(-1)!.version, { timeout: 60_000, interval: 100 }).toBe(clangd.version());
+      expect(published.at(-1)!.diagnostics.filter((d) => d.severity === 1)).toEqual([]);
     } finally {
       clangd.stop();
     }

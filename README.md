@@ -66,4 +66,4 @@ Every push to `main` is tested, deployed to Cloudflare Pages and checked there, 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), except for what the build downloads: Clang and clangd (Apache 2.0 with LLVM exceptions), `testlib.h` (MIT), and `pb_ds` from GCC (GPL 3 with the GCC Runtime Library Exception, which lets a program that includes it have any license).

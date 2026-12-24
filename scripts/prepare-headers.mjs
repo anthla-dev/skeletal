@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
@@ -29,20 +31,61 @@ const HEADERS = {
   },
 };
 
+const GCC = 'https://github.com/gcc-mirror/gcc.git';
+const GCC_14_2 = '04696df09633baf97cdbbdd6e9929b9d472161d3';
+const PB_DS = 'libstdc++-v3/include/ext';
+const LICENSES = ['COPYING3', 'COPYING.RUNTIME'];
+const STAND_INS = join('scripts', 'pb_ds');
+
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
-async function download(url) {
+function readFolder(folder) {
+  return Object.fromEntries(readdirSync(folder, { withFileTypes: true }).map((entry) => {
+    const path = join(folder, entry.name);
+    return [entry.name, entry.isDirectory() ? readFolder(path) : readFileSync(path, 'utf8')];
+  }));
+}
+
+async function retry(what, action) {
   for (let attempt = 1; ; attempt++) {
     try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return Buffer.from(await res.arrayBuffer());
+      return await action();
     } catch (err) {
-      if (attempt === ATTEMPTS) throw new Error(`could not download ${url}`, { cause: err });
+      if (attempt === ATTEMPTS) throw new Error(`could not download ${what}`, { cause: err });
       await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
     }
   }
 }
+
+const download = (url) => retry(url, async () => {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return Buffer.from(await res.arrayBuffer());
+});
+
+const downloadPbds = () => retry(GCC, () => {
+  const folder = mkdtempSync(join(tmpdir(), 'pb_ds-'));
+  const git = (...args) => execFileSync('git', ['-C', folder, '-c', 'core.autocrlf=false', '-c', 'gc.auto=0', ...args], { stdio: ['ignore', 'ignore', 'inherit'] });
+  try {
+    git('init', '--quiet');
+    git('remote', 'add', 'origin', GCC);
+    git('fetch', '--quiet', '--depth=1', '--filter=blob:none', 'origin', GCC_14_2);
+    git('sparse-checkout', 'set', '--no-cone', `/${PB_DS}/pb_ds/`, `/${PB_DS}/typelist.h`, ...LICENSES.map((name) => `/${name}`));
+    git('checkout', '--quiet', GCC_14_2);
+    return { ext: readFolder(join(folder, PB_DS)), licenses: Object.fromEntries(LICENSES.map((name) => [name, readFileSync(join(folder, name), 'utf8')])) };
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+function save(target, text) {
+  writeFileSync(`${target}.tmp`, gzipSync(text, { level: 9 }));
+  renameSync(`${target}.tmp`, target);
+}
+
+const dropOlder = (base, name) => {
+  for (const old of readdirSync(out)) if (old.startsWith(`${base}-`) && old !== `${name}.bin`) rmSync(join(out, old));
+};
 
 mkdirSync(out, { recursive: true });
 const files = {};
@@ -58,10 +101,19 @@ for (const [name, { url, sha256: expected, edits }] of Object.entries(HEADERS)) 
       if (!from.test(text)) throw new Error(`${name} has nothing that matches ${from}`);
       text = text.replace(from, to);
     }
-    writeFileSync(`${target}.tmp`, gzipSync(text, { level: 9 }));
-    renameSync(`${target}.tmp`, target);
+    save(target, text);
   }
-  for (const old of readdirSync(out)) if (old.startsWith(`${base}-`) && old !== `${files[name]}.bin`) rmSync(join(out, old));
+  dropOlder(base, files[name]);
 }
+
+const standIns = readFolder(STAND_INS);
+files.pb_ds = `pb_ds-${sha256(JSON.stringify([GCC_14_2, standIns])).slice(0, 16)}.json`;
+const bundle = join(out, `${files.pb_ds}.bin`);
+if (!existsSync(bundle)) {
+  const { ext, licenses } = await downloadPbds();
+  save(bundle, JSON.stringify({ ...standIns, ext: { ...ext, ...standIns.ext }, ...licenses }));
+}
+dropOlder('pb_ds', files.pb_ds);
+
 writeFileSync(join(out, 'headers.json'), JSON.stringify(files));
 console.log(`headers ready in ${out}: ${Object.keys(files).join(', ')}`);

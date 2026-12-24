@@ -13,4 +13,4 @@ runs:
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: public/clang
-        key: clang-${{ hashFiles('node_modules/@yowasp/clang/package.json', 'src/workers/stdc++.h', 'src/workers/fast-io.*', 'scripts/bitset.ts', 'scripts/prepare-clang.mjs', 'scripts/prepare-headers.mjs') }}
+        key: clang-${{ hashFiles('node_modules/@yowasp/clang/package.json', 'src/workers/stdc++.h', 'src/workers/fast-io.*', 'scripts/bitset.ts', 'scripts/prepare-clang.mjs', 'scripts/prepare-headers.mjs', 'scripts/pb_ds/**') }}

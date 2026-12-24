@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { codeOf, includedFiles, sameCode, sameFiles, needsTestlib } from './includes';
+import { codeOf, includedFiles, includesPbds, needsTestlib, sameCode, sameFiles } from './includes';
 import { freshProblem } from './problem';
 
 describe('the files a program includes', () => {
@@ -11,6 +11,13 @@ describe('the files a program includes', () => {
 
   it('never include a name that only objects have', () => {
     expect(includedFiles('#include "constructor"\n#include "toString"\n', {})).toEqual({});
+  });
+
+  it('can call for pb_ds, in any of them', () => {
+    expect(includesPbds('#include <bits/stdc++.h>\n#include <ext/pb_ds/assoc_container.hpp>\n', {})).toBe(true);
+    expect(includesPbds('  # include <bits/extc++.h>\n', {})).toBe(true);
+    expect(includesPbds('#include "tree.h"\n', { 'tree.h': '#include <ext/pb_ds/tree_policy.hpp>\n' })).toBe(true);
+    expect(includesPbds('// #include <ext/pb_ds/tree_policy.hpp>\n#include <ext/rope>\n', {})).toBe(false);
   });
 
   it('can call for testlib.h, in any of them, unless the problem has its own', () => {

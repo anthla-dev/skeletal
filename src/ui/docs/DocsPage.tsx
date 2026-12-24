@@ -49,7 +49,7 @@ const FACTS: { title: string; text: ReactNode; href: string; more: string }[] = 
   },
   {
     title: 'Run uses Clang, not GCC',
-    text: 'pb_ds and exceptions don’t work there. The terminal has real g++ for a second opinion.',
+    text: 'Exceptions don’t work there, and size_t has 32 bits. The terminal has real g++ for a second opinion.',
     href: '#codeforces',
     more: 'All the differences',
   },

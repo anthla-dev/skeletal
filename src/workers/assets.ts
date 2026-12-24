@@ -19,4 +19,10 @@ export async function unpack(url: string, init?: RequestInit, headers: Record<st
   return new Response(gz ? (raw.pipeThrough(new DecompressionStream('gzip') as never) as ReadableStream) : raw, { headers });
 }
 
+export type Folder = { [name: string]: Folder | string };
+
 export const unpackBytes = async (url: string, init?: RequestInit) => new Uint8Array(await (await unpack(url, init)).arrayBuffer());
+
+export async function pbdsHeaders(): Promise<Folder> {
+  return JSON.parse(new TextDecoder().decode(await unpackBytes(`${CLANG_FILES}${__HEADERS__.pb_ds}`))) as Folder;
+}

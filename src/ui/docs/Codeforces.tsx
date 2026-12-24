@@ -21,7 +21,7 @@ export function Codeforces() {
       <Table head={['What', 'Run', 'Codeforces']}>
         <Difference what="Compiler" here={`${CLANG}, with LLVM’s libc++`} there="GCC 13.2 for C++20 and 14.2 for C++23, in December 2026" />
         <Difference what={<><code>try</code> and <code>catch</code></>} here="Don’t compile" there="Work" />
-        <Difference what={<code>&lt;ext/pb_ds&gt;</code>} here="Missing" there="Works" />
+        <Difference what={<code>&lt;ext/rope&gt;</code>} here={<>Missing. <code>&lt;ext/pb_ds&gt;</code> works.</>} there="Works" />
         <Difference what={<code>size_t</code>} here={<>32 bits, so <code>v.size() * v.size()</code> can overflow</>} there="64 bits" />
         <Difference what="AVX instructions" here={<><code>&lt;immintrin.h&gt;</code> doesn’t compile. The pragmas are ignored.</>} there="Work" />
         <Difference what="Recursion" here="Over a million simple calls, but only about 10,000 in a browser from before mid-2026" there="256 MB of stack" />

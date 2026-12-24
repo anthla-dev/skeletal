@@ -169,6 +169,51 @@
       }
     ]
   },
+  "order-statistics c++23": {
+    "gcc": "14.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "3 3 1 10\nset 3: 1 3 5\n3 5 1\n1 4 4\nmany 4: 2 4 4 7\nc 2 3\nleft 2: 1 3\nright 1: 5\njoined 3: 1 3 5\n500 250\n133334 100023641651 66512\n"
+      }
+    ]
+  },
+  "order-statistics c++20": {
+    "gcc": "13.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "3 3 1 10\nset 3: 1 3 5\n3 5 1\n1 4 4\nmany 4: 2 4 4 7\nc 2 3\nleft 2: 1 3\nright 1: 5\njoined 3: 1 3 5\n500 250\n133334 100023641651 66512\n"
+      }
+    ]
+  },
+  "pb-ds-hash c++23": {
+    "gcc": "14.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "gp 49851 21 151348349 1\ncc 49851 21 151348349 1\n9 3 0 10\n0=0 35=7 5=1 40=8 10=2 45=9 15=3 16=0 25=5 30=6 0 -3 -6 7 -9 4 1 -2 -5 8 -8 5 2 -1 -4 -7 6 3 \n1101 1\n4096 1000 961\n221 4\n"
+      }
+    ]
+  },
+  "pb-ds-heaps c++23": {
+    "gcc": "14.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "738013905 738013905 738013905 738013905\n9 3\npairing 9 0: 0 2 3 4 6 6 8 9 \nbinary 9 0: 2 3 4 6 6 8 9 12 \nthin 9 0: 2 3 4 6 6 8 9 12 \nbinomial 9 0: 0 2 3 4 6 6 8 9 \nrc 9 0: 0 2 3 4 6 6 8 9 \n"
+      }
+    ]
+  },
+  "pb-ds-trie c++23": {
+    "gcc": "14.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "sun sunday sung 6\n0 249063 500500\n"
+      }
+    ]
+  },
   "mt19937 c++23": {
     "gcc": "14.2.0",
     "runs": [
@@ -489,15 +534,6 @@
       {
         "ends": "exit 0",
         "stdout": "12 invalid stoi \n"
-      }
-    ]
-  },
-  "order-statistics c++23": {
-    "gcc": "14.2.0",
-    "runs": [
-      {
-        "ends": "exit 0",
-        "stdout": "2 5 4\n49 21\n"
       }
     ]
   },

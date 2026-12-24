@@ -1,6 +1,6 @@
 const PCH_PATH = 'bits/stdc++.h.pch';
 
-const STANDARD_HEADERS = /^#[ \t]*include[ \t]*(?:<bits\/stdc\+\+\.h>|[<"](?:\.\/)?testlib\.h[>"])/;
+const STANDARD_HEADERS = /^#[ \t]*include[ \t]*(?:<bits\/(?:std|ext)c\+\+\.h>|<ext\/pb_ds\/|[<"](?:\.\/)?testlib\.h[>"])/;
 const SPLICED = /\\[ \t\r]*$/;
 
 export function startsWithStandardHeaders(source: string): boolean {

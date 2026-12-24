@@ -1,0 +1,17 @@
+#pragma once
+#include <type_traits>
+namespace std::tr1 {
+using std::false_type;
+using std::integral_constant;
+using std::is_base_of;
+using std::is_const;
+using std::is_fundamental;
+using std::is_member_object_pointer;
+using std::is_member_pointer;
+using std::is_pointer;
+using std::is_reference;
+using std::is_same;
+using std::remove_const;
+using std::remove_reference;
+using std::true_type;
+}

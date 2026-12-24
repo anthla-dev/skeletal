@@ -47,6 +47,11 @@ export const CORPUS: Program[] = [
   plain('lg'),
   plain('int128'),
   plain('find-first'),
+  plain('order-statistics'),
+  older(plain('order-statistics')),
+  plain('pb-ds-hash'),
+  plain('pb-ds-heaps'),
+  plain('pb-ds-trie'),
   plain('mt19937'),
   plain('unordered'),
   plain('language', '6'),
@@ -74,6 +79,5 @@ export const CORPUS: Program[] = [
   differs('size-product', 'WA', 'size_t has 32 bits in WebAssembly'),
   differs('long-double-digits', 'WA', 'long double has 113 bits of precision here and 64 with GCC'),
   differs('exceptions', 'CE', 'Run compiles without exceptions'),
-  differs('order-statistics', 'CE', 'pb_ds comes with GCC only'),
   differs('avx2', 'CE', 'WebAssembly has no AVX instructions'),
 ];

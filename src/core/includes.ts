@@ -35,6 +35,10 @@ export const includesTestlib = (source: string, files: Files) => [source, ...Obj
 
 export const needsTestlib = (source: string, files: Files) => fileText(files, 'testlib.h') === undefined && includesTestlib(source, files);
 
+const PB_DS = /^[ \t]*#[ \t]*include[ \t]*[<"](?:ext\/pb_ds\/|bits\/extc\+\+\.h[>"])/m;
+
+export const includesPbds = (source: string, files: Files) => [source, ...Object.values(files)].some((text) => PB_DS.test(text));
+
 export const codeOf = ({ source, std, files }: Problem): Code => ({ source, std, files: includedFiles(source, files) });
 
 export const sameCode = (a: Code | null, b: Code | null) =>
