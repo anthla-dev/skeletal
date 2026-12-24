@@ -1,21 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Files } from '../core/files';
+import type { Standard } from '../core/problem';
 import { PAUSE_MS, createLiveCheck } from './live-check';
 
 const fake = vi.hoisted(() => ({
-  checks: [] as { source: string; args: string[]; cancelled: boolean; finish: (result: unknown) => void }[],
+  checks: [] as { source: string; args: string[]; files: unknown; cancelled: boolean; finish: (result: unknown) => void }[],
 }));
 
 vi.mock('./compiler', () => ({
-  check: (source: string, args: string[]) => {
+  check: (source: string, args: string[], files: unknown) => {
     let finish: (result: unknown) => void = () => {};
     const result = new Promise((resolve) => { finish = resolve; });
-    const job = { source, args, cancelled: false, finish };
+    const job = { source, args, files, cancelled: false, finish };
     fake.checks.push(job);
     return { result, cancel: () => { job.cancelled = true; } };
   },
 }));
 
 const log = (line: number, what: string) => `main.cpp:${line}:5: error: ${what}\n`;
+const code = (source: string, std: Standard, files: Files = {}) => ({ source, std, files });
 const ran = (text: string, ms = 150) => ({ ok: false, log: text, ms, reason: null });
 
 function setup() {
@@ -38,9 +41,9 @@ afterEach(() => vi.useRealTimers());
 describe('createLiveCheck', () => {
   it('waits for a pause in typing and checks only the latest code', async () => {
     const { live, reports } = setup();
-    live.edited('a', 'c++23');
+    live.edited(code('a', 'c++23'));
     vi.advanceTimersByTime(PAUSE_MS - 100);
-    live.edited('ab', 'c++23');
+    live.edited(code('ab', 'c++23'));
     vi.advanceTimersByTime(PAUSE_MS - 100);
     expect(fake.checks).toHaveLength(0);
     vi.advanceTimersByTime(100);
@@ -54,9 +57,9 @@ describe('createLiveCheck', () => {
 
   it('drops a result for code that changed while it was checked, then checks again', async () => {
     const { live, reports } = setup();
-    live.edited('a', 'c++23');
+    live.edited(code('a', 'c++23'));
     vi.advanceTimersByTime(PAUSE_MS);
-    live.edited('ab', 'c++23');
+    live.edited(code('ab', 'c++23'));
     vi.advanceTimersByTime(PAUSE_MS * 4);
     expect(fake.checks).toHaveLength(1);
     fake.checks[0]!.finish(ran(log(1, 'old')));
@@ -71,11 +74,11 @@ describe('createLiveCheck', () => {
 
   it('waits as long as the last check took before starting another', async () => {
     const { live } = setup();
-    live.edited('a', 'c++23');
+    live.edited(code('a', 'c++23'));
     vi.advanceTimersByTime(PAUSE_MS);
     fake.checks[0]!.finish(ran('', 3000));
     await settle();
-    live.edited('b', 'c++23');
+    live.edited(code('b', 'c++23'));
     vi.advanceTimersByTime(2999);
     expect(fake.checks).toHaveLength(1);
     vi.advanceTimersByTime(1);
@@ -84,19 +87,19 @@ describe('createLiveCheck', () => {
 
   it('checks again when only the standard changes', () => {
     const { live } = setup();
-    live.edited('a', 'c++23');
+    live.edited(code('a', 'c++23'));
     vi.advanceTimersByTime(PAUSE_MS);
-    live.edited('a', 'c++20');
+    live.edited(code('a', 'c++20'));
     expect(fake.checks.map((c) => c.args.find((a) => a.startsWith('-std=')))).toEqual(['-std=c++23']);
   });
 
   it('stays quiet while a run is going and catches up afterwards', async () => {
     const { live } = setup();
-    live.edited('a', 'c++23');
+    live.edited(code('a', 'c++23'));
     vi.advanceTimersByTime(PAUSE_MS);
     live.hold(true);
     expect(fake.checks[0]!.cancelled).toBe(true);
-    live.edited('ab', 'c++23');
+    live.edited(code('ab', 'c++23'));
     vi.advanceTimersByTime(PAUSE_MS * 10);
     expect(fake.checks).toHaveLength(1);
     live.hold(false);
@@ -106,8 +109,8 @@ describe('createLiveCheck', () => {
 
   it('skips code a run has already compiled', () => {
     const { live } = setup();
-    live.edited('a', 'c++23');
-    live.known('a', 'c++23');
+    live.edited(code('a', 'c++23'));
+    live.known(code('a', 'c++23'));
     vi.advanceTimersByTime(PAUSE_MS * 4);
     expect(fake.checks).toHaveLength(0);
   });
@@ -115,7 +118,7 @@ describe('createLiveCheck', () => {
   it('does nothing when turned off, and checks the current code when turned back on', () => {
     const { live } = setup();
     live.enable(false);
-    live.edited('a', 'c++23');
+    live.edited(code('a', 'c++23'));
     vi.advanceTimersByTime(PAUSE_MS * 4);
     expect(fake.checks).toHaveLength(0);
     live.enable(true);
@@ -125,11 +128,11 @@ describe('createLiveCheck', () => {
 
   it('keeps the old marks when the compiler fails or the check is skipped', async () => {
     const { live, reports } = setup();
-    live.edited('a', 'c++23');
+    live.edited(code('a', 'c++23'));
     vi.advanceTimersByTime(PAUSE_MS);
     fake.checks[0]!.finish({ ok: false, log: '', ms: 10, reason: 'the compiler worker crashed' });
     await settle();
-    live.edited('b', 'c++23');
+    live.edited(code('b', 'c++23'));
     vi.advanceTimersByTime(PAUSE_MS);
     fake.checks[1]!.finish(null);
     await settle();

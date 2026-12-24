@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { caseTab } from '../core/case-text';
+import type { Code } from '../core/includes';
 import { defaultLayout, isVisible, moveView } from '../core/layout';
 import { defaultTemplate, startPosition } from '../core/prefs';
 import type { CompileResult, RunEvent } from '../core/run';
@@ -19,7 +20,7 @@ const fake = vi.hoisted(() => ({
   }[],
   live: {
     calls: [] as string[],
-    report: (_checked: { source: string; std: string; diagnostics: unknown[] }) => {},
+    report: (_checked: { source: string; std: string; files: object; diagnostics: unknown[] }) => {},
   },
 }));
 
@@ -27,8 +28,8 @@ vi.mock('./live-check', () => ({
   createLiveCheck: (report: typeof fake.live.report) => {
     fake.live.report = report;
     return {
-      edited: (source: string, std: string) => fake.live.calls.push(`edited ${source} ${std}`),
-      known: (source: string, std: string) => fake.live.calls.push(`known ${source} ${std}`),
+      edited: ({ source, std, files }: Code) => fake.live.calls.push(['edited', source, std, ...Object.keys(files)].join(' ')),
+      known: ({ source, std, files }: Code) => fake.live.calls.push(['known', source, std, ...Object.keys(files)].join(' ')),
       hold: (busy: boolean) => fake.live.calls.push(`hold ${busy}`),
       enable: (on: boolean) => fake.live.calls.push(`enable ${on}`),
     };
@@ -53,12 +54,12 @@ vi.mock('./stress', () => ({
 }));
 
 vi.mock('./clangd', () => ({
-  startClangd: (std: string, source: string, on: (typeof fake.clangd)[number]['on']) => {
+  startClangd: ({ std, source }: Code, on: (typeof fake.clangd)[number]['on']) => {
     const c = { std, source, calls: [] as string[], version: 1, stopped: false, on };
     fake.clangd.push(c);
     return {
       version: () => c.version,
-      change: (text: string) => { c.version++; c.calls.push(`change ${text}`); },
+      change: (code: Code) => { c.version++; c.calls.push(['change', code.source, ...Object.values(code.files)].join(' ')); },
       standard: (next: string) => c.calls.push(`standard ${next}`),
       completion: async (line: number, column: number, trigger: string | null) => ({ asked: `completion ${line}:${column} ${trigger}` }),
       hover: async () => ({ asked: 'hover' }),
@@ -323,9 +324,9 @@ describe('workspace', () => {
     w.updateCase(w.problem.get().tests[0]!.id, { input: '1' });
     w.edit({ std: 'c++20' });
     expect(fake.live.calls.slice(1)).toEqual(['edited int x = ; c++23', 'edited int x = ; c++20']);
-    fake.live.report({ source: 'int x = ;', std: 'c++23', diagnostics: [error] });
+    fake.live.report({ source: 'int x = ;', std: 'c++23', files: {}, diagnostics: [error] });
     expect(w.diagnostics.get()).toEqual([]);
-    fake.live.report({ source: 'int x = ;', std: 'c++20', diagnostics: [error] });
+    fake.live.report({ source: 'int x = ;', std: 'c++20', files: {}, diagnostics: [error] });
     expect(w.diagnostics.get()).toEqual([error]);
 
     fake.live.calls = [];
@@ -346,6 +347,29 @@ describe('workspace', () => {
     expect(fake.live.calls.at(-1)).toBe('enable false');
     w.newProblem();
     expect(w.diagnostics.get()).toEqual([]);
+  });
+
+  it('checks again when a file that main.cpp includes changes, but not for other files', () => {
+    const w = createWorkspace();
+    const error = { file: 'in1', line: 2, column: 1, severity: 'error' as const, message: 'expected expression' };
+    w.updatePrefs({ clangd: true });
+    w.edit({ source: '#include "in1"' });
+    fake.live.calls = [];
+    w.newFile();
+    w.write('in1', 'int a;');
+    w.newFile();
+    w.write('in2', 'not included');
+    expect(fake.live.calls).toEqual(['edited #include "in1" c++23 in1', 'edited #include "in1" c++23 in1']);
+    expect(fake.clangd[0]!.calls).toEqual(['change #include "in1"', 'change #include "in1" ', 'change #include "in1" int a;']);
+    fake.live.report({ source: '#include "in1"', std: 'c++23', files: { in1: 'int b;' }, diagnostics: [error] });
+    expect(w.diagnostics.get()).toEqual([]);
+    fake.live.report({ source: '#include "in1"', std: 'c++23', files: { in1: 'int a;' }, diagnostics: [error] });
+    expect(w.diagnostics.get()).toEqual([error]);
+    w.jumpTo(2, 'in1');
+    expect([w.tabs.get().active, w.editor.get().reveal]).toEqual(['in1', { line: 2 }]);
+    w.deleteFile('in1');
+    w.jumpTo(2, 'in1');
+    expect(w.tabs.get().active).not.toBe('in1');
   });
 
   it('stress tests: shows progress, turns a failing input into a case and runs it, and stops on request', () => {

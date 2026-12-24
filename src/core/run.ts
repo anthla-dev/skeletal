@@ -1,4 +1,4 @@
-import type { Diagnostic } from './diagnostics';
+import { placeOf, type Diagnostic } from './diagnostics';
 import type { TestCase } from './problem';
 import type { Verdict } from './verdicts';
 
@@ -140,5 +140,5 @@ export function runningCase(state: RunState): { number: number; total: number } 
 export function compileFailure(compile: CompileResult | null): string | null {
   if (!compile || compile.ok) return null;
   const firstError = compile.diagnostics.find((d) => d.severity === 'error');
-  return firstError ? `Line ${firstError.line}: ${firstError.message}` : compile.reason;
+  return firstError ? `${placeOf(firstError)}: ${firstError.message}` : compile.reason;
 }

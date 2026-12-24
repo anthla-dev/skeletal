@@ -169,7 +169,7 @@ export function App({ workspace }: { workspace: Workspace }) {
                 generation={generation}
                 language={isCpp(active) ? CPP : 'plaintext'}
                 value={textOf(problem, active) ?? ''}
-                markers={active === SOURCE ? markers : NO_MARKERS}
+                markers={markers}
                 lsp={workspace.language}
                 prefs={prefs}
                 reveal={editor.reveal}

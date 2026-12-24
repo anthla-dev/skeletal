@@ -1,3 +1,4 @@
+import { sameFiles, type Code } from '../core/includes';
 import { CLANGD_DIR, CLANGD_FILE, CLANGD_URI, type LspDiagnostic, type LspMessage } from '../core/lsp';
 import type { Standard } from '../core/problem';
 import type { ClangdMessage, ClangdRequest } from '../core/protocol';
@@ -12,6 +13,8 @@ interface Waiting {
   resolve: (result: unknown) => void;
   reject: (error: Error) => void;
 }
+
+const HEADER_PAUSE_MS = 1500;
 
 const CAPABILITIES = {
   textDocument: {
@@ -30,19 +33,21 @@ const database = (std: Standard) => ({
 
 const at = (line: number, column: number) => ({ textDocument: { uri: CLANGD_URI }, position: { line: line - 1, character: column - 1 } });
 
-export function startClangd(std: Standard, source: string, on: Listener) {
+export function startClangd({ std, source, files }: Code, on: Listener) {
   const w = new Worker(new URL('../workers/clangd.worker.ts', import.meta.url), { type: 'module' });
   const waiting = new Map<number, Waiting>();
   let nextId = 0;
   let version = 0;
   let opened = false;
   let text = source;
+  let included = files;
+  let written = files;
+  let headerTimer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
 
-  const send = (message: LspMessage) => {
-    const request: ClangdRequest = { type: 'lsp', message: { jsonrpc: '2.0', ...message } };
-    w.postMessage(request);
-  };
+  const post = (request: ClangdRequest) => w.postMessage(request);
+
+  const send = (message: LspMessage) => post({ type: 'lsp', message: { jsonrpc: '2.0', ...message } });
 
   const fail = (message: string) => {
     if (stopped) return;
@@ -52,6 +57,7 @@ export function startClangd(std: Standard, source: string, on: Listener) {
 
   function stop() {
     stopped = true;
+    clearTimeout(headerTimer);
     w.terminate();
     for (const { reject } of waiting.values()) reject(new Error('clangd stopped'));
     waiting.clear();
@@ -68,6 +74,16 @@ export function startClangd(std: Standard, source: string, on: Listener) {
 
   const notify = (method: string, params: unknown) => {
     if (!stopped) send({ method, params });
+  };
+
+  const update = () => {
+    clearTimeout(headerTimer);
+    const forceRebuild = !sameFiles(included, written);
+    if (forceRebuild) {
+      written = included;
+      post({ type: 'files', files: included });
+    }
+    if (opened) notify('textDocument/didChange', { textDocument: { uri: CLANGD_URI, version: ++version }, contentChanges: [{ text }], ...(forceRebuild && { forceRebuild }) });
   };
 
   w.onmessage = (e: MessageEvent<ClangdMessage>) => {
@@ -88,6 +104,7 @@ export function startClangd(std: Standard, source: string, on: Listener) {
   };
   w.onerror = (e) => fail(e.message || 'the clangd worker crashed');
 
+  post({ type: 'files', files: included });
   request('initialize', {
     processId: null,
     rootUri: `file://${CLANGD_DIR}`,
@@ -102,9 +119,13 @@ export function startClangd(std: Standard, source: string, on: Listener) {
   return {
     version: () => version,
 
-    change(next: string) {
-      text = next;
-      if (opened) notify('textDocument/didChange', { textDocument: { uri: CLANGD_URI, version: ++version }, contentChanges: [{ text }] });
+    change(next: Code) {
+      const onlyHeaders = next.source === text && !sameFiles(next.files, included);
+      text = next.source;
+      included = next.files;
+      if (!onlyHeaders) return update();
+      clearTimeout(headerTimer);
+      headerTimer = setTimeout(update, HEADER_PAUSE_MS);
     },
 
     standard(next: Standard) {

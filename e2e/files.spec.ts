@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { openProblem, test } from './support';
+import { openProblem, runAll, test, verdicts } from './support';
 
 const PROBLEM = { source: 'int main() {}\n', tests: [{ input: '1', expected: '1' }] };
 
@@ -68,4 +68,32 @@ test('the Explorer can be turned off, and then every file has a tab', async ({ p
   await page.getByRole('checkbox', { name: /^Explorer/ }).check();
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('tree', { name: 'Files' })).toBeVisible();
+});
+
+test('Run finds a header from the Explorer, and an error in it leads to its line', async ({ page }) => {
+  await openProblem(page, {
+    source: '#include <bits/stdc++.h>\n#include "lib.h"\nint main() { int x; std::cin >> x; std::cout << twice(x); }\n',
+    tests: [{ input: '4', expected: '8' }],
+    files: { 'lib.h': '#pragma once\ninline int twice(int x) { return 2 * x; }\n' },
+  });
+  await runAll(page);
+  expect(await verdicts(page)).toEqual(['Accepted']);
+  await expect(page.locator('.editor .squiggly-error')).toHaveCount(0);
+
+  await tab(page, 'lib.h').click();
+  await page.locator('.editor .view-line').nth(1).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' int broken = ;');
+  await expect(page.locator('.editor .squiggly-error').first()).toBeVisible();
+  await tab(page, 'main.cpp').click();
+  await expect(code(page)).toContainText('std::cin');
+  await expect(page.locator('.editor .squiggly-error')).toHaveCount(0);
+
+  await runAll(page);
+  expect(await verdicts(page)).toEqual(['Compilation error']);
+  await expect(page.locator('.strip')).toContainText('lib.h, line 2: expected expression');
+  await page.getByRole('button', { name: 'lib.h, line 2' }).click();
+  await expect(tab(page, 'lib.h')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.status-bar')).toContainText('Ln 2');
+  await expect(page.locator('.editor .squiggly-error').first()).toBeVisible();
 });

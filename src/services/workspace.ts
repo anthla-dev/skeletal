@@ -97,7 +97,7 @@ export function createWorkspace() {
       if (active?.token !== token) return;
       if (event.type === 'finished' || event.type === 'failed') active = null;
       if (event.type === 'compiled' && !event.result.ok) showView('output');
-      if (event.type === 'compiled' && !event.result.reason) help.built(p.source, p.std, event.result.diagnostics);
+      if (event.type === 'compiled' && !event.result.reason) help.built(p, event.result.diagnostics);
       run.update((s) => applyRunEvent(s, event));
     });
     active = { token, handle };
@@ -206,8 +206,9 @@ export function createWorkspace() {
       return textOf(problem.get(), tab) ?? text;
     },
 
-    jumpTo(line: number) {
-      tabs.update((t) => openTab(t, SOURCE));
+    jumpTo(line: number, file = SOURCE) {
+      if (file !== SOURCE && fileText(problem.get().files, file) === undefined) return;
+      tabs.set(openTab(shownTabs(), file));
       revealInEditor({ line });
     },
 

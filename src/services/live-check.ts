@@ -1,26 +1,19 @@
 import { parseDiagnostics, type Diagnostic } from '../core/diagnostics';
-import type { Standard } from '../core/problem';
+import { sameCode, type Code } from '../core/includes';
 import { checkArgs } from '../core/toolchain';
 import { check } from './compiler';
 
-interface Target {
-  source: string;
-  std: Standard;
-}
-
-interface Checked extends Target {
+interface Checked extends Code {
   diagnostics: Diagnostic[];
 }
 
 export const PAUSE_MS = 500;
 
-const same = (a: Target | null, b: Target | null) => !!a && !!b && a.source === b.source && a.std === b.std;
-
 export function createLiveCheck(report: (checked: Checked) => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let job: { cancel: () => void } | null = null;
-  let wanted: Target | null = null;
-  let done: Target | null = null;
+  let wanted: Code | null = null;
+  let done: Code | null = null;
   let held = false;
   let on = true;
   let lastMs = 0;
@@ -28,15 +21,15 @@ export function createLiveCheck(report: (checked: Checked) => void) {
   const schedule = () => {
     clearTimeout(timer);
     timer = undefined;
-    if (!on || held || job || !wanted || same(wanted, done)) return;
+    if (!on || held || job || !wanted || sameCode(wanted, done)) return;
     timer = setTimeout(start, Math.max(PAUSE_MS, lastMs));
   };
 
   function start() {
     timer = undefined;
     const target = wanted;
-    if (!on || held || job || !target || same(target, done)) return;
-    const current = check(target.source, checkArgs(target.std));
+    if (!on || held || job || !target || sameCode(target, done)) return;
+    const current = check(target.source, checkArgs(target.std), target.files);
     job = current;
     void current.result.catch(() => null).then((result) => {
       if (job !== current) return;
@@ -44,7 +37,7 @@ export function createLiveCheck(report: (checked: Checked) => void) {
       if (result) {
         lastMs = result.ms;
         done = target;
-        if (!result.reason && same(target, wanted)) report({ ...target, diagnostics: parseDiagnostics(result.log) });
+        if (!result.reason && sameCode(target, wanted)) report({ ...target, diagnostics: parseDiagnostics(result.log, target.files) });
       }
       schedule();
     });
@@ -58,13 +51,13 @@ export function createLiveCheck(report: (checked: Checked) => void) {
   };
 
   return {
-    edited(source: string, std: Standard) {
-      wanted = { source, std };
+    edited(code: Code) {
+      wanted = code;
       schedule();
     },
 
-    known(source: string, std: Standard) {
-      done = { source, std };
+    known(code: Code) {
+      done = code;
       schedule();
     },
 

@@ -1,4 +1,5 @@
 import STDCXX_H from './stdc++.h?raw';
+import { fileText, hasFile, type Files } from '../core/files';
 import { CLANGD_DIR, frameReader, isHeader, type LspMessage } from '../core/lsp';
 import type { ClangdMessage, ClangdRequest } from '../core/protocol';
 import { readTar } from '../core/tar';
@@ -9,6 +10,7 @@ interface FileSystem {
   init: (input: () => null, output: (byte: number) => void, error: (byte: number) => void) => void;
   mkdirTree: (path: string) => void;
   writeFile: (path: string, data: string | Uint8Array) => void;
+  unlink: (path: string) => void;
 }
 
 type Factory = (module: Record<string, unknown>) => Promise<unknown>;
@@ -18,9 +20,23 @@ const ARGS = ['--background-index=false', '--log=error', '--pch-storage=memory',
 const send = (message: ClangdMessage) => post(message);
 
 const inbox: LspMessage[] = [];
+let disk: FileSystem | null = null;
+let wanted: Files = {};
+let written: Files = {};
+
+function writeIncluded() {
+  if (!disk) return;
+  for (const name of Object.keys(written)) if (!hasFile(wanted, name)) disk.unlink(`${CLANGD_DIR}/${name}`);
+  for (const [name, text] of Object.entries(wanted)) if (text !== fileText(written, name)) disk.writeFile(`${CLANGD_DIR}/${name}`, text);
+  written = wanted;
+}
 
 self.onmessage = (e: MessageEvent<ClangdRequest>) => {
   if (e.data.type === 'lsp') inbox.push(e.data.message);
+  else {
+    wanted = e.data.files;
+    writeIncluded();
+  }
 };
 
 function writeAll(fs: FileSystem, files: [string, Uint8Array | string][]) {
@@ -54,6 +70,8 @@ async function boot() {
     preRun: [(module: { FS: FileSystem }) => {
       module.FS.init(() => null, output, () => {});
       writeAll(module.FS, [...headers, [`${CLANGD_DIR}/bits/stdc++.h`, STDCXX_H]]);
+      disk = module.FS;
+      writeIncluded();
     }],
   });
   URL.revokeObjectURL(wasmUrl);
