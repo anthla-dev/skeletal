@@ -37,7 +37,7 @@ export function Codeforces() {
         and the numbers that <code>rand()</code>, <code>shuffle</code> and <code>uniform_int_distribution</code> pick. A solution that depends on these isn’t safe on Codeforces either.
       </p>
       <p><code>long</code> has 32 bits on both, but 64 in the terminal, which runs on Linux. <code>long long</code> has 64 everywhere.</p>
-      <p>Skeletal doesn’t do other languages, importing problems or submitting.</p>
+      <p>Skeletal doesn’t do other languages or submitting.</p>
     </>
   );
 }

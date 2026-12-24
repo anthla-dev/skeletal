@@ -5,6 +5,7 @@ import { useHashTarget } from '../hooks/useHashTarget';
 import { Checkers } from './Checkers';
 import { Codeforces } from './Codeforces';
 import { Editing } from './Editing';
+import { Importing } from './Importing';
 import { Interactive } from './Interactive';
 import { Limits } from './Limits';
 import { Privacy } from './Privacy';
@@ -18,6 +19,7 @@ import { Verdicts } from './Verdicts';
 
 const SECTIONS = [
   { id: 'start', tab: 'Start', title: 'Getting started', Body: Start },
+  { id: 'import', tab: 'Import', title: 'Importing a problem', Body: Importing },
   { id: 'verdicts', tab: 'Verdicts', title: 'Verdicts', Body: Verdicts },
   { id: 'speed', tab: 'Speed', title: 'Speed', Body: Speed },
   { id: 'limits', tab: 'Limits', title: 'Limits', Body: Limits },

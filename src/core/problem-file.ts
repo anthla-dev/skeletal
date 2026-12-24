@@ -1,3 +1,4 @@
+import { problemUrl } from './codeforces';
 import { downloadBase, isFileName, type Files } from './files';
 import { formatBytes, normalizeNewlines, plural } from './format';
 import { isRecord } from './json';
@@ -27,7 +28,7 @@ export const tooBigToSave = (bytes: number) => (bytes <= LIMITS.problemFileBytes
 export function writeProblem(p: Problem): string[] {
   const text = JSON.stringify;
   const between = (i: number) => (i ? ',\n    ' : '\n    ');
-  const settings = { name: p.name, std: p.std, timeLimitMs: p.timeLimitMs, memoryLimitMb: p.memoryLimitMb, checker: p.checker, eps: p.eps, source: p.source };
+  const settings = { name: p.name, url: p.url, std: p.std, timeLimitMs: p.timeLimitMs, memoryLimitMb: p.memoryLimitMb, checker: p.checker, eps: p.eps, source: p.source };
   return [
     `{\n  "kind": ${text(KIND)},\n  "version": ${VERSION},\n`,
     ...Object.entries(settings).map(([key, value]) => `  ${text(key)}: ${text(value)},\n`),
@@ -101,8 +102,10 @@ export function readProblem(contents: string, fresh: Problem): Opened {
     room -= files[name].length;
   }
 
+  const name = cut(setting(data.name, isText, fresh.name), LIMITS.nameChars);
   const problem: Problem = {
-    name: cut(setting(data.name, isText, fresh.name), LIMITS.nameChars),
+    name,
+    url: isText(data.url) ? problemUrl(data.url, name) : null,
     std: setting(data.std, isStandard, fresh.std),
     timeLimitMs: number(data.timeLimitMs, LIMITS.minTimeMs, LIMITS.maxTimeMs, fresh.timeLimitMs),
     memoryLimitMb: number(data.memoryLimitMb, LIMITS.minMemoryMb, LIMITS.maxMemoryMb, fresh.memoryLimitMb),

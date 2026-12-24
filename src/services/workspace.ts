@@ -4,11 +4,12 @@ import { ALL_VIEWS, defaultLayout, reveal, withViews, type ViewId } from '../cor
 import { LIMITS } from '../core/limits';
 import { compileCommand, defaultPrefs, startPosition, startingCode, type EditorPrefs } from '../core/prefs';
 import {
-  freshProblem, isFresh, newCaseId, textOf, withCase, withCaseChanged, withDefaultSettings, withFile, withRenamedFile, withText, withoutCase,
+  freshProblem, hasCode, hasDetails, isFresh, newCaseId, textOf, withCase, withCaseChanged, withDefaultSettings, withFile, withRenamedFile, withText, withoutCase,
   type Problem, type TestCase,
 } from '../core/problem';
 import { problemFileName, readProblem, tooBigToSave, writeProblem } from '../core/problem-file';
 import { IDLE_RUN, applyRunEvent, beginRun, casesToRun, forgetCase, isBusy, type RunScope, type RunState } from '../core/run';
+import { toProblem, type Statement } from '../core/statement';
 import { sameScopes, type Scope } from '../core/symbols';
 import { ONLY_SOURCE, closeTab, openTab, renameTab, visibleTabs, type EditorTabs } from '../core/tabs';
 import { createCodeHelp } from './code-help';
@@ -206,6 +207,17 @@ export function createWorkspace() {
       replaceProblem(opened.problem);
       onDisk = opened.leftOut ? null : opened.problem;
       return opened.leftOut && `Opened ${file.name}, but some of it was left out: ${opened.leftOut}.`;
+    },
+
+    hasCode: () => hasCode(problem.get(), startingCode(prefs.get())),
+    hasDetails: () => hasDetails(problem.get()),
+
+    importProblem(statement: Statement, keepCode = false): string[] {
+      const { source, files, std } = problem.get();
+      const fresh = freshProblem(startingCode(prefs.get()));
+      const { problem: imported, notes } = toProblem(statement, keepCode ? { ...fresh, source, files, std } : fresh);
+      replaceProblem(imported);
+      return notes;
     },
 
     recover() {

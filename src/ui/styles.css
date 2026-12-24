@@ -696,3 +696,21 @@ dialog.settings::backdrop, dialog.template-dialog::backdrop { background: #00000
 .template-actions { display: flex; align-items: center; gap: 10px; }
 .template-actions .spacer { flex: 1; }
 .template-actions button.run { padding: 0 14px; }
+
+dialog.import-dialog { width: min(560px, calc(100vw - 32px)); }
+.import-way { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--border); }
+.import-way h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--fg-strong); }
+.import-way p { margin: 0; line-height: 1.6; }
+.import-way textarea { resize: vertical; padding: 6px 8px; font-family: var(--mono); font-size: 12px; }
+.bookmark {
+  display: inline-block;
+  padding: 0 10px;
+  border: 1px dashed var(--fg-muted);
+  border-radius: var(--r-sm);
+  color: var(--fg-strong);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: grab;
+}
+.import-keep { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.import-keep input { width: 16px; height: 16px; margin: 0; accent-color: var(--button); }

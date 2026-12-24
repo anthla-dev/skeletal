@@ -413,6 +413,28 @@ describe('workspace', () => {
     expect(w.previous.get()).toBeNull();
   });
 
+  it('imports a problem as a new one, or around the code that is already there', () => {
+    const statement = { name: 'A. Sum', url: 'https://codeforces.com/contest/1/problem/A', timeLimitMs: 1000, memoryLimitMb: 512, checker: null, eps: null, ioFiles: [], samples: [{ input: '1 2', expected: '3' }] };
+    const w = createWorkspace();
+    expect([w.hasCode(), w.hasDetails()]).toEqual([false, false]);
+    expect(w.importProblem(statement)).toEqual([]);
+    expect(w.problem.get()).toMatchObject({ name: 'A. Sum', url: statement.url, timeLimitMs: 1000, source: defaultTemplate(4), std: 'c++23', tests: [{ input: '1 2', expected: '3' }] });
+    expect(w.previous.get()).toBeNull();
+    expect([w.hasCode(), w.hasDetails(), w.hasWork()]).toEqual([false, true, true]);
+
+    w.edit({ source: 'int main() {}', std: 'c++20', checker: 'exact' });
+    w.newFile();
+    w.runCases('all');
+    w.importProblem({ ...statement, name: 'B. Next', timeLimitMs: null }, true);
+    expect(fake.runs.at(-1)?.cancelled).toBe(true);
+    expect(w.problem.get()).toMatchObject({ name: 'B. Next', timeLimitMs: 2000, source: 'int main() {}', std: 'c++20', checker: 'tokens', files: { in1: '' } });
+
+    w.importProblem({ ...statement, samples: [] });
+    expect(w.problem.get()).toMatchObject({ source: defaultTemplate(4), std: 'c++23', files: {}, tests: [{ input: '', expected: '' }] });
+    w.bringBackPrevious();
+    expect(w.problem.get()).toMatchObject({ name: 'B. Next', source: 'int main() {}' });
+  });
+
   it('keeps the earlier work when the wrong file is opened first', async () => {
     const file = (source: string) => new File([JSON.stringify({ kind: 'skeletal-problem', version: 1, source })], `${source}.json`);
     const w = createWorkspace();

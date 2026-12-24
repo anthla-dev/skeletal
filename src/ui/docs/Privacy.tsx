@@ -16,6 +16,7 @@ export function Privacy() {
       <Table head={['What you do', 'What is sent']}>
         <Row name="Run cases or a stress test">Nothing</Row>
         <Row name="Type code, with or without clangd">Nothing</Row>
+        <Row name="Import a problem">Nothing. The bookmark puts it after the <code>#</code> of an address, which browsers keep to themselves. Your history may list that address.</Row>
         <Row name={<><code>g++</code> in the terminal</>}>The file you compile, the files it includes and the flags, to {EXPLORER_HOST}</Row>
         <Row name={<><code>./main</code> in the terminal</>}>The same, and the program’s input, to {EXPLORER_HOST}</Row>
       </Table>

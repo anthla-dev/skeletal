@@ -4,6 +4,7 @@ import { deleteOldSaves } from './services/old-saves';
 import { DEFAULT_FONT_SIZE, MONO_FONT } from './services/platform';
 import { createWorkspace } from './services/workspace';
 import { App } from './ui/App';
+import { importFromAddress } from './ui/problem-actions';
 import { Recovery, StartFailure } from './ui/Recovery';
 import './ui/styles.css';
 import { setupMonaco } from './ui/widgets/monaco';
@@ -26,6 +27,7 @@ editorFont.then(() => {
   window.addEventListener('beforeunload', (e) => {
     if (workspace.wouldLoseWork()) e.preventDefault();
   });
+  importFromAddress(workspace);
   root.render(
     <StrictMode>
       <Recovery workspace={workspace}>
