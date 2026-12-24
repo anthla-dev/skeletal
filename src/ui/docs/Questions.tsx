@@ -27,7 +27,7 @@ export function Questions() {
       </Question>
       <Question id="fails-here" title="Why does my code fail here but pass on Codeforces?">
         <p>
-          Usually because of one of <a href="#codeforces">these differences</a>: recursion that goes too deep for the browser, <code>size_t</code> overflowing at 32 bits, or a header that only GCC has.
+          Usually because of one of <a href="#codeforces">these differences</a>: <code>size_t</code> overflowing at 32 bits, <code>try</code> and <code>catch</code>, or a header that only GCC has.
           The terminal has GCC, so try the same input there.
         </p>
       </Question>

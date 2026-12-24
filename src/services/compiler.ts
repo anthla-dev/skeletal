@@ -5,6 +5,7 @@ import type { Problem } from '../core/problem';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
 import { clangArgs, quickBuild } from '../core/toolchain';
 import { Stopped, cancel, newControl, type Control } from './control';
+import { load, type Executable } from './executable';
 
 interface Compiled {
   ok: boolean;
@@ -133,7 +134,7 @@ export function compile(source: string, args: string[], name = SOURCE, files: Fi
   return { result, cancel: () => cancel(control) };
 }
 
-export async function compileFile(control: Control, name: string, source: string, problem: Pick<Problem, 'memoryLimitMb' | 'std' | 'source' | 'files'>): Promise<WebAssembly.Module> {
+export async function compileFile(control: Control, name: string, source: string, problem: Pick<Problem, 'memoryLimitMb' | 'std' | 'source' | 'files'>): Promise<Executable> {
   const job = compile(source, clangArgs(problem.memoryLimitMb, problem.std, name), name, { ...problem.files, [SOURCE]: problem.source });
   control.abort = job.cancel;
   const built = await job.result;
@@ -143,5 +144,5 @@ export async function compileFile(control: Control, name: string, source: string
     const why = built.log.split('\n').find((line) => /error:/.test(line))?.trim() ?? built.reason;
     throw new Error(`${name} did not compile${why ? `: ${why}` : ''}`);
   }
-  return WebAssembly.compile(built.wasm as BufferSource);
+  return load(built.wasm);
 }

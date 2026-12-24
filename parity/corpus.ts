@@ -21,8 +21,6 @@ const plain = (name: string, ...inputs: string[]): Program => ({ name, std: 'c++
 
 const older = (program: Program): Program => ({ ...program, std: 'c++20' });
 
-const DEEP: Difference = { verdict: 'RE', why: 'the browser’s own stack ends after about 13,000 simple calls' };
-
 const differs = (name: string, verdict: Verdict, why: string): Program => ({ name, std: 'c++23', cases: [{ input: '', differs: { verdict, why } }] });
 
 export const CORPUS: Program[] = [
@@ -60,11 +58,11 @@ export const CORPUS: Program[] = [
   plain('pragmas'),
   plain('ends', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'),
   { name: 'null-read', std: 'c++23', cases: [{ input: '0' }, { input: '1', differs: { verdict: 'RAN', why: 'address 0 is ordinary memory in WebAssembly, so using a null pointer goes unnoticed' } }] },
-  { name: 'dfs', std: 'c++23', cases: [{ input: '1000' }, { input: '5000' }, { input: '100000', differs: DEEP }, { input: '1000000', differs: DEEP }] },
-  { name: 'dfs', std: 'c++20', cases: [{ input: '5000' }, { input: '1000000', differs: DEEP }] },
-  { name: 'bridges', std: 'c++23', cases: [{ input: '5000' }, { input: '1000000', differs: DEEP }] },
-  { name: 'function-dfs', std: 'c++23', cases: [{ input: '5000' }, { input: '1000000', differs: DEEP }] },
-  { name: 'big-frames', std: 'c++23', cases: [{ input: '1000' }, { input: '20000', differs: { verdict: 'RE', why: 'Run gives a program at most 64 MB of stack, and Codeforces 256 MB' } }] },
+  plain('dfs', '1000', '5000', '100000', '1000000'),
+  older(plain('dfs', '5000', '1000000')),
+  plain('bridges', '5000', '1000000'),
+  plain('function-dfs', '5000', '1000000'),
+  plain('big-frames', '1000', '20000'),
   plain('endless-recursion', '-1', '5'),
   differs('ranges-new', 'CE', 'libc++ has no views::enumerate or views::chunk yet'),
   differs('find-first', 'CE', '_Find_first and _Find_next belong to GCC’s bitset only'),

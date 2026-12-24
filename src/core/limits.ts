@@ -28,12 +28,12 @@ export const LIMITS = {
   stressInputBytes: 1 * MB,
   timeAllowance: 3,
   graceMs: 500,
-  maxStackMb: 64,
+  maxStackMb: 256,
 } as const;
 
 export const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-export const stackMb = (memoryLimitMb: number) => Math.min(LIMITS.maxStackMb, Math.max(1, Math.min(memoryLimitMb, 4095) >> 2));
+export const stackMb = (memoryLimitMb: number) => clamp(memoryLimitMb, 1, LIMITS.maxStackMb);
 
 export const maxMemoryBytes = (memoryLimitMb: number) => Math.min(memoryLimitMb + stackMb(memoryLimitMb), 4096) * MB;
 

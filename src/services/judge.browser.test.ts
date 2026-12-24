@@ -3,8 +3,9 @@ import type { TestCase } from '../core/problem';
 import type { CaseResult, RunEvent } from '../core/run';
 import { clangArgs } from '../core/toolchain';
 import { compile } from './compiler';
+import { newControl } from './control';
 import { startRun } from './judge';
-import { plainJob, startProgram } from './runner';
+import { runOnce } from './runner';
 
 type Request = Parameters<typeof startRun>[0];
 
@@ -83,6 +84,69 @@ int main() { int kind; std::cin >> kind; volatile int zero = 0;
     expect(crashes[2]?.reason).toContain('stack overflow');
   });
 
+  describe('deep recursion', () => {
+    const WALK = `#include <bits/stdc++.h>
+using namespace std;
+int main() {
+    int n, kind;
+    cin >> n >> kind;
+    vector<vector<int>> graph(n);
+    for (int i = 1; i < n; i++) graph[i - 1].push_back(i), graph[i].push_back(i - 1);
+    vector<int> size(n);
+    auto dfs = [&](auto&& self, int at, int parent) -> void {
+        size[at] = 1;
+        if (kind == 1 && at == n - 1) { cout << "from the bottom" << endl; exit(0); }
+        if (kind == 2 && at == n - 1) abort();
+        for (int next : graph[at]) if (next != parent) self(self, next, at), size[at] += size[next];
+    };
+    for (int turn = 0; turn < (kind == 3 ? 3 : 1); turn++) dfs(dfs, 0, -1);
+    cout << size[0] << endl;
+}`;
+    const ENDLESS = '#include <iostream>\nint go(int n) { return go(n ^ 5) * 3 + n; }\nint main() { int n; std::cin >> n; std::cout << go(n); }';
+
+    it('goes a million calls down three times, and out again in any way a program can', async () => {
+      const events = await judge(request(WALK, cases(['1000 0', '1000'], ['1000000 3', '1000000'], ['300000 1', 'from the bottom'], ['300000 2', null])));
+      expect(results(events).map((r) => [r.verdict, r.reason])).toEqual([['AC', ''], ['AC', ''], ['AC', ''], ['RE', expect.stringContaining('SIGABRT')]]);
+    });
+
+    it('says when it may never end, instead of waiting for the time limit', async () => {
+      const [result] = results(await judge(request(ENDLESS, cases(['3', null]), { timeLimitMs: 10_000 })));
+      expect(result).toMatchObject({ verdict: 'RE', reason: expect.stringMatching(/^stack overflow: .* it may never end$/) });
+      expect(result?.timeMs).toBeLessThan(5000);
+    });
+
+    it('works on both sides of an interactive problem', async () => {
+      const talker = '#include <iostream>\nint down(int n) { return n ? (down(n - 1) ^ n) + 1 : 0; }\nint main() { int n; std::cin >> n; std::cout << down(n) << std::endl; }';
+      const interactor = `#include <bits/stdc++.h>
+int down(int n) { return n ? (down(n - 1) ^ n) + 1 : 0; }
+int main(int, char** argv) {
+    int n, said;
+    std::ifstream(argv[1]) >> n;
+    std::cout << n << std::endl;
+    std::cin >> said;
+    std::cerr << (said == down(n) ? "same" : "different");
+    return said != down(n);
+}`;
+      const [result] = results(await judge(request(talker, cases(['300000', null]), { checker: 'interactive', files: { 'interactor.cpp': interactor } })));
+      expect(result).toMatchObject({ verdict: 'AC', checkMessage: 'same' });
+    });
+
+    it('works in a checker', async () => {
+      const checker = `#include <bits/stdc++.h>
+int down(int n) { return n ? (down(n - 1) ^ n) + 1 : 0; }
+int main(int, char** argv) { int n, said; std::ifstream(argv[1]) >> n; std::ifstream(argv[2]) >> said; return said == n && down(n) ? 0 : 1; }`;
+      const [result] = results(await judge(request('#include <iostream>\nint main() { int n; std::cin >> n; std::cout << n; }', cases(['300000', null]), { checker: 'custom', files: { 'checker.cpp': checker } })));
+      expect(result?.verdict).toBe('AC');
+    });
+
+    it('stops with the run', async () => {
+      const events = await judge(request(ENDLESS, cases(['7', null], ['8', null])), (event, cancel) => {
+        if (event.type === 'caseStarted') setTimeout(cancel, 400);
+      });
+      expect(results(events).map((r) => r.verdict)).toEqual(['SKIP', 'SKIP']);
+    });
+  });
+
   it('gives MLE when the program allocates past the memory limit', async () => {
     const source = `#include <bits/stdc++.h>
 int main() { std::vector<std::vector<int>> keep; for (int i = 0; i < 1000; i++) keep.emplace_back(1 << 20, i); std::cout << keep.size(); }`;
@@ -104,8 +168,8 @@ int main() { int kind; std::cin >> kind; for (int i = 0; i < 60000; i++) std::ce
     const source = '#include <cstdio>\n#include <cstring>\nstatic char big[64 << 20];\nint main() { memset(big, 65, sizeof big); fwrite(big, 1, sizeof big, stderr); }\n';
     const { wasm } = await compile(source, clangArgs(256, 'c++23')).result;
     const module = await WebAssembly.compile(wasm as BufferSource);
-    const job = plainJob({ module, input: new Uint8Array(0), outputLimit: 1024, keepStdout: 1024, expected: null, checker: 'tokens', eps: 1e-6 });
-    const { stderr, exit } = await startProgram(job, { killAfterMs: 10_000, stopAfterMs: null }).done;
+    const job = { input: new Uint8Array(0), outputLimit: 1024, keepStdout: 1024, expected: null, checker: 'tokens' as const, eps: 1e-6 };
+    const { stderr, exit } = await runOnce(newControl(), module, job, { killAfterMs: 10_000, stopAfterMs: null });
     expect([exit, stderr.length]).toEqual([0, 256 * 1024]);
   });
 

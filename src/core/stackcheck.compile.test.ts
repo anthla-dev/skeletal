@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ConsoleStdout, File, OpenFile, WASI } from '@bjorn3/browser_wasi_shim';
 import { addStackCheck, OVERFLOW_FLAG } from './stackcheck';
-import { buildProgram as build } from './toolchain.test-support';
+import { buildProgram } from './toolchain.test-support';
+
+const build = (source: string) => buildProgram(source, 'c++23', 64);
 
 async function run(wasm: Uint8Array, input: string) {
   let stdout = '';

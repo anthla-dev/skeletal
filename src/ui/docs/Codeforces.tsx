@@ -25,7 +25,7 @@ export function Codeforces() {
         <Difference what={<code>size_t</code>} here={<>32 bits, so <code>v.size() * v.size()</code> can overflow</>} there="64 bits" />
         <Difference what={<code>bitset::_Find_first</code>} here={<>Missing, and so is <code>_Find_next</code></>} there="Works" />
         <Difference what="AVX instructions" here={<><code>&lt;immintrin.h&gt;</code> doesn’t compile. The pragmas are ignored.</>} there="Work" />
-        <Difference what="Recursion" here="About 13,000 simple calls in Chrome, whatever the size of the stack" there="256 MB of stack" />
+        <Difference what="Recursion" here="Over a million simple calls, but only about 10,000 in a browser from before mid-2026" there="256 MB of stack" />
         <Difference what="Writing through a null pointer" here="Goes unnoticed" there="Crashes" />
         <Difference
           what="Newer parts of C++23"

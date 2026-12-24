@@ -1,7 +1,9 @@
 import type { ObservedRun } from '../core/classify';
 import { closeReader, closeWriter, createPipe, pipeState, stuck } from '../core/pipe';
-import type { RunJob, RunnerMessage } from '../core/protocol';
+import type { ProgramJob, RunJob, RunnerMessage } from '../core/protocol';
 import type { CaseResult } from '../core/run';
+import type { Control } from './control';
+import type { Executable } from './executable';
 
 export type ProgramRun = Omit<ObservedRun, 'memoryKb' | 'stderr'> & {
   memoryBytes: number;
@@ -14,7 +16,7 @@ export type ProgramRun = Omit<ObservedRun, 'memoryKb' | 'stderr'> & {
   endedAt: number;
 };
 
-export interface Program {
+interface Program {
   done: Promise<ProgramRun>;
   stop: (why: Partial<ProgramRun>) => void;
 }
@@ -35,10 +37,7 @@ const blank: ProgramRun = {
   stdout: empty, stderr: empty, stdoutBytes: 0, check: null, diff: null, stuck: false, endedAt: 0,
 };
 
-export const plainJob = (job: Omit<RunJob, 'args' | 'stdin' | 'stdout' | 'files'> & Partial<RunJob>): RunJob =>
-  ({ args: [], stdin: null, stdout: null, files: {}, ...job });
-
-export function startProgram(job: RunJob, timing: Timing): Program {
+function startProgram(job: RunJob, timing: Timing): Program {
   const w = new Worker(new URL('../workers/run.worker.ts', import.meta.url), { type: 'module' });
   let stop: Program['stop'] = () => {};
   const done = new Promise<ProgramRun>((resolve) => {
@@ -79,25 +78,60 @@ export function startProgram(job: RunJob, timing: Timing): Program {
   return { done, stop: (why) => stop(why) };
 }
 
-interface Interaction {
-  program: Program;
-  interactor: Program;
+const overflowed = (ran: ProgramRun) => ran.trap?.kind === 'STACK';
+
+export async function runOnce(control: Control, module: WebAssembly.Module, job: ProgramJob, timing: Timing): Promise<ProgramRun> {
+  const program = startProgram({ args: [], stdin: null, stdout: null, files: {}, ...job, module }, timing);
+  control.abort = () => program.stop({ error: 'cancelled' });
+  const ran = await program.done;
+  control.abort = null;
+  return ran;
 }
 
-export function startInteraction(program: RunJob, interactor: RunJob, timing: Timing): Interaction {
+export async function run(control: Control, program: Executable, job: ProgramJob, timing: Timing): Promise<ProgramRun> {
+  const ran = await runOnce(control, program.module, job, timing);
+  if (!overflowed(ran)) return ran;
+  const deep = control.cancelled ? null : await program.deep(job);
+  if (control.cancelled) return { ...ran, error: 'cancelled' };
+  return deep ? runOnce(control, deep, job, timing) : ran;
+}
+
+interface Interaction<T> {
+  program: T;
+  interactor: T;
+}
+
+async function interactOnce(control: Control, modules: Interaction<WebAssembly.Module>, job: ProgramJob, files: RunJob['files'], timing: Timing): Promise<Interaction<ProgramRun>> {
   const toInteractor = createPipe();
   const toProgram = createPipe();
-  const p = startProgram({ ...program, stdin: toProgram, stdout: toInteractor }, timing);
-  const i = startProgram({ ...interactor, stdin: toInteractor, stdout: toProgram }, timing);
+  const p = startProgram({ args: [], files: {}, ...job, module: modules.program, stdin: toProgram, stdout: toInteractor }, timing);
+  const i = startProgram({ ...job, args: Object.keys(files), files, module: modules.interactor, stdin: toInteractor, stdout: toProgram }, timing);
+  const stopBoth = (why: Partial<ProgramRun>) => {
+    p.stop(why);
+    i.stop(why);
+  };
+  control.abort = () => stopBoth({ error: 'cancelled' });
   let before = [pipeState(toInteractor), pipeState(toProgram)] as const;
   const poll = setInterval(() => {
     const after = [pipeState(toInteractor), pipeState(toProgram)] as const;
-    if (stuck([...before], [...after])) {
-      p.stop({ stuck: true });
-      i.stop({ stuck: true });
-    }
+    if (stuck([...before], [...after])) stopBoth({ stuck: true });
     before = after;
   }, IDLE_POLL_MS);
-  void Promise.all([p.done, i.done]).then(() => clearInterval(poll));
-  return { program: p, interactor: i };
+  const [program, interactor] = await Promise.all([p.done, i.done]);
+  clearInterval(poll);
+  control.abort = null;
+  return { program, interactor };
+}
+
+export async function interact(control: Control, programs: Interaction<Executable>, job: ProgramJob, files: RunJob['files'], timing: Timing): Promise<Interaction<ProgramRun>> {
+  let modules = { program: programs.program.module, interactor: programs.interactor.module };
+  for (;;) {
+    const ran = await interactOnce(control, modules, job, files, timing);
+    if (!overflowed(ran.program) && !overflowed(ran.interactor)) return ran;
+    const deeper = async (side: keyof typeof modules) => (overflowed(ran[side]) && !control.cancelled ? await programs[side].deep(job) : null) ?? modules[side];
+    const next = { program: await deeper('program'), interactor: await deeper('interactor') };
+    if (control.cancelled) return { ...ran, program: { ...ran.program, error: 'cancelled' } };
+    if (next.program === modules.program && next.interactor === modules.interactor) return ran;
+    modules = next;
+  }
 }
