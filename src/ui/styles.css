@@ -592,9 +592,23 @@ button.status-item:hover { background: var(--hover); color: var(--fg); }
 
 .io { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @container (max-width: 400px) { .io { grid-template-columns: 1fr; } }
-.io label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg-muted); }
-.size-note { font-size: 12px; color: var(--fg-muted); }
-.size-note.full { color: var(--warning); }
+.case-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--fg-muted); }
+.case-text pre {
+  margin: 0;
+  padding: 4px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--code);
+  border: 1px solid var(--input-border);
+  border-radius: var(--r-sm);
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.case-size { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.case-size div { display: flex; gap: 6px; }
+.case-size .full { color: var(--warning); }
+.case-size .ghost { padding: 1px 8px; font-size: 12px; white-space: nowrap; }
 textarea { resize: vertical; padding: 4px 8px; font-size: 13px; line-height: 1.4; min-height: 44px; background: var(--code); }
 
 .result { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }

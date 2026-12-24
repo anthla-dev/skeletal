@@ -3,7 +3,7 @@ import { ALL_VIEWS, defaultLayout, reveal, withViews, type ViewId } from '../cor
 import { LIMITS } from '../core/limits';
 import { compileCommand, defaultPrefs, startPosition, startingCode, type EditorPrefs } from '../core/prefs';
 import {
-  freshProblem, isFresh, newCaseId, withCase, withCaseChanged, withDefaultSettings, withFile, withRenamedFile, withoutCase,
+  freshProblem, isFresh, newCaseId, textOf, withCase, withCaseChanged, withDefaultSettings, withFile, withRenamedFile, withText, withoutCase,
   type Problem, type TestCase,
 } from '../core/problem';
 import { IDLE_RUN, applyRunEvent, beginRun, casesToRun, forgetCase, isBusy, type RunScope, type RunState } from '../core/run';
@@ -71,7 +71,7 @@ export function createWorkspace() {
 
   const setFile = (name: string, text: string | null) => problem.update((p) => withFile(p, name, text));
 
-  const shownTabs = () => visibleTabs(tabs.get(), problem.get().files, !views.get().files);
+  const shownTabs = () => visibleTabs(tabs.get(), problem.get(), !views.get().files);
 
   const openFile = (name: string) => {
     tabs.set(openTab(shownTabs(), name));
@@ -139,7 +139,6 @@ export function createWorkspace() {
     generation,
     editor,
     edit,
-    setFile,
     openFile,
     showView,
 
@@ -196,6 +195,15 @@ export function createWorkspace() {
       const shown = shownTabs();
       setFile(name, null);
       tabs.set(closeTab(shown, name));
+    },
+
+    closeTab(name: string) {
+      tabs.set(closeTab(shownTabs(), name));
+    },
+
+    write(tab: string, text: string): string {
+      problem.update((p) => withText(p, tab, text));
+      return textOf(problem.get(), tab) ?? text;
     },
 
     jumpTo(line: number) {

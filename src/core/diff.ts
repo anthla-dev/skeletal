@@ -1,5 +1,4 @@
-import { normalizeNewlines } from './checkers';
-import { clip } from './format';
+import { clip, normalizeNewlines } from './format';
 import type { DiffRow, DiffWindow } from './run';
 
 const SHOWN_CHARS = 240;

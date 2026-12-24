@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { caseOf } from '../core/case-text';
 import { countDiagnostics, type Diagnostic } from '../core/diagnostics';
 import { SOURCE, fileText, isCpp, nameProblem } from '../core/files';
 import { areaOf, isVisible, setArea, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
-import { standardLabel } from '../core/problem';
-import { visibleTabs } from '../core/tabs';
+import { standardLabel, textOf } from '../core/problem';
+import { tabTitle, visibleTabs } from '../core/tabs';
 import { MOD_KEY } from '../services/platform';
 import type { Workspace } from '../services/workspace';
 import { Breadcrumbs } from './Breadcrumbs';
@@ -41,9 +42,8 @@ export function App({ workspace }: { workspace: Workspace }) {
   const markers = useStore(workspace.diagnostics);
   const editor = useStore(workspace.editor);
   const generation = useStore(workspace.generation);
-  const tabs = visibleTabs(useStore(workspace.tabs), problem.files, !views.files);
+  const tabs = visibleTabs(useStore(workspace.tabs), problem, !views.files);
   const { cards, add: addCase } = useAddCase(workspace);
-  const fileNames = useMemo(() => [SOURCE, ...Object.keys(problem.files)], [problem.files]);
 
   const active = tabs.active;
   const canCreate = Object.keys(problem.files).length < LIMITS.maxFiles;
@@ -62,6 +62,8 @@ export function App({ workspace }: { workspace: Workspace }) {
     if (fileText(problem.files, name)?.trim() && !confirm(`Delete ${name}? It can't be brought back.`)) return;
     workspace.deleteFile(name);
   };
+
+  const closeTab = (name: string) => (caseOf(name) ? workspace.closeTab(name) : deleteFile(name));
 
   useEventListener(window, 'keydown', (e) => {
     if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote' && workspace.views.get().terminal && !dialogOpen()) {
@@ -152,26 +154,27 @@ export function App({ workspace }: { workspace: Workspace }) {
               tabs={[SOURCE, ...tabs.open]}
               active={active}
               canCreate={canCreate}
+              title={(name) => tabTitle(problem, name)}
               check={checkName}
               onSelect={workspace.openFile}
-              onDelete={deleteFile}
+              onClose={closeTab}
               onNew={workspace.newFile}
               onRename={workspace.renameFile}
             />
-            <Breadcrumbs fileName={active} cursor={workspace.cursor} />
+            <Breadcrumbs name={active} title={tabTitle(problem, active)} cursor={workspace.cursor} />
             <div className="editor">
               <CodeEditor
                 path={active}
-                files={fileNames}
+                kept={[SOURCE, ...Object.keys(problem.files), ...tabs.open]}
                 generation={generation}
                 language={isCpp(active) ? CPP : 'plaintext'}
-                value={active === SOURCE ? problem.source : fileText(problem.files, active) ?? ''}
+                value={textOf(problem, active) ?? ''}
                 markers={active === SOURCE ? markers : NO_MARKERS}
                 lsp={workspace.language}
                 prefs={prefs}
                 reveal={editor.reveal}
                 focusRequest={editor.focus}
-                onChange={(text) => (active === SOURCE ? workspace.edit({ source: text }) : workspace.setFile(active, text))}
+                onChange={(text) => workspace.write(active, text)}
                 onRun={workspace.runCases}
                 onDownload={workspace.download}
                 onCursor={workspace.setCursor}

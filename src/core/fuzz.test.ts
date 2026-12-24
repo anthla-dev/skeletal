@@ -5,6 +5,7 @@ import { planCompile } from './gpp';
 import { ALL_VIEWS, AREAS, VIEWS, defaultLayout, moveView, reveal, withViews } from './layout';
 import { LIMITS } from './limits';
 import { compileCommand, defaultPrefs } from './prefs';
+import { freshProblem } from './problem';
 import { enclosingScopes } from './symbols';
 import { visibleTabs } from './tabs';
 
@@ -73,7 +74,7 @@ describe('fuzz: file names', () => {
       if (['toString', 'constructor', 'hasOwnProperty', 'valueOf'].includes(name)) expect(problem).toBeNull();
     }
     expect(isFileName('__proto__')).toBe(false);
-    expect(visibleTabs({ open: ['toString', 'constructor'], active: 'constructor' }, {}, false)).toEqual({ open: [], active: SOURCE });
+    expect(visibleTabs({ open: ['toString', 'constructor'], active: 'constructor' }, freshProblem(''), false)).toEqual({ open: [], active: SOURCE });
   });
 });
 

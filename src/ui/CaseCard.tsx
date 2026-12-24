@@ -1,9 +1,11 @@
 import type { Ref } from 'react';
+import type { CaseField } from '../core/case-text';
 import { formatBytes, formatMemory, formatTime } from '../core/format';
-import { LIMITS, MB } from '../core/limits';
+import { LIMITS } from '../core/limits';
 import type { TestCase } from '../core/problem';
 import type { CaseState } from '../core/run';
 import { VERDICT_LABELS, isFailure, verdictTone } from '../core/verdicts';
+import { CaseText } from './CaseText';
 import { DiffView } from './DiffView';
 
 interface Props {
@@ -14,27 +16,13 @@ interface Props {
   canRemove: boolean;
   interactive: boolean;
   onChange: (patch: Partial<TestCase>) => void;
+  onOpen: (field: CaseField) => void;
   onRemove: () => void;
   onRun: () => void;
   onUseOutput: () => void;
 }
 
-function rowsFor(text: string | null) {
-  const lines = (text ?? '').split('\n').length;
-  return Math.min(10, Math.max(2, lines));
-}
-
-function SizeNote({ text }: { text: string }) {
-  if (text.length < MB) return null;
-  const mb = (text.length / MB).toFixed(1);
-  return (
-    <span className={`size-note${text.length >= LIMITS.caseChars ? ' full' : ''}`} role="status">
-      {text.length >= LIMITS.caseChars ? `${mb} MB, the most a case can hold; the rest of the paste was left out` : `${mb} MB`}
-    </span>
-  );
-}
-
-export function CaseCard({ ref, index, test, state, canRemove, interactive, onChange, onRemove, onRun, onUseOutput }: Props) {
+export function CaseCard({ ref, index, test, state, canRemove, interactive, onChange, onOpen, onRemove, onRun, onUseOutput }: Props) {
   const result = state?.status === 'done' ? state.result : null;
   const tone = result ? verdictTone(result.verdict) : state ? state.status : 'idle';
   const failed = result && isFailure(result.verdict);
@@ -67,29 +55,19 @@ export function CaseCard({ ref, index, test, state, canRemove, interactive, onCh
       </header>
 
       <div className="io">
-        <label>
-          <span>{interactive ? 'Input, for the interactor as input.txt' : 'Input'}</span>
-          <textarea
-            spellCheck={false}
-            rows={rowsFor(test.input)}
-            value={test.input}
-            maxLength={LIMITS.caseChars}
-            onChange={(e) => onChange({ input: e.target.value })}
-          />
-          <SizeNote text={test.input} />
-        </label>
-        <label>
-          <span>{interactive ? 'Answer, for the interactor as answer.txt' : 'Expected output'}</span>
-          <textarea
-            spellCheck={false}
-            rows={rowsFor(test.expected)}
-            value={test.expected ?? ''}
-            placeholder={interactive ? 'Optional' : 'Leave empty to run without checking'}
-            maxLength={LIMITS.caseChars}
-            onChange={(e) => onChange({ expected: e.target.value })}
-          />
-          <SizeNote text={test.expected ?? ''} />
-        </label>
+        <CaseText
+          label={interactive ? 'Input, for the interactor as input.txt' : 'Input'}
+          text={test.input}
+          onChange={(input) => onChange({ input })}
+          onOpen={() => onOpen('input')}
+        />
+        <CaseText
+          label={interactive ? 'Answer, for the interactor as answer.txt' : 'Expected output'}
+          text={test.expected ?? ''}
+          placeholder={interactive ? 'Optional' : 'Leave empty to run without checking'}
+          onChange={(expected) => onChange({ expected })}
+          onOpen={() => onOpen('expected')}
+        />
       </div>
 
       {result && (

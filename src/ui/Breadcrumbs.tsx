@@ -3,11 +3,11 @@ import type { CursorState } from '../services/workspace';
 import { useStore } from './hooks/useStore';
 import { FileIcon, Icon } from './Icon';
 
-export function Breadcrumbs({ fileName, cursor }: { fileName: string; cursor: Store<CursorState> }) {
+export function Breadcrumbs({ name, title, cursor }: { name: string; title: string; cursor: Store<CursorState> }) {
   const scopes = useStore(cursor, (c) => c.scopes);
   return (
     <nav className="breadcrumbs" aria-label="Breadcrumbs">
-      <span className="crumb"><FileIcon name={fileName} />{fileName}</span>
+      <span className="crumb"><FileIcon name={name} />{title}</span>
       {scopes.map((s, i) => (
         <span key={i} className="crumb">
           <Icon name="chevron-right" className="crumb-sep" />

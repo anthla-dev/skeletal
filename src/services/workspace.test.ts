@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { caseTab } from '../core/case-text';
 import { defaultLayout, isVisible, moveView } from '../core/layout';
 import { defaultTemplate, startPosition } from '../core/prefs';
 import type { CompileResult, RunEvent } from '../core/run';
@@ -236,6 +237,27 @@ describe('workspace', () => {
     expect(fake.runs).toHaveLength(0);
     w.runCases({ caseId: id });
     expect(fake.runs[0]!.tests).toEqual([id]);
+  });
+
+  it('opens a case’s text in a tab that can close without touching the case', () => {
+    const w = createWorkspace();
+    const first = w.problem.get().tests[0]!.id;
+    const second = w.addCase();
+    w.updateCase(first, { input: '5\n' });
+    w.newFile();
+    w.openFile(caseTab(first, 'input'));
+    w.openFile(caseTab(second, 'expected'));
+    expect(w.editor.get().focus).toBe(3);
+    w.write(caseTab(second, 'expected'), '7\n');
+    w.write('in1', '1\n');
+    expect(w.problem.get().tests).toEqual([{ id: first, input: '5\n', expected: '' }, { id: second, input: '', expected: '7\n' }]);
+    expect(w.problem.get().files).toEqual({ in1: '1\n' });
+    w.closeTab(caseTab(second, 'expected'));
+    expect(w.tabs.get()).toEqual({ open: ['in1', caseTab(first, 'input')], active: caseTab(first, 'input') });
+    expect(w.problem.get().tests[1]!.expected).toBe('7\n');
+    w.removeCase(first);
+    w.openFile('in1');
+    expect(w.tabs.get()).toEqual({ open: ['in1'], active: 'in1' });
   });
 
   it('makes no more files than the limit allows', () => {

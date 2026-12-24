@@ -60,5 +60,8 @@ export function editorOptions(prefs: EditorPrefs, inDialog: boolean): monaco.edi
   };
 }
 
-export const applyIndent = (editor: CodeEditorInstance | null, tabSize: number) =>
-  editor?.getModel()?.updateOptions({ tabSize, indentSize: tabSize, insertSpaces: true });
+export function setupModel(editor: CodeEditorInstance | null, tabSize: number) {
+  const model = editor?.getModel();
+  model?.updateOptions({ tabSize, indentSize: tabSize, insertSpaces: true });
+  model?.setEOL(monaco.editor.EndOfLineSequence.LF);
+}

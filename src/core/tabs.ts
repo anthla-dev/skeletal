@@ -1,4 +1,6 @@
-import { SOURCE, hasFile, type Files } from './files';
+import { caseOf } from './case-text';
+import { SOURCE } from './files';
+import { textOf, type Problem } from './problem';
 
 interface EditorTabs {
   open: string[];
@@ -7,9 +9,17 @@ interface EditorTabs {
 
 export const ONLY_SOURCE: EditorTabs = { open: [], active: SOURCE };
 
-export function visibleTabs(tabs: EditorTabs, files: Files, everyFile: boolean): EditorTabs {
-  const open = tabs.open.filter((n) => hasFile(files, n));
-  if (everyFile) open.push(...Object.keys(files).filter((n) => !open.includes(n)));
+export function tabTitle(p: Problem, name: string): string {
+  const at = caseOf(name);
+  if (!at) return name;
+  const number = p.tests.findIndex((t) => t.id === at.id) + 1;
+  const expected = p.checker === 'interactive' ? 'answer' : 'expected output';
+  return `Case ${number} ${at.field === 'input' ? 'input' : expected}`;
+}
+
+export function visibleTabs(tabs: EditorTabs, p: Problem, everyFile: boolean): EditorTabs {
+  const open = tabs.open.filter((n) => textOf(p, n) !== undefined);
+  if (everyFile) open.push(...Object.keys(p.files).filter((n) => !open.includes(n)));
   return { open, active: open.includes(tabs.active) ? tabs.active : SOURCE };
 }
 

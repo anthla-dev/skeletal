@@ -66,7 +66,7 @@ export function Verdicts() {
       <figure className="docs-specimen">
         <div inert>
           <CaseCard ref={null} index={0} test={{ id: 'example', input: INPUT, expected: EXPECTED }} state={wrongAnswer()} canRemove={false}
-            interactive={false} onChange={ignore} onRemove={ignore} onRun={ignore} onUseOutput={ignore} />
+            interactive={false} onChange={ignore} onOpen={ignore} onRemove={ignore} onRun={ignore} onUseOutput={ignore} />
         </div>
         <figcaption>A wrong answer. The sentence names the first difference, and the table shows the lines around it.</figcaption>
       </figure>
