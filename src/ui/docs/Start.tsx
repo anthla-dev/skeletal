@@ -13,7 +13,14 @@ export function Start() {
         <li><b>Press Download .cpp</b> when every case passes, and submit that file on Codeforces.</li>
       </ol>
       <p>
-        Skeletal holds one problem at a time and <a href="#privacy">saves nothing</a>. <b>New problem</b> clears the code, the cases, the files and the limits. Reloading the page clears your settings too.
+        Skeletal holds one problem at a time and <a href="#privacy">saves nothing</a>. <b>New problem</b> clears the code, the cases, the files and the limits,
+        and <b>Undo</b> beside it brings the last problem back, once. Reloading the page clears your settings too.
+      </p>
+
+      <Topic id="problem-files" title="Coming back to a problem" />
+      <p>
+        <b>Download problem</b> puts the code, the cases, the files and the limits in one file. <b>Open</b> brings all of it back later, or on another computer.
+        The verdicts aren’t in it, so run the cases again.
       </p>
 
       <Topic id="keys" title="Keyboard shortcuts" />
@@ -21,6 +28,8 @@ export function Start() {
         <Row name={<Keys>{`${MOD_KEY} + Enter`}</Keys>}>Run every case</Row>
         <Row name={<Keys>{`${MOD_KEY} + Shift + Enter`}</Keys>}>Run only the cases that didn’t pass</Row>
         <Row name={<Keys>{`${MOD_KEY} + S`}</Keys>}>Download the code as a .cpp file</Row>
+        <Row name={<Keys>{`${MOD_KEY} + Shift + S`}</Keys>}>Download the whole problem</Row>
+        <Row name={<Keys>{`${MOD_KEY} + O`}</Keys>}>Open a downloaded problem</Row>
         <Row name={<Keys>Ctrl + `</Keys>}>Show or hide the terminal</Row>
         <Row name={<Keys>{`${MOD_KEY} + Shift + B`}</Keys>}>Type your g++ command in the terminal</Row>
         <Row name={<Keys>F12</Keys>}>Go to a definition, with clangd turned on</Row>

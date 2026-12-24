@@ -145,7 +145,13 @@ export function CodeEditor(props: Props) {
   }, [kept, path]);
 
   useEffect(() => {
-    if (generation) editorRef.current?.getModel()?.setValue(latest.current.value);
+    if (!generation) return;
+    for (const name of shown.current) {
+      if (name === latest.current.path) continue;
+      monacoRef.current?.editor.getModel(monacoRef.current.Uri.parse(name))?.dispose();
+      shown.current.delete(name);
+    }
+    editorRef.current?.getModel()?.setValue(latest.current.value);
   }, [generation, latest]);
 
   useEffect(() => {

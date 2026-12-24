@@ -17,6 +17,7 @@ import { useEventListener } from './hooks/useEventListener';
 import { useStore } from './hooks/useStore';
 import { Icon } from './Icon';
 import { OutputView } from './OutputView';
+import { downloadProblem, openProblem } from './problem-actions';
 import { SettingsDialog } from './SettingsDialog';
 import { StatusBar } from './StatusBar';
 import { TemplateDialog } from './TemplateDialog';
@@ -79,15 +80,15 @@ export function App({ workspace }: { workspace: Workspace }) {
       workspace.runCases(e.shiftKey ? 'failing' : 'all');
     } else if (e.key.toLowerCase() === 's') {
       e.preventDefault();
-      workspace.download();
+      if (e.shiftKey) downloadProblem(workspace);
+      else workspace.download();
+    } else if (e.key.toLowerCase() === 'o' && !e.shiftKey) {
+      e.preventDefault();
+      openProblem(workspace);
     } else if (e.shiftKey && e.key.toLowerCase() === 'b' && workspace.views.get().terminal) {
       e.preventDefault();
       typeCompileCommand();
     }
-  });
-
-  useEventListener(window, 'beforeunload', (e) => {
-    if (workspace.hasWork()) e.preventDefault();
   });
 
   const renderView = (view: ViewId, visible: boolean) => {

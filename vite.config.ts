@@ -40,7 +40,7 @@ const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-E
 
 export default defineConfig({
   plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react()],
-  optimizeDeps: { rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
+  optimizeDeps: { include: ['react', 'react-dom/client'], rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
   define: { __CLANG_VERSION__: JSON.stringify(clangVersion), __CLANGD_VERSION__: JSON.stringify(clangdVersion), __PCH__: JSON.stringify(pch), __HEADERS__: JSON.stringify(headers) },
   worker: { format: 'es' },
   server: { port: 5173, headers: isolation },

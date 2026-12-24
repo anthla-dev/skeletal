@@ -43,7 +43,7 @@ const FACTS: { title: string; text: ReactNode; href: string; more: string }[] = 
   },
   {
     title: 'Nothing is saved',
-    text: 'Your code and cases are gone once you close or reload the page, so download what you need. Only the terminal sends code anywhere.',
+    text: 'Your code and cases are gone once you close or reload the page. Download problem keeps them in a file. Only the terminal sends code anywhere.',
     href: '#privacy',
     more: 'Saving and privacy',
   },

@@ -9,13 +9,14 @@ A browser IDE for Codeforces-style problems. Write C++ next to your test cases, 
 - **Stress tests** your solution against a brute force and keeps the first input that breaks it.
 - **Judges with your own checker or interactor**, for problems with many right answers and for interactive ones. `testlib.h` is built in.
 - **Has a terminal with real g++**, through [Compiler Explorer](https://godbolt.org/). It is the only part that sends code anywhere.
-- **Looks like VS Code, and saves nothing.** Your code, cases and settings last until you close or reload the page.
+- **Looks like VS Code, and saves nothing.** Your code, cases and settings last until you close or reload the page. **Download problem** keeps a problem in one file, and **Open** brings it back.
 
 | Keys | Action |
 | --- | --- |
 | Ctrl/⌘ + Enter | Run every case |
 | Ctrl/⌘ + Shift + Enter | Run only the cases that didn't pass |
 | Ctrl/⌘ + S | Download the code as a `.cpp` file |
+| Ctrl/⌘ + Shift + S, Ctrl/⌘ + O | Download the whole problem, or open one |
 | Ctrl + ` | Show or hide the terminal |
 | Ctrl/⌘ + Shift + B | Type your g++ command in the terminal |
 

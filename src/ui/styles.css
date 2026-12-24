@@ -96,6 +96,13 @@ button:disabled { opacity: 0.4; cursor: default; }
 
 .app { display: flex; flex-direction: column; height: 100%; }
 
+.recovery { max-width: 560px; height: 100%; margin: 0 auto; padding: 15vh 16px 16px; overflow: auto; font-size: 14px; }
+.recovery h1 { margin: 0 0 8px; font-size: 20px; font-weight: 600; color: var(--fg-strong); }
+.recovery p { margin: 0 0 16px; }
+.recovery a { color: var(--link); }
+.recovery pre { max-height: 180px; margin: 0; padding: 8px 12px; overflow: auto; background: var(--code); border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 12px; user-select: text; }
+.recovery-actions { display: flex; gap: 8px; margin-bottom: 16px; }
+
 .titlebar {
   flex: none;
   display: flex;
