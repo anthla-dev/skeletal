@@ -1,11 +1,11 @@
-import { classify } from '../core/classify';
+import { classify, slowness } from '../core/classify';
 import { parseDiagnostics } from '../core/diagnostics';
 import { INTERACTOR, fileText } from '../core/files';
 import { LIMITS, MB, clamp, killAfterMs, programMemoryKb, stackMb } from '../core/limits';
 import type { Problem, TestCase } from '../core/problem';
 import type { CaseResult, RunEvent, RunSummary } from '../core/run';
 import { clangArgs } from '../core/toolchain';
-import { isFailure, overallVerdict, type Verdict } from '../core/verdicts';
+import { isAccepted, isFailure, overallVerdict, type Verdict } from '../core/verdicts';
 import { compile, compileFile } from './compiler';
 import { Stopped, cancel, newControl, type Control } from './control';
 import { plainJob, startInteraction, startProgram, type ProgramRun } from './runner';
@@ -93,14 +93,16 @@ interface Judged {
 
 const judged = (verdict: Verdict, reason: string, checkMessage: string | null = null): Judged => ({ verdict, reason, checkMessage, diff: null });
 
-function checkedVerdict(raw: ProgramRun, failed: ReturnType<typeof classify>, test: TestCase): Judged {
+const accepted = (slow: string | null, message: string | null) => (slow ? judged('SLOW', slow, message) : judged('AC', '', message));
+
+function checkedVerdict(raw: ProgramRun, failed: ReturnType<typeof classify>, slow: string | null, test: TestCase): Judged {
   if (failed) return judged(failed.verdict, failed.reason);
-  if (test.expected === null) return judged('RAN', 'no expected output to compare against');
+  if (test.expected === null) return judged('RAN', `no expected output to compare against${slow ? `; ${slow}` : ''}`);
   if (!raw.check) return judged('IE', 'the output was not compared');
-  return { ...judged(raw.check.ok ? 'AC' : 'WA', '', raw.check.message), diff: raw.diff };
+  return raw.check.ok ? accepted(slow, raw.check.message) : { ...judged('WA', '', raw.check.message), diff: raw.diff };
 }
 
-function interactiveVerdict(raw: ProgramRun, judge: ProgramRun, failed: ReturnType<typeof classify>): Judged {
+function interactiveVerdict(raw: ProgramRun, judge: ProgramRun, failed: ReturnType<typeof classify>, slow: string | null): Judged {
   const message = new TextDecoder().decode(judge.stderr).trim().slice(0, INTERACTOR_MESSAGE_CHARS) || null;
   if (raw.stuck || judge.stuck) {
     return judged('ILE', 'your program and the interactor were both waiting for the other; flush after each line you print (endl or fflush(stdout))');
@@ -115,7 +117,7 @@ function interactiveVerdict(raw: ProgramRun, judge: ProgramRun, failed: ReturnTy
   if (judge.timedOut) return judged('IE', 'the interactor ran past the time limit', message);
   if (judge.trap) return judged('IE', `the interactor crashed: ${judge.trap.message}`, message);
   if (judge.exit !== 0) return judged('IE', `the interactor exited with code ${judge.exit}`, message);
-  return judged('AC', '', message);
+  return accepted(slow, message);
 }
 
 async function judgeCase(control: Control, module: WebAssembly.Module, interactor: WebAssembly.Module | null, request: RunRequest, test: TestCase): Promise<CaseResult> {
@@ -127,7 +129,8 @@ async function judgeCase(control: Control, module: WebAssembly.Module, interacto
   const stderr = decoder.decode(raw.stderr);
   const memoryKb = programMemoryKb(raw.memoryBytes, request.memoryLimitMb);
   const failed = classify({ ...raw, memoryKb, stderr }, request.timeLimitMs, request.memoryLimitMb);
-  const { verdict, reason, checkMessage, diff } = judge ? interactiveVerdict(raw, judge, failed) : checkedVerdict(raw, failed, test);
+  const slow = slowness(raw.wallMs, request.timeLimitMs);
+  const { verdict, reason, checkMessage, diff } = judge ? interactiveVerdict(raw, judge, failed, slow) : checkedVerdict(raw, failed, slow, test);
   const [shownStderr, stderrTruncated] = tail(stderr, LIMITS.shownStderrChars);
   return {
     id: test.id,
@@ -155,7 +158,7 @@ const skipped = (test: TestCase, reason: string): CaseResult => ({ id: test.id, 
 
 const summarize = (results: CaseResult[]): RunSummary => ({
   verdict: overallVerdict(results.map((r) => r.verdict)),
-  passed: results.filter((r) => r.verdict === 'AC').length,
+  passed: results.filter((r) => isAccepted(r.verdict)).length,
   total: results.length,
   maxTimeMs: Math.max(0, ...results.map((r) => r.timeMs ?? 0)),
   maxMemoryKb: Math.max(0, ...results.map((r) => r.memoryKb ?? 0)),

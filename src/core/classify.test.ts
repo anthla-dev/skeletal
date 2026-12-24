@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classify, type ObservedRun } from './classify';
+import { classify, slowness, type ObservedRun } from './classify';
 import type { Trap } from './protocol';
 
 const run = (patch: Partial<ObservedRun> = {}): ObservedRun => ({
@@ -24,6 +24,11 @@ describe('classify', () => {
     expect(judge({ wallMs: 3001 })).toEqual({ verdict: 'TLE', reason: 'wall time 3001 ms exceeds 3000 ms (1000 ms × 3 for WebAssembly)' });
     expect(judge({ wallMs: 3000 })).toBeNull();
     expect(judge({ wallMs: 451 }, 150)?.verdict).toBe('TLE');
+  });
+
+  it('calls a run slow once it is over the time limit itself', () => {
+    expect(slowness(1000, 1000)).toBeNull();
+    expect(slowness(1001, 1000)).toMatch(/^took 1001 ms, over the time limit of 1000 ms;/);
   });
 
   it('reports too much output', () => {

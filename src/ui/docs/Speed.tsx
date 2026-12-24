@@ -1,4 +1,5 @@
 import { LIMITS } from '../../core/limits';
+import { VERDICT_LABELS } from '../../core/verdicts';
 import { Note, Row, Table, Topic } from './parts';
 import { REPOSITORY } from './repository';
 import { MEASURED } from './speed';
@@ -8,13 +9,13 @@ export function Speed() {
   return (
     <>
       <p>
-        Your program runs as WebAssembly, which is usually slower than native code. So Skeletal says <b>Time limit exceeded</b> only
-        past {LIMITS.timeAllowance} times the limit. The time shown on a case is the real one, in your browser and on your computer.
+        Your program runs as WebAssembly, which is usually slower than native code. So Skeletal says <b>{VERDICT_LABELS.TLE}</b> only
+        past {LIMITS.timeAllowance} times the limit, and <b>{VERDICT_LABELS.SLOW}</b> between the limit and that. The time shown on a case is the real one, in your browser and on your computer.
       </p>
       <SpeedChart />
       <dl className="docs-notes">
         <Note title="What it means">
-          An accepted case can still be too slow for Codeforces. If its time is over the limit, compile with <code>g++ -O2</code> in the terminal and run it with <code>time</code> to see how native code does.
+          A case that is accepted, but slow, can go either way on Codeforces. Compile with <code>g++ -O2</code> in the terminal and run it with <code>time</code> to see how native code does.
         </Note>
         <Note title="How to read it">
           A bar that ends at 1× took as long as native code, and one at 2× took twice as long. None reaches the allowance of {LIMITS.timeAllowance}×, but recursion and sorting come close.

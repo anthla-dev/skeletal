@@ -19,6 +19,10 @@ const HINTS: Partial<Record<Trap['kind'], string>> = {
   SIGABRT: 'aborted: failed assert, abort(), or a library check',
 };
 
+export const slowness = (wallMs: number, timeLimitMs: number) => (wallMs > timeLimitMs
+  ? `took ${wallMs} ms, over the time limit of ${timeLimitMs} ms; native code is usually faster, so time it with g++ -O2 in the terminal to find out`
+  : null);
+
 export function classify(r: ObservedRun, timeLimitMs: number, memoryLimitMb: number): { verdict: Verdict; reason: string } | null {
   const fail = (verdict: Verdict, reason: string) => ({ verdict, reason });
   if (r.error === 'cancelled') return fail('SKIP', 'cancelled');
