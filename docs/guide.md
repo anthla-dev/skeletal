@@ -24,6 +24,14 @@ The time limit is tripled because WebAssembly is slower: the programs in `bench/
 | Files | 50, up to 4 MB each and 32 MB in all |
 | One run | No new case starts after 2 minutes; the rest show **Stopped** |
 
+## Files
+
+**+** beside the editor tabs adds a test input, named `in1`, `in2` and so on, which the terminal can read. Double-click a tab to rename it.
+
+Closing a tab deletes its file. If there is something in it, Skeletal asks first. `main.cpp` can't be closed.
+
+The **Explorer** on the left lists every file. You can turn it off in Settings, under **Panels**; every file then has a tab.
+
 ## Stress tests
 
 Use **+** beside the editor tabs to add `gen.cpp`, which prints a random input, and `brute.cpp`, a slow solution you trust. **Stress test** then runs `gen.cpp`, `brute.cpp` and `main.cpp` in turn until `main.cpp` crashes or disagrees, for up to 1,000 rounds or 60 seconds.

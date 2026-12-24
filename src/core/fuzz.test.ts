@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from './command';
 import { SOURCE, fileRoom, fileText, hasFile, isFileName, nameProblem } from './files';
 import { planCompile } from './gpp';
-import { AREAS, OPTIONAL_VIEWS, VIEWS, defaultLayout, isEnabled, normalizeEnabledViews, normalizeLayout } from './layout';
+import { AREAS, VIEWS, defaultLayout, normalizeEnabledViews, normalizeLayout } from './layout';
 import { LIMITS } from './limits';
 import { FONT_SIZE, TAB_SIZES, defaultPrefs, normalizePrefs } from './prefs';
 import { freshProblem } from './problem';
@@ -152,7 +152,7 @@ describe('fuzz: file names', () => {
       if (['toString', 'constructor', 'hasOwnProperty', 'valueOf'].includes(name)) expect(problem).toBeNull();
     }
     expect(isFileName('__proto__')).toBe(false);
-    expect(visibleTabs({ open: ['toString', 'constructor'], active: 'constructor' }, {})).toEqual({ open: [], active: SOURCE });
+    expect(visibleTabs({ open: ['toString', 'constructor'], active: 'constructor' }, {}, false)).toEqual({ open: [], active: SOURCE });
   });
 });
 
@@ -160,10 +160,10 @@ describe('fuzz: saved layouts', () => {
   it('always puts every turned-on view in exactly one area, with sane sizes', () => {
     const r = rng(5);
     for (let i = 0; i < 20000; i++) {
-      const enabled = normalizeEnabledViews(r() < 0.5 ? Object.fromEntries(OPTIONAL_VIEWS.map((v) => [v, r() < 0.6])) : randomValue(r));
+      const enabled = normalizeEnabledViews(r() < 0.5 ? Object.fromEntries(VIEWS.map((v) => [v, r() < 0.6])) : randomValue(r));
       const l = normalizeLayout(r() < 0.3 ? defaultLayout(1280) : randomValue(r), 1280, enabled);
       const all = AREAS.flatMap((id) => l[id].views);
-      expect([...all].sort()).toEqual(VIEWS.filter((v) => isEnabled(enabled, v)).sort());
+      expect([...all].sort()).toEqual(VIEWS.filter((v) => enabled[v]).sort());
       for (const id of AREAS) {
         const a = l[id];
         expect(a.active === null ? a.views.length === 0 : a.views.includes(a.active)).toBe(true);

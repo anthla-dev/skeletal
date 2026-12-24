@@ -19,7 +19,13 @@ describe('editor tabs', () => {
   });
 
   it('drops tabs whose file is gone', () => {
-    expect(visibleTabs({ open: ['in1', 'out1'], active: 'out1' }, { in1: '2\naa\n' })).toEqual({ open: ['in1'], active: 'main.cpp' });
+    expect(visibleTabs({ open: ['in1', 'out1'], active: 'out1' }, { in1: '2\naa\n' }, false)).toEqual({ open: ['in1'], active: 'main.cpp' });
+  });
+
+  it('can give every file a tab, after the ones already open', () => {
+    const files = { in1: '', in2: '', out1: '' };
+    expect(visibleTabs({ open: ['in2'], active: 'in2' }, files, false)).toEqual({ open: ['in2'], active: 'in2' });
+    expect(visibleTabs({ open: ['in2'], active: 'in2' }, files, true)).toEqual({ open: ['in2', 'in1', 'out1'], active: 'in2' });
   });
 
   it('repairs saved tabs: keeps real file names once and shows main.cpp when the active one is gone', () => {

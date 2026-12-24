@@ -131,7 +131,7 @@ describe('workspace', () => {
     expect(w.problem.get().source).toBe(defaultTemplate(4));
     expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(4)));
     expect(w.layout.get()).toEqual(defaultLayout(WIDTH));
-    expect(w.views.get()).toEqual({ cases: true, output: true, terminal: true });
+    expect(w.views.get()).toEqual({ files: true, cases: true, output: true, terminal: true });
   });
 
   it('restores the saved problem without moving the cursor, and saves a newer backup straight away', () => {
@@ -160,7 +160,7 @@ describe('workspace', () => {
     w.setViewEnabled('output', false);
     w.newFile();
     expect(fake.local.get(LOCAL_KEYS.prefs)).toMatchObject({ autocomplete: false });
-    expect(fake.local.get(LOCAL_KEYS.views)).toEqual({ cases: true, output: false, terminal: true });
+    expect(fake.local.get(LOCAL_KEYS.views)).toEqual({ files: true, cases: true, output: false, terminal: true });
     expect((fake.local.get(LOCAL_KEYS.layout) as ReturnType<typeof defaultLayout>).bottom.views).toEqual(['terminal']);
     expect(fake.local.get(LOCAL_KEYS.tabs)).toEqual({ open: ['in1'], active: 'in1' });
     expect(fake.scheduled).toBeGreaterThan(0);
@@ -234,7 +234,7 @@ describe('workspace', () => {
     expect(w.layout.get().bottom.views).toEqual(['output']);
     expect(w.views.get().terminal).toBe(false);
     w.resetPanels();
-    expect(w.views.get()).toEqual({ cases: true, output: true, terminal: true });
+    expect(w.views.get()).toEqual({ files: true, cases: true, output: true, terminal: true });
     expect(w.layout.get()).toEqual(defaultLayout(WIDTH));
   });
 
@@ -270,6 +270,23 @@ describe('workspace', () => {
     expect(w.tabs.get()).toEqual({ open: ['sample'], active: 'sample' });
     w.jumpTo(7);
     expect([w.tabs.get().active, w.editor.get().reveal]).toEqual(['main.cpp', { line: 7 }]);
+  });
+
+  it('keeps tabs in place without the Explorer, where files made in the terminal have tabs too', () => {
+    const w = createWorkspace(NOTHING_SAVED);
+    w.setViewEnabled('files', false);
+    expect(w.showView('files')).toBe(false);
+    expect(w.layout.get().left.views).toEqual([]);
+    for (const name of ['out1', 'out2', 'out3']) w.terminal.setFile(name, '5\n');
+    w.openFile('out2');
+    expect(w.tabs.get()).toEqual({ open: ['out1', 'out2', 'out3'], active: 'out2' });
+    w.terminal.setFile('out4', '6\n');
+    w.renameFile('out3', 'answer');
+    expect(w.tabs.get().open).toEqual(['out1', 'out2', 'answer', 'out4']);
+    w.deleteFile('out2');
+    expect(w.tabs.get()).toEqual({ open: ['out1', 'answer', 'out4'], active: 'out1' });
+    w.setViewEnabled('files', true);
+    expect(isVisible(w.layout.get(), 'files')).toBe(true);
   });
 
   it('adds a case and runs one case, or nothing when it is gone', () => {

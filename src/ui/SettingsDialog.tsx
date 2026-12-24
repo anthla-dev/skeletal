@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { OPTIONAL_VIEWS, allEnabled, defaultLayout, sameLayout, type OptionalView } from '../core/layout';
+import { VIEWS, allEnabled, defaultLayout, sameLayout, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
 import { FONT_SIZE, TAB_SIZES, samePrefs } from '../core/prefs';
 import { CHECKERS, isChecker, settingsAreDefault } from '../core/problem';
@@ -57,7 +57,8 @@ interface Props {
   onClose: () => void;
 }
 
-const VIEW_SWITCHES: Record<OptionalView, string> = {
+const VIEW_SWITCHES: Record<ViewId, string> = {
+  files: 'Explorer: your files in a list (without it, every file has a tab)',
   cases: 'Test cases: run your code against each case',
   output: 'Output: the compiler’s warnings and errors from Run',
   terminal: 'Terminal: compile and run your code with commands',
@@ -196,10 +197,10 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
           <GroupHead id="settings-layout" title="Panels" isDefault={allEnabled(views) && sameLayout(layout, defaultLayout(window.innerWidth))}
             onReset={workspace.resetPanels} what="panels and their layout" />
           <p className="settings-note">
-            Remembered in this browser. Turn off the panels you don’t use; the editor and the Explorer always stay.
+            Remembered in this browser. Turn off the panels you don’t use; the editor always stays.
             Drag a panel’s tab to move it between the left, right and bottom, or right-click it. The arrow on each one folds it away.
           </p>
-          {OPTIONAL_VIEWS.map((view) => (
+          {VIEWS.map((view) => (
             <label key={view} className="check">
               <input type="checkbox" checked={views[view]} onChange={(e) => workspace.setViewEnabled(view, e.target.checked)} />
               {VIEW_SWITCHES[view]}
