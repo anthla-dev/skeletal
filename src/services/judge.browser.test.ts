@@ -140,8 +140,9 @@ int main(int, char** argv) { int n, said; std::ifstream(argv[1]) >> n; std::ifst
     });
 
     it('stops with the run', async () => {
-      const events = await judge(request(ENDLESS, cases(['7', null], ['8', null])), (event, cancel) => {
-        if (event.type === 'caseStarted') setTimeout(cancel, 400);
+      const spins = 'int go(int n) { if (!n) for (volatile int i = 0;; i = i + 1); return go(n - 1) ^ n; }\nint main() { return go(100000); }';
+      const events = await judge(request(spins, cases(['', null], ['', null]), { timeLimitMs: 10_000 }), (event, cancel) => {
+        if (event.type === 'caseStarted') setTimeout(cancel, 1500);
       });
       expect(results(events).map((r) => r.verdict)).toEqual(['SKIP', 'SKIP']);
     });
