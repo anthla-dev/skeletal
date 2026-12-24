@@ -104,7 +104,7 @@ GCC13=/path/to/g++-13.2 GCC14=/path/to/g++-14.2 node parity/record.ts NAME
 
 Both versions are on conda-forge as `gxx_linux-64`. When a difference goes away, take it out of `src/ui/docs/Codeforces.tsx` too.
 
-`src/workers/stdc++.h` stands in for GCC's `<bits/stdc++.h>`. It includes what GCC's does, except for threads, the file system, and a few headers that libc++ lacks or contests don't need. It turns on the old names that libc++ hides, such as `random_shuffle`, and defines `__gcd` and `__lg`, which are GCC's own and common in contest code.
+`src/workers/stdc++.h` stands in for GCC's `<bits/stdc++.h>`. It includes what GCC's does, except for threads, the file system, and a few headers that libc++ lacks or contests don't need. It turns on the old names that libc++ hides, such as `random_shuffle`, and defines `__gcd` and `__lg`, which are GCC's own and common in contest code. `scripts/bitset.ts` does the same for `_Find_first` and `_Find_next`: it adds them to libc++'s `<bitset>`, and stops the build if that header has changed too much.
 
 ## The documentation page
 

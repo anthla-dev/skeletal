@@ -20,7 +20,7 @@ export function runtimeObject(): Promise<Uint8Array> {
 export async function compileFiles(source: string, args: string[]): Promise<{ out: Record<string, unknown> | null; log: string }> {
   let log = '';
   const sink = (b: Uint8Array | null) => { if (b) log += new TextDecoder().decode(b); };
-  const files = { 'main.cpp': source, [RUNTIME]: await runtimeObject(), bits: { 'stdc++.h': STDCXX_H } };
+  const files = { 'main.cpp': source, [RUNTIME]: await runtimeObject(), bits: { 'stdc++.h': STDCXX_H }, bitset: __BITSET_H__ };
   try {
     return { out: await runClang(args, files, { stdout: sink, stderr: sink }), log };
   } catch {

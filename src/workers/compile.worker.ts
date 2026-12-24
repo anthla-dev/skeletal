@@ -110,7 +110,7 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
     const [{ runClang }, fastIo, ownTestlib] = await Promise.all([load(), check ? null : runtimeObject(), needsTestlib(source, files) ? testlibHeader() : null]);
     send({ type: 'compiling', id });
     const headers = { 'stdc++.h': STDCXX_H };
-    const inputs = { ...files, ...(ownTestlib && { 'testlib.h': ownTestlib }), [name]: source, ...(fastIo && { [RUNTIME]: fastIo }) };
+    const inputs = { ...files, bitset: __BITSET_H__, ...(ownTestlib && { 'testlib.h': ownTestlib }), [name]: source, ...(fastIo && { [RUNTIME]: fastIo }) };
     const pch = await pchFor(pchStandard(source, args, pchStandards), runClang);
     const viaPch = pch && await runClang(withPch(args), { ...inputs, bits: { ...headers, 'stdc++.h.pch': pch } }, { stdout: sink, stderr: sink })
       .catch((err: unknown) => {
