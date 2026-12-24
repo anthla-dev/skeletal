@@ -43,7 +43,7 @@ export function Terminal() {
       <Table head={['Command', 'What it does']}>
         <Row name={<code>g++ main.cpp -o main</code>}>Compiles a file. The files it includes go with it.</Row>
         <Row name={<code>./main &lt; in1</code>}>Runs the program on the file <code>in1</code></Row>
-        <Row name={<code>./main &lt; in1 &gt; out1</code>}>Saves what it prints in <code>out1</code>. <code>&gt;&gt;</code> adds to the end instead.</Row>
+        <Row name={<code>./main &lt; in1 &gt; out1</code>}>Writes what it prints to the file <code>out1</code>. <code>&gt;&gt;</code> adds to the end instead.</Row>
         <Row name={<code>./main</code>}>Asks for the input first. <Keys>Ctrl + D</Keys> sends it, and <Keys>Ctrl + C</Keys> gives up.</Row>
         <Row name={<code>time ./main &lt; in1</code>}>Also shows how long the program took</Row>
         <Row name={<code>code in2</code>}>Opens a file in the editor, and makes it if there is none</Row>

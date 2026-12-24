@@ -18,7 +18,7 @@ async function typeAt(page: Page, line: number, text: string) {
 }
 
 test('underlines a mistake as you type, without pressing Run, and clears it once fixed', async ({ page }) => {
-  await openProblem(page, { source: CODE, tests: [{ id: 'a', input: '', expected: '0' }] });
+  await openProblem(page, { source: CODE, tests: [{ input: '', expected: '0' }] });
   await typeAt(page, 4, ' = ;');
   await expect(errors(page).first()).toBeVisible({ timeout: 120_000 });
   await expect(page.getByRole('button', { name: /^[1-9]\d* errors, 0 warnings/ })).toBeVisible();
@@ -29,7 +29,7 @@ test('underlines a mistake as you type, without pressing Run, and clears it once
 });
 
 test('leaves the code alone when underlining is turned off in Settings', async ({ page }) => {
-  await openProblem(page, { source: CODE, tests: [{ id: 'a', input: '', expected: '0' }] });
+  await openProblem(page, { source: CODE, tests: [{ input: '', expected: '0' }] });
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByLabel('Underline errors and warnings as you type').uncheck();
   await page.keyboard.press('Escape');

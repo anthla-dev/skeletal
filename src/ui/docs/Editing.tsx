@@ -22,7 +22,7 @@ export function Editing() {
       <Topic id="clangd" title="Completions with clangd" />
       <p>
         <b>Code intelligence with clangd</b>, in Settings, adds real completions, hovers, parameter hints and <b>Go to Definition</b> in <code>{SOURCE}</code>.
-        It is off at first because it is heavy: it downloads 22 MB, uses a few hundred MB of memory, and takes about 20 seconds to start each time the page opens.
+        It is off at first because it is heavy: it downloads 22 MB, uses a few hundred MB of memory, and takes about 20 seconds to start.
         Cases run slower until about 15 seconds after that.
       </p>
 
@@ -30,6 +30,7 @@ export function Editing() {
       <p>
         Drag a panel’s tab to move it to the left, the right or the bottom, or right-click it. The arrow on a panel folds it away, and Settings can turn it off.
         With the Explorer off, every file has a tab. Settings also has the tab size, the font size, the minimap, the starting template and your g++ command.
+        They all go back to the defaults when you reload the page.
       </p>
     </>
   );

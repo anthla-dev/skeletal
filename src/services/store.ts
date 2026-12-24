@@ -25,8 +25,3 @@ export function createStore<T>(initial: T): Store<T> {
     },
   };
 }
-
-export function persist<T>(store: Store<T>, save: (value: T) => void): Store<T> {
-  store.subscribe(() => save(store.get()));
-  return store;
-}

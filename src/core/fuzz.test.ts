@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from './command';
-import { SOURCE, fileRoom, fileText, hasFile, isFileName, nameProblem } from './files';
+import { SOURCE, fileRoom, isFileName, nameProblem } from './files';
 import { planCompile } from './gpp';
-import { AREAS, VIEWS, defaultLayout, normalizeEnabledViews, normalizeLayout } from './layout';
+import { ALL_VIEWS, AREAS, VIEWS, defaultLayout, moveView, reveal, withViews } from './layout';
 import { LIMITS } from './limits';
-import { FONT_SIZE, TAB_SIZES, compileCommand, defaultPrefs, normalizePrefs } from './prefs';
-import { freshProblem } from './problem';
-import { restoreProblem } from './saved-problem';
+import { compileCommand, defaultPrefs } from './prefs';
 import { enclosingScopes } from './symbols';
 import { visibleTabs } from './tabs';
 
@@ -25,28 +23,6 @@ function randomText(r: () => number, max = 60) {
   const n = Math.floor(r() * max);
   for (let i = 0; i < n; i++) s += ALPHABET[Math.floor(r() * ALPHABET.length)];
   return s;
-}
-
-function randomValue(r: () => number, depth = 0): unknown {
-  const pick = Math.floor(r() * (depth > 3 ? 7 : 10));
-  switch (pick) {
-    case 0: return null;
-    case 1: return undefined;
-    case 2: return r() < 0.5;
-    case 3: return [0, -1, 1e308, -1e308, NaN, Infinity, 2.5, 1e9][Math.floor(r() * 8)];
-    case 4: return randomText(r);
-    case 5: return ['tokens', 'float', 'c++23', 'c++20', 'nope', '__proto__'][Math.floor(r() * 6)];
-    case 6: return 1;
-    case 7: return Array.from({ length: Math.floor(r() * 5) }, () => randomValue(r, depth + 1));
-    default: {
-      const o: Record<string, unknown> = {};
-      const keys = ['format', 'problem', 'name', 'source', 'tests', 'files', 'id', 'input', 'expected', 'checker', 'eps', 'std',
-        'time_limit_ms', 'memory_limit_mb', 'views', 'active', 'open', 'size', 'left', 'right', 'bottom', 'constructor', 'in1'];
-      for (let i = Math.floor(r() * 6); i > 0; i--) o[keys[Math.floor(r() * keys.length)]!] = randomValue(r, depth + 1);
-      if (r() < 0.2) Object.defineProperty(o, '__proto__', { value: randomValue(r, depth + 1), enumerable: true });
-      return o;
-    }
-  }
 }
 
 describe('fuzz: the command line parser', () => {
@@ -78,62 +54,7 @@ describe('fuzz: g++ flags', () => {
   });
 });
 
-describe('fuzz: restoring a saved problem', () => {
-  it('turns anything into either nothing or a problem within every limit', () => {
-    const r = rng(3);
-    const fresh = freshProblem('int main() {}\n');
-    for (let i = 0; i < 20000; i++) {
-      const value = r() < 0.5 ? randomValue(r) : { format: 1, problem: randomValue(r) };
-      const p = restoreProblem(value, fresh);
-      if (!p) continue;
-      expect(typeof p.name).toBe('string');
-      expect(typeof p.source).toBe('string');
-      expect(p.timeLimitMs).toBeGreaterThanOrEqual(LIMITS.minTimeMs);
-      expect(p.timeLimitMs).toBeLessThanOrEqual(LIMITS.maxTimeMs);
-      expect(p.memoryLimitMb).toBeGreaterThanOrEqual(LIMITS.minMemoryMb);
-      expect(p.memoryLimitMb).toBeLessThanOrEqual(LIMITS.maxMemoryMb);
-      expect(['tokens', 'tokens_ci', 'float', 'lines', 'exact']).toContain(p.checker);
-      expect(['c++20', 'c++23']).toContain(p.std);
-      expect(p.tests.length).toBeGreaterThan(0);
-      expect(p.tests.length).toBeLessThanOrEqual(LIMITS.maxCases);
-      expect(new Set(p.tests.map((t) => t.id)).size).toBe(p.tests.length);
-      for (const t of p.tests) {
-        expect(t.id).toMatch(/^[\w-]{1,64}$/);
-        expect(typeof t.input).toBe('string');
-      }
-      expect(Object.getPrototypeOf(p.files)).toBe(Object.prototype);
-      expect(Object.keys(p.files).length).toBeLessThanOrEqual(LIMITS.maxFiles);
-      for (const [name, text] of Object.entries(p.files)) {
-        expect(isFileName(name)).toBe(true);
-        expect(text.length).toBeLessThanOrEqual(LIMITS.fileChars);
-      }
-    }
-  });
-
-  it('ignores a saved file called __proto__ instead of changing what every file name looks up', () => {
-    const files = JSON.parse('{"__proto__": "x", "constructor": "y", "in1": "2\\n"}');
-    const p = restoreProblem({ format: 1, problem: { files } }, freshProblem(''))!;
-    expect(Object.keys(p.files).sort()).toEqual(['constructor', 'in1']);
-    expect(Object.getPrototypeOf(p.files)).toBe(Object.prototype);
-    expect(hasFile(p.files, 'toString')).toBe(false);
-    expect(fileText(p.files, 'constructor')).toBe('y');
-  });
-});
-
 describe('size limits', () => {
-  it('keeps saved files within 32 MB in all and cases within 8 MB a field', () => {
-    const big = 'x'.repeat(LIMITS.fileChars + 10);
-    const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i}`, big]));
-    const tests = [{ id: 'a', input: 'y'.repeat(LIMITS.caseChars + 5), expected: 'z'.repeat(LIMITS.caseChars + 5) }];
-    const p = restoreProblem({ format: 1, problem: { files, tests, name: 'n'.repeat(10_000) } }, freshProblem(''))!;
-    const total = Object.values(p.files).reduce((n, t) => n + t.length, 0);
-    expect(total).toBe(LIMITS.totalFileChars);
-    expect(Math.max(...Object.values(p.files).map((t) => t.length))).toBe(LIMITS.fileChars);
-    expect(p.tests[0]!.input.length).toBe(LIMITS.caseChars);
-    expect(p.tests[0]!.expected!.length).toBe(LIMITS.caseChars);
-    expect(p.name.length).toBe(LIMITS.nameChars);
-  });
-
   it('gives a file only the room the others leave', () => {
     const files = { a: 'x'.repeat(30 * 1048576), b: 'y' };
     expect(fileRoom(files, 'b')).toBe(2 * 1048576);
@@ -156,40 +77,35 @@ describe('fuzz: file names', () => {
   });
 });
 
-describe('fuzz: saved layouts', () => {
-  it('always puts every turned-on view in exactly one area, with sane sizes', () => {
+describe('fuzz: moving, showing and turning off panels', () => {
+  it('always keeps every turned-on view in exactly one area, with one of its tabs showing', () => {
     const r = rng(5);
-    for (let i = 0; i < 20000; i++) {
-      const enabled = normalizeEnabledViews(r() < 0.5 ? Object.fromEntries(VIEWS.map((v) => [v, r() < 0.6])) : randomValue(r));
-      const l = normalizeLayout(r() < 0.3 ? defaultLayout(1280) : randomValue(r), 1280, enabled);
-      const all = AREAS.flatMap((id) => l[id].views);
-      expect([...all].sort()).toEqual(VIEWS.filter((v) => enabled[v]).sort());
-      for (const id of AREAS) {
-        const a = l[id];
-        expect(a.active === null ? a.views.length === 0 : a.views.includes(a.active)).toBe(true);
-        expect(Number.isFinite(a.size)).toBe(true);
-        expect(a.size).toBeGreaterThan(0);
-        expect(a.size).toBeLessThanOrEqual(4000);
+    const pick = <T>(from: readonly T[]) => from[Math.floor(r() * from.length)]!;
+    for (let i = 0; i < 2000; i++) {
+      let enabled = ALL_VIEWS;
+      let l = defaultLayout(1280);
+      for (let step = 0; step < 12; step++) {
+        const view = pick(VIEWS);
+        if (r() < 0.4) {
+          enabled = { ...enabled, [view]: !enabled[view] };
+          l = withViews(l, enabled);
+        } else if (enabled[view]) {
+          l = r() < 0.6 ? moveView(l, view, pick(AREAS), r() < 0.5 ? undefined : Math.floor(r() * 5)) : reveal(l, view);
+        }
+        expect(AREAS.flatMap((id) => l[id].views).sort()).toEqual(VIEWS.filter((v) => enabled[v]).sort());
+        for (const id of AREAS) {
+          const { active, views } = l[id];
+          expect(active === null ? views.length === 0 : views.includes(active)).toBe(true);
+        }
       }
     }
   });
 });
 
-describe('fuzz: saved editor settings', () => {
-  it('always gives booleans, a whole font size in range, a known tab size, a template within the limit and a compile command of one line', () => {
+describe('fuzz: the compile command', () => {
+  it('is always one line, with nothing the terminal would take for a key', () => {
     const r = rng(11);
-    const defaults = defaultPrefs(14);
-    const KEYS = ['autocomplete', 'autoClose', 'minimap', 'squiggles', 'clangd', 'fontSize', 'tabSize', 'template', 'compileCommand'];
-    for (let i = 0; i < 20000; i++) {
-      const saved = r() < 0.5 ? Object.fromEntries(KEYS.filter(() => r() < 0.7).map((k) => [k, randomValue(r)])) : randomValue(r);
-      const p = normalizePrefs(saved, defaults);
-      expect(Object.keys(p).sort()).toEqual([...KEYS].sort());
-      expect([typeof p.autocomplete, typeof p.autoClose, typeof p.minimap, typeof p.squiggles, typeof p.clangd]).toEqual(['boolean', 'boolean', 'boolean', 'boolean', 'boolean']);
-      expect(Number.isInteger(p.fontSize) && p.fontSize >= FONT_SIZE.min && p.fontSize <= FONT_SIZE.max).toBe(true);
-      expect(TAB_SIZES).toContain(p.tabSize);
-      expect(p.template === null || (typeof p.template === 'string' && p.template.length <= LIMITS.templateChars)).toBe(true);
-      expect(compileCommand(p)).toMatch(/^\P{Cc}+$/u);
-    }
+    for (let i = 0; i < 20000; i++) expect(compileCommand({ ...defaultPrefs(14), compileCommand: randomText(r) })).toMatch(/^\P{Cc}+$/u);
   });
 });
 

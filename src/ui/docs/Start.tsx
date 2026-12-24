@@ -12,7 +12,9 @@ export function Start() {
         <li><b>Press Run all cases.</b> The first run also downloads the compiler, about 45 MB. Your browser keeps it for next time.</li>
         <li><b>Press Download .cpp</b> when every case passes, and submit that file on Codeforces.</li>
       </ol>
-      <p>Skeletal holds one problem at a time. <b>New problem</b> clears the code, the cases, the files and the limits, and keeps your editor settings.</p>
+      <p>
+        Skeletal holds one problem at a time and <a href="#privacy">saves nothing</a>. <b>New problem</b> clears the code, the cases, the files and the limits. Reloading the page clears your settings too.
+      </p>
 
       <Topic id="keys" title="Keyboard shortcuts" />
       <Table head={['Keys', 'What they do']}>

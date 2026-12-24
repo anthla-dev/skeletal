@@ -1,24 +1,13 @@
-import { readFileSync } from 'node:fs';
 import { expect, test as base, type Page } from '@playwright/test';
+import type { Checker } from '../src/core/problem';
 
-export interface SeedCase {
-  id: string;
-  input: string;
-  expected?: string | null;
-}
-
-export interface SeedProblem {
-  name?: string;
+interface TestProblem {
   source: string;
-  tests: SeedCase[];
+  tests: { input: string; expected?: string }[];
   timeLimitMs?: number;
-  memoryLimitMb?: number;
-  std?: 'c++20' | 'c++23';
-  checker?: string;
+  checker?: Checker;
   files?: Record<string, string>;
 }
-
-const clangVersion = JSON.parse(readFileSync('node_modules/@yowasp/clang/package.json', 'utf8')).version as string;
 
 export const test = base.extend<{ policyHolds: void }>({
   policyHolds: [async ({ page }, runTest) => {
@@ -31,47 +20,57 @@ export const test = base.extend<{ policyHolds: void }>({
   }, { auto: true }],
 });
 
-export const SAME_ORIGIN_FILE = `/clang/${clangVersion}/pch.json`;
+export const editorTab = (page: Page, name: string) =>
+  page.getByRole('tablist', { name: 'Open files' }).getByRole('tab').filter({ has: page.getByText(name, { exact: true }) });
 
-export function record(problem: SeedProblem) {
-  return {
-    format: 1,
-    savedAt: Date.now(),
-    problem: {
-      name: problem.name ?? 'E2E',
-      time_limit_ms: problem.timeLimitMs ?? 2000,
-      memory_limit_mb: problem.memoryLimitMb ?? 256,
-      checker: problem.checker ?? 'tokens',
-      eps: 1e-6,
-      std: problem.std ?? 'c++23',
-      source: problem.source,
-      tests: problem.tests.map((t) => ({ id: t.id, input: t.input, expected: t.expected ?? null })),
-      files: problem.files ?? {},
-    },
-  };
+export async function pasteCode(page: Page, code: string) {
+  const field = await page.evaluateHandle(() => document.body.appendChild(document.createElement('textarea')));
+  await field.fill(code);
+  await field.press('ControlOrMeta+A');
+  await field.press('ControlOrMeta+X');
+  await field.evaluate((element) => element.remove());
+  await page.locator('.editor .monaco-editor textarea').first().focus();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Delete');
+  await expect(page.locator('.editor .view-lines')).toHaveText('');
+  await page.keyboard.press('ControlOrMeta+V');
+  await expect(page.locator('.editor .view-lines')).toContainText(code.trim().split('\n')[0] ?? '');
 }
 
-export async function openProblem(page: Page, problem: SeedProblem) {
-  await page.goto(SAME_ORIGIN_FILE);
-  await page.evaluate(async (saved) => {
-    localStorage.clear();
-    await new Promise<void>((resolve, reject) => {
-      const open = indexedDB.open('skeletal-workspace', 1);
-      open.onupgradeneeded = () => open.result.createObjectStore('workspace');
-      open.onerror = () => reject(open.error);
-      open.onsuccess = () => {
-        const tx = open.result.transaction('workspace', 'readwrite');
-        tx.objectStore('workspace').put(saved, 'problem');
-        tx.oncomplete = () => {
-          open.result.close();
-          resolve();
-        };
-        tx.onabort = () => reject(tx.error);
-      };
-    });
-  }, record(problem));
+async function addFile(page: Page, name: string, text: string) {
+  const tabs = page.getByRole('tablist', { name: 'Open files' });
+  await tabs.getByRole('button', { name: 'New file' }).click();
+  await pasteCode(page, text);
+  const made = tabs.getByRole('tab', { selected: true });
+  if ((await made.locator('.tab-name').textContent()) === name) return;
+  await made.dblclick();
+  await tabs.getByRole('textbox').fill(name);
+  await tabs.getByRole('textbox').press('Enter');
+  await expect(editorTab(page, name)).toHaveAttribute('aria-selected', 'true');
+}
+
+export async function openEditor(page: Page) {
   await page.goto('/');
-  await expect(page.locator('.monaco-editor').first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('.monaco-editor .view-lines').first()).toBeVisible({ timeout: 60_000 });
+}
+
+export async function openProblem(page: Page, problem: TestProblem) {
+  await openEditor(page);
+  if (problem.checker || problem.timeLimitMs) {
+    await page.getByRole('button', { name: 'Settings' }).click();
+    if (problem.timeLimitMs) await page.getByLabel('Time limit').fill(String(problem.timeLimitMs));
+    if (problem.checker) await page.getByLabel('Compare output').selectOption(problem.checker);
+    await page.getByRole('button', { name: 'Done' }).click();
+  }
+  for (const [i, { input, expected = '' }] of problem.tests.entries()) {
+    if (i) await page.getByRole('button', { name: 'Add case' }).click();
+    const fields = page.getByRole('region', { name: `Case ${i + 1}`, exact: true }).getByRole('textbox');
+    await fields.nth(0).fill(input);
+    await fields.nth(1).fill(expected);
+  }
+  for (const [name, text] of Object.entries(problem.files ?? {})) await addFile(page, name, text);
+  await editorTab(page, 'main.cpp').click();
+  await pasteCode(page, problem.source);
 }
 
 export async function runAll(page: Page, timeout = 240_000) {

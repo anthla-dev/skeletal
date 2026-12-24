@@ -1,5 +1,3 @@
-import { asRecord, isRecord } from './json';
-
 export type ViewId = 'files' | 'cases' | 'output' | 'terminal';
 export type AreaId = 'left' | 'right' | 'bottom';
 
@@ -25,7 +23,6 @@ export const SIDE_MIN = 220;
 export const PANEL_MIN_HEIGHT = 120;
 export const EDITOR_MIN_WIDTH = 320;
 export const EDITOR_MIN_HEIGHT = 160;
-const MAX_SIZE = 4000;
 
 export function defaultLayout(viewportWidth: number): Layout {
   return {
@@ -37,40 +34,7 @@ export function defaultLayout(viewportWidth: number): Layout {
 
 const HOME: Record<ViewId, AreaId> = { files: 'left', cases: 'right', output: 'bottom', terminal: 'bottom' };
 
-const isView = (v: unknown): v is ViewId => VIEWS.includes(v as ViewId);
-
 export const allEnabled = (enabled: EnabledViews) => VIEWS.every((view) => enabled[view]);
-
-export function normalizeEnabledViews(saved: unknown): EnabledViews {
-  const s = asRecord(saved);
-  return { files: s.files !== false, cases: s.cases !== false, output: s.output !== false, terminal: s.terminal !== false };
-}
-
-export function normalizeLayout(saved: unknown, viewportWidth: number, enabled: EnabledViews): Layout {
-  const base = defaultLayout(viewportWidth);
-  if (!isRecord(saved)) return withViews(base, enabled);
-  const seen = new Set<ViewId>();
-  const out = {} as Layout;
-  for (const id of AREAS) {
-    const a = asRecord(saved[id]);
-    const views = (Array.isArray(a.views) ? a.views : []).filter((v): v is ViewId => isView(v) && !seen.has(v) && !!seen.add(v));
-    const size = Number(a.size);
-    out[id] = {
-      views,
-      active: isView(a.active) && views.includes(a.active) ? a.active : views[0] ?? null,
-      open: typeof a.open === 'boolean' ? a.open : true,
-      size: Number.isFinite(size) && size >= (id === 'bottom' ? PANEL_MIN_HEIGHT : SIDE_MIN) && size <= MAX_SIZE ? Math.round(size) : base[id].size,
-    };
-  }
-  for (const v of VIEWS) {
-    if (seen.has(v)) continue;
-    const area = out[HOME[v]];
-    if (!area.views.length && Array.isArray(asRecord(saved[HOME[v]]).views)) area.open = false;
-    area.views.push(v);
-    area.active ??= v;
-  }
-  return withViews(out, enabled);
-}
 
 export function areaOf(layout: Layout, view: ViewId): AreaId {
   return AREAS.find((id) => layout[id].views.includes(view)) ?? HOME[view];

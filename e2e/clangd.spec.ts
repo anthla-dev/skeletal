@@ -12,7 +12,7 @@ int main() {
 
 test('clangd completes members, explains symbols and shows parameter hints once turned on', async ({ page }) => {
   test.setTimeout(240_000);
-  await openProblem(page, { source: CODE, tests: [{ id: 'a', input: '', expected: '2' }] });
+  await openProblem(page, { source: CODE, tests: [{ input: '', expected: '2' }] });
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByLabel(/Code intelligence with clangd/).check();
   await page.keyboard.press('Escape');

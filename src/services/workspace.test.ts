@@ -2,19 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultLayout, isVisible, moveView } from '../core/layout';
 import { defaultTemplate, startPosition } from '../core/prefs';
 import type { CompileResult, RunEvent } from '../core/run';
-import { toSaved } from '../core/saved-problem';
-import { freshProblem } from '../core/problem';
-import { LOCAL_KEYS, type SavedWorkspace } from './storage';
 import { createWorkspace } from './workspace';
 
 const fake = vi.hoisted(() => ({
-  local: new Map<string, unknown>(),
-  writes: [] as { key: string; value: unknown }[],
-  scheduled: 0,
   runs: [] as { tests: string[]; emit: (event: unknown) => void; cancelled: boolean }[],
   downloads: [] as { name: string; text: string }[],
   stresses: [] as { emit: (event: unknown) => void; cancelled: boolean }[],
-  claims: [] as { onChange: (writer: boolean) => void; steal: boolean }[],
   clangd: [] as {
     std: string;
     source: string;
@@ -23,8 +16,6 @@ const fake = vi.hoisted(() => ({
     stopped: boolean;
     on: { failed: (message: string) => void; diagnostics: (version: number, list: unknown[]) => void };
   }[],
-  writer: [] as boolean[],
-  latest: undefined as unknown,
   live: {
     calls: [] as string[],
     report: (_checked: { source: string; std: string; diagnostics: unknown[] }) => {},
@@ -41,18 +32,6 @@ vi.mock('./live-check', () => ({
       enable: (on: boolean) => fake.live.calls.push(`enable ${on}`),
     };
   },
-}));
-
-vi.mock('./storage', async (original) => ({
-  ...(await original<typeof import('./storage')>()),
-  readLocal: (key: string) => fake.local.get(key),
-  writeLocal: (key: string, value: unknown) => {
-    fake.local.set(key, structuredClone(value));
-    fake.writes.push({ key, value });
-  },
-  createSaver: () => ({ schedule: () => { fake.scheduled++; }, flush: () => {}, hide: () => {}, setWriter: (on: boolean) => fake.writer.push(on) }),
-  claimWriter: (onChange: (writer: boolean) => void, steal = false) => fake.claims.push({ onChange, steal }),
-  loadSavedWorkspace: async () => ({ available: true, saved: fake.latest, fromBackup: false }),
 }));
 
 vi.mock('./judge', () => ({
@@ -96,7 +75,6 @@ vi.mock('./download', () => ({
 vi.mock('./platform', () => ({ DEFAULT_FONT_SIZE: 14 }));
 
 const WIDTH = 1280;
-const NOTHING_SAVED: SavedWorkspace = { available: true, saved: undefined, fromBackup: false };
 
 const compiled = (ok: boolean): RunEvent => ({
   type: 'compiled',
@@ -106,19 +84,12 @@ const compiled = (ok: boolean): RunEvent => ({
 const finished: RunEvent = { type: 'finished', summary: { verdict: 'AC', passed: 1, total: 1, maxTimeMs: 1, maxMemoryKb: 1, firstFailed: null } };
 
 beforeEach(() => {
-  fake.local.clear();
-  fake.writes = [];
-  fake.scheduled = 0;
   fake.runs = [];
   fake.downloads = [];
   fake.live.calls = [];
   fake.stresses = [];
-  fake.claims = [];
   fake.clangd = [];
-  fake.writer = [];
-  fake.latest = undefined;
-  vi.stubGlobal('window', { innerWidth: WIDTH, addEventListener: () => {} });
-  vi.stubGlobal('document', { addEventListener: () => {}, visibilityState: 'visible' });
+  vi.stubGlobal('window', { innerWidth: WIDTH });
 });
 
 afterEach(() => {
@@ -127,47 +98,15 @@ afterEach(() => {
 
 describe('workspace', () => {
   it('starts a fresh problem from the template with the cursor on its blank line', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     expect(w.problem.get().source).toBe(defaultTemplate(4));
     expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(4)));
     expect(w.layout.get()).toEqual(defaultLayout(WIDTH));
     expect(w.views.get()).toEqual({ files: true, cases: true, output: true, terminal: true });
   });
 
-  it('restores the saved problem without moving the cursor, and saves a newer backup straight away', () => {
-    const saved = toSaved({ ...freshProblem('int main() { return 0; }\n'), name: 'Saved' }, 1);
-    const w = createWorkspace({ available: true, saved, fromBackup: false });
-    expect([w.problem.get().name, w.editor.get().reveal]).toEqual(['Saved', null]);
-    expect(fake.scheduled).toBe(0);
-    createWorkspace({ available: true, saved, fromBackup: true });
-    expect(fake.scheduled).toBe(1);
-  });
-
-  it('reads the saved settings, panel switches and layout, leaving turned-off panels out', () => {
-    fake.local.set(LOCAL_KEYS.prefs, { tabSize: 2, fontSize: 99 });
-    fake.local.set(LOCAL_KEYS.views, { terminal: false });
-    fake.local.set(LOCAL_KEYS.layout, moveView(defaultLayout(WIDTH), 'terminal', 'right'));
-    const w = createWorkspace(NOTHING_SAVED);
-    expect(w.prefs.get()).toMatchObject({ tabSize: 2, fontSize: 14 });
-    expect(w.problem.get().source).toBe(defaultTemplate(2));
-    expect(w.layout.get().right.views).toEqual(['cases']);
-    expect(w.layout.get().bottom.views).toEqual(['output']);
-  });
-
-  it('saves settings, panel switches, layout and tabs in the browser as they change', () => {
-    const w = createWorkspace(NOTHING_SAVED);
-    w.updatePrefs({ autocomplete: false });
-    w.setViewEnabled('output', false);
-    w.newFile();
-    expect(fake.local.get(LOCAL_KEYS.prefs)).toMatchObject({ autocomplete: false });
-    expect(fake.local.get(LOCAL_KEYS.views)).toEqual({ files: true, cases: true, output: false, terminal: true });
-    expect((fake.local.get(LOCAL_KEYS.layout) as ReturnType<typeof defaultLayout>).bottom.views).toEqual(['terminal']);
-    expect(fake.local.get(LOCAL_KEYS.tabs)).toEqual({ open: ['in1'], active: 'in1' });
-    expect(fake.scheduled).toBeGreaterThan(0);
-  });
-
   it('runs the cases, shows Test cases, and shows Output when the build fails', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     w.layout.set({ ...w.layout.get(), right: { ...w.layout.get().right, open: false }, bottom: { ...w.layout.get().bottom, active: 'terminal' } });
     w.runCases('all');
     expect(fake.runs).toHaveLength(1);
@@ -180,7 +119,7 @@ describe('workspace', () => {
   });
 
   it('cancels the old run when a new one starts and ignores its late events', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     w.runCases('all');
     w.runCases('all');
     expect(fake.runs.map((r) => r.cancelled)).toEqual([true, false]);
@@ -194,7 +133,7 @@ describe('workspace', () => {
   });
 
   it('neither runs nor shows a panel that is turned off', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     w.setViewEnabled('cases', false);
     w.runCases('all');
     expect(fake.runs).toHaveLength(0);
@@ -209,7 +148,7 @@ describe('workspace', () => {
   });
 
   it('stops the run when Test cases is turned off, and shows a panel that is turned back on', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     w.runCases('all');
     w.setViewEnabled('output', false);
     w.setViewEnabled('output', true);
@@ -227,7 +166,7 @@ describe('workspace', () => {
   });
 
   it('resets the layout around the switches, and resets the panels to everything on', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     w.setViewEnabled('terminal', false);
     w.layout.set(moveView(w.layout.get(), 'output', 'left'));
     w.resetLayout();
@@ -239,7 +178,7 @@ describe('workspace', () => {
   });
 
   it('starts a new problem: stops the run, clears results and tabs, and tells the terminal', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     w.edit({ name: 'Old', source: 'int main() {}\n' });
     w.newFile();
     w.runCases('all');
@@ -255,7 +194,7 @@ describe('workspace', () => {
   });
 
   it('adds, renames and deletes input files along with their tabs, and jumps to a line of main.cpp', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     w.newFile();
     w.newFile();
     expect(Object.keys(w.problem.get().files)).toEqual(['in1', 'in2']);
@@ -273,7 +212,7 @@ describe('workspace', () => {
   });
 
   it('keeps tabs in place without the Explorer, where files made in the terminal have tabs too', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     w.setViewEnabled('files', false);
     expect(w.showView('files')).toBe(false);
     expect(w.layout.get().left.views).toEqual([]);
@@ -290,7 +229,7 @@ describe('workspace', () => {
   });
 
   it('adds a case and runs one case, or nothing when it is gone', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     const id = w.addCase();
     expect(w.problem.get().tests.map((t) => t.id)).toEqual([w.problem.get().tests[0]!.id, id]);
     w.runCases({ caseId: 'missing' });
@@ -300,13 +239,13 @@ describe('workspace', () => {
   });
 
   it('makes no more files than the limit allows', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     for (let i = 0; i < 60; i++) w.newFile();
     expect(Object.keys(w.problem.get().files)).toHaveLength(50);
   });
 
   it('keeps the cursor state, and its scopes, the same object while nothing changes', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     const scope = { kind: 'function' as const, name: 'main' };
     w.setCursor({ line: 3, column: 5, selected: 0, scopes: [scope] });
     const first = w.cursor.get();
@@ -323,7 +262,7 @@ describe('workspace', () => {
   });
 
   it('copies a case’s output into its expected output only once it has run', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     const id = w.problem.get().tests[0]!.id;
     w.copyOutputToExpected(id);
     expect(w.problem.get().tests[0]!.expected).toBe('');
@@ -336,7 +275,7 @@ describe('workspace', () => {
   });
 
   it('follows a new tab size in untouched template code but leaves edited code alone', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     w.updatePrefs({ tabSize: 2 });
     expect(w.problem.get().source).toBe(defaultTemplate(2));
     expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(2)));
@@ -346,7 +285,7 @@ describe('workspace', () => {
   });
 
   it('downloads the code named after the problem', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     w.edit({ name: 'A. Watermelon', source: 'code' });
     w.download();
     expect(fake.downloads).toHaveLength(1);
@@ -355,7 +294,7 @@ describe('workspace', () => {
   });
 
   it('checks the code as it changes, holds off during a run, and keeps marks only for the current code', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     const error = { line: 2, column: 1, severity: 'error' as const, message: 'expected expression' };
     expect(fake.live.calls).toEqual(['enable true']);
     w.edit({ source: 'int x = ;' });
@@ -388,7 +327,7 @@ describe('workspace', () => {
   });
 
   it('stress tests: shows progress, turns a failing input into a case and runs it, and stops on request', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     w.layout.set({ ...w.layout.get(), right: { ...w.layout.get().right, open: false } });
     w.stressTest();
     expect(isVisible(w.layout.get(), 'cases')).toBe(true);
@@ -415,7 +354,7 @@ describe('workspace', () => {
   });
 
   it('keeps a failing stress input in a file when the cases are full', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     while (w.problem.get().tests.length < 20) w.addCase();
     w.stressTest();
     fake.stresses[0]!.emit({ type: 'found', run: 1, input: 'boom', expected: null, verdict: 'IE', reason: 'brute.cpp: crashed' });
@@ -425,34 +364,8 @@ describe('workspace', () => {
     expect(fake.runs).toHaveLength(0);
   });
 
-  it('saves from one tab at a time, and loads what the other tab saved when this one takes over', async () => {
-    const w = createWorkspace(NOTHING_SAVED);
-    expect(fake.claims).toHaveLength(1);
-    expect(fake.claims[0]!.steal).toBe(false);
-    fake.claims[0]!.onChange(false);
-    expect(w.saveStatus.get()).toBe('elsewhere');
-    expect(fake.writer).toEqual([false]);
-    w.edit({ source: 'mine' });
-    w.runCases('all');
-    fake.latest = toSaved({ ...freshProblem('theirs'), name: 'Theirs' }, 5);
-    w.takeOver();
-    expect(fake.claims[1]!.steal).toBe(true);
-    fake.claims[1]!.onChange(true);
-    await vi.waitFor(() => expect(w.problem.get().source).toBe('theirs'));
-    expect(w.problem.get().name).toBe('Theirs');
-    expect(w.saveStatus.get()).toBe('saved');
-    expect(fake.writer).toEqual([false, true]);
-    expect(fake.runs[0]!.cancelled).toBe(true);
-    expect(w.generation.get()).toBe(1);
-  });
-
-  it('starts out unsaved and asks for no lock when the browser won’t store anything', () => {
-    createWorkspace({ available: false, saved: undefined, fromBackup: false });
-    expect(fake.claims).toHaveLength(0);
-  });
-
   it('runs clangd when it is turned on, and lets it take over the marks once it is ready', async () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     const range = { start: { line: 1, character: 4 }, end: { line: 1, character: 6 } };
     expect(fake.clangd).toHaveLength(0);
     expect(await w.language.hover(1, 1)).toBeNull();
@@ -504,7 +417,7 @@ describe('workspace', () => {
   });
 
   it('lets the terminal read and write the problem', () => {
-    const w = createWorkspace(NOTHING_SAVED);
+    const w = createWorkspace();
     w.terminal.setFile('out1', '5\n');
     w.terminal.openFile('out1');
     expect([w.terminal.source(), w.terminal.files()]).toEqual([defaultTemplate(4), { out1: '5\n' }]);
@@ -512,12 +425,30 @@ describe('workspace', () => {
     expect(Object.keys(w.terminal).sort()).toEqual(['compileCommand', 'files', 'openFile', 'setFile', 'source']);
   });
 
-  it('gives the terminal the compile command last saved in Settings', () => {
-    fake.local.set(LOCAL_KEYS.prefs, { compileCommand: 'g++ main.cpp\n-o main' });
-    const w = createWorkspace(NOTHING_SAVED);
+  it('gives the terminal the compile command last set in Settings', () => {
+    const w = createWorkspace();
+    expect(w.terminal.compileCommand()).toContain('-Wshadow');
+    w.updatePrefs({ compileCommand: 'g++ main.cpp\n-o main' });
     expect(w.terminal.compileCommand()).toBe('g++ main.cpp -o main');
-    w.updatePrefs({ compileCommand: 'g++ -Wconversion main.cpp' });
-    expect(w.terminal.compileCommand()).toBe('g++ -Wconversion main.cpp');
-    expect(fake.local.get(LOCAL_KEYS.prefs)).toMatchObject({ compileCommand: 'g++ -Wconversion main.cpp' });
+  });
+
+  it('knows when leaving the page would lose work', () => {
+    const w = createWorkspace();
+    expect(w.hasWork()).toBe(false);
+    w.updatePrefs({ tabSize: 2, template: 'int main() {}\n' });
+    w.addCase();
+    w.edit({ timeLimitMs: 1000 });
+    expect(w.hasWork()).toBe(false);
+    for (const work of [
+      () => w.edit({ source: 'int main() { return 1; }\n' }),
+      () => w.edit({ name: 'A. Watermelon' }),
+      () => w.updateCase(w.problem.get().tests[0]!.id, { input: '8' }),
+      () => w.newFile(),
+    ]) {
+      work();
+      expect(w.hasWork()).toBe(true);
+      w.newProblem();
+      expect(w.hasWork()).toBe(false);
+    }
   });
 });

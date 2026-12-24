@@ -46,7 +46,7 @@ const help = (compileCommand: string) => [
   '  ./main < in1        ./main < in1 > out1',
   'Other .cpp files compile the same way, such as a brute force: g++ brute.cpp -o brute',
   'Also: ls, cat FILE, code FILE (opens it in the editor), echo TEXT > FILE, rm FILE, time ./main < in1, clear.',
-  'Join commands with && or ;. Ctrl+V pastes, Ctrl+C copies what you select. Files are saved with the problem.',
+  'Join commands with && or ;. Ctrl+V pastes, Ctrl+C copies what you select.',
   '',
 ].join('\n');
 

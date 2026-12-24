@@ -48,8 +48,8 @@ export function Questions() {
       <Question id="assert" title="Why does the terminal say that assert was not declared?">
         <p>GCC 16 took <code>assert</code> out of <code>&lt;bits/stdc++.h&gt;</code>. Add <code>#include &lt;cassert&gt;</code>. <b>Run</b> and Codeforces don’t need it.</p>
       </Question>
-      <Question id="move" title="Can I take a problem to another computer?">
-        <p>Only the code, with <b>Download .cpp</b>. The cases and the other files stay in this browser.</p>
+      <Question id="saved" title="Is my work saved?">
+        <p>No. It lasts until you close or reload the page, and your browser asks first. <b>Download .cpp</b> keeps the code. Cases and other files you have to copy yourself.</p>
       </Question>
       <Question id="browsers" title="Which browsers does it work in?">
         <p>It is tested in Chrome and Firefox. Safari hasn’t been tested. The editor is made for a computer screen, not a phone.</p>

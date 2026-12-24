@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIMITS } from './limits';
-import { compileCommand, defaultPrefs, defaultTemplate, normalizePrefs, samePrefs, startPosition, startingCode } from './prefs';
+import { compileCommand, defaultPrefs, defaultTemplate, samePrefs, startPosition, startingCode } from './prefs';
 
 describe('starting template', () => {
   it('indents the blank line inside main to match the code around it', () => {
@@ -34,7 +33,7 @@ describe('compile command', () => {
   const prefs = defaultPrefs(14);
   const DEFAULT = 'g++ -std=c++20 -O2 -Wall -Wextra -Wshadow -DLOCAL -D_GLIBCXX_DEBUG -fsanitize=address,undefined -g main.cpp -o main';
 
-  it('is the default one until another is saved, and again when that is blank', () => {
+  it('is the default one until another is set, and again when that is blank', () => {
     expect(compileCommand(prefs)).toBe(DEFAULT);
     expect(compileCommand({ ...prefs, compileCommand: 'g++ main.cpp' })).toBe('g++ main.cpp');
     for (const blank of ['', ' \n\t\n']) expect(compileCommand({ ...prefs, compileCommand: blank })).toBe(DEFAULT);
@@ -55,28 +54,6 @@ describe('editor settings', () => {
 
   it('start as VS Code does', () => {
     expect(defaults).toEqual({ autocomplete: true, autoClose: true, minimap: true, squiggles: true, clangd: false, fontSize: 12, tabSize: 4, template: null, compileCommand: null });
-  });
-
-  it('keep valid saved values and repair the rest', () => {
-    const saved = { autocomplete: false, autoClose: false, minimap: false, squiggles: false, clangd: true, fontSize: 18, tabSize: 2, template: 'x', compileCommand: 'g++ main.cpp' };
-    expect(normalizePrefs(saved, defaults)).toEqual(saved);
-    for (const junk of [undefined, null, 'text', 7, [], {}]) expect(normalizePrefs(junk, defaults)).toEqual(defaults);
-    expect(normalizePrefs({ autocomplete: 'no', autoClose: 0, minimap: 'off', squiggles: 'yes', clangd: 1, fontSize: 'big', tabSize: 3, template: 5, compileCommand: ['g++'] }, defaults)).toEqual(defaults);
-    expect(normalizePrefs({ minimap: false }, defaults)).toEqual({ ...defaults, minimap: false });
-    expect(normalizePrefs({ tabSize: 4 }, { ...defaults, tabSize: 2 }).tabSize).toBe(2);
-  });
-
-  it('keep the font size between 10 and 24 whole pixels', () => {
-    const font = (fontSize: unknown) => normalizePrefs({ fontSize }, defaults).fontSize;
-    expect([10, 24, '16'].map(font)).toEqual([10, 24, 16]);
-    expect([9, 25, 14.5, Number.NaN, Infinity].map(font)).toEqual([12, 12, 12, 12, 12]);
-  });
-
-  it('drop a saved template or compile command that is too long', () => {
-    expect(normalizePrefs({ template: 'a'.repeat(LIMITS.templateChars) }, defaults).template).toHaveLength(LIMITS.templateChars);
-    expect(normalizePrefs({ template: 'a'.repeat(LIMITS.templateChars + 1) }, defaults).template).toBeNull();
-    expect(normalizePrefs({ compileCommand: 'a'.repeat(LIMITS.commandChars) }, defaults).compileCommand).toHaveLength(LIMITS.commandChars);
-    expect(normalizePrefs({ compileCommand: 'a'.repeat(LIMITS.commandChars + 1) }, defaults).compileCommand).toBeNull();
   });
 
   it('tell whether anything differs from the defaults', () => {

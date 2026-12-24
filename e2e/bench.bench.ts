@@ -45,7 +45,7 @@ for (const program of CORPUS) {
     await openProblem(page, {
       source,
       timeLimitMs: LIMITS.maxTimeMs,
-      tests: Array.from({ length: RUNS }, (_, i) => ({ id: `run${i}`, input })),
+      tests: Array.from({ length: RUNS }, () => ({ input })),
     });
     await runAll(page);
     const times = await caseTimes(page);

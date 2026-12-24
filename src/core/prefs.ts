@@ -1,6 +1,4 @@
 import { SOURCE } from './files';
-import { asRecord } from './json';
-import { LIMITS } from './limits';
 
 type TabSize = 2 | 4;
 
@@ -65,19 +63,3 @@ export const defaultPrefs = (fontSize: number): EditorPrefs => ({
 });
 
 export const samePrefs = (a: EditorPrefs, b: EditorPrefs) => (Object.keys(a) as (keyof EditorPrefs)[]).every((k) => a[k] === b[k]);
-
-export function normalizePrefs(saved: unknown, defaults: EditorPrefs): EditorPrefs {
-  const s = asRecord(saved);
-  const fontSize = Number(s.fontSize);
-  return {
-    autocomplete: typeof s.autocomplete === 'boolean' ? s.autocomplete : defaults.autocomplete,
-    autoClose: typeof s.autoClose === 'boolean' ? s.autoClose : defaults.autoClose,
-    minimap: typeof s.minimap === 'boolean' ? s.minimap : defaults.minimap,
-    squiggles: typeof s.squiggles === 'boolean' ? s.squiggles : defaults.squiggles,
-    clangd: typeof s.clangd === 'boolean' ? s.clangd : defaults.clangd,
-    fontSize: Number.isInteger(fontSize) && fontSize >= FONT_SIZE.min && fontSize <= FONT_SIZE.max ? fontSize : defaults.fontSize,
-    tabSize: s.tabSize === 2 ? 2 : defaults.tabSize,
-    template: typeof s.template === 'string' && s.template.length <= LIMITS.templateChars ? s.template : null,
-    compileCommand: typeof s.compileCommand === 'string' && s.compileCommand.length <= LIMITS.commandChars ? s.compileCommand : null,
-  };
-}

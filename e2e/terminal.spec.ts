@@ -26,7 +26,7 @@ async function fakeExplorer(page: Page, printed: string) {
 }
 
 async function compileAndRun(page: Page) {
-  await openProblem(page, { source: 'int main() {}\n', tests: [{ id: 'a', input: '', expected: null }], files: { in1: '21\n' } });
+  await openProblem(page, { source: 'int main() {}\n', tests: [{ input: '' }], files: { in1: '21\n' } });
   await page.getByRole('tab', { name: 'Terminal' }).click();
   await page.locator('.xterm').click();
   await page.keyboard.type('g++ main.cpp -o main && ./main < in1');
@@ -40,9 +40,9 @@ test('compiles and runs on Compiler Explorer from the terminal', async ({ page }
   expect(bodies).toHaveLength(2);
 });
 
-test('types the saved g++ command from the shortcut or the button, and keeps changes made in Settings', async ({ page }) => {
+test('types the g++ command from the shortcut or the button, and follows changes made in Settings', async ({ page }) => {
   const bodies = await fakeExplorer(page, '42');
-  await openProblem(page, { source: 'int main() {}\n', tests: [{ id: 'a', input: '', expected: null }] });
+  await openProblem(page, { source: 'int main() {}\n', tests: [{ input: '' }] });
   const terminal = page.locator('.xterm-rows');
   await page.getByRole('button', { name: 'Hide the bottom panel' }).click();
   await expect(terminal).toBeHidden();
@@ -58,7 +58,6 @@ test('types the saved g++ command from the shortcut or the button, and keeps cha
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByLabel('g++ command', { exact: true }).fill('g++ -O2\n-Wconversion\nmain.cpp -o main');
   await page.getByRole('button', { name: 'Done' }).click();
-  await page.reload();
   await page.getByRole('button', { name: 'Type your g++ command' }).click();
   await expect(terminal).toContainText('$ g++ -O2 -Wconversion main.cpp -o main');
 });

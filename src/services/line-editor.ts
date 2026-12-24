@@ -3,7 +3,6 @@ import { withoutDotSlash } from '../core/files';
 import { formatBytes } from '../core/format';
 import { printable } from '../core/keys';
 import { KB, LIMITS, MB } from '../core/limits';
-import { LOCAL_KEYS, readLocal, writeLocal } from './storage';
 
 interface Terminal {
   write: (text: string) => void;
@@ -20,17 +19,12 @@ const HINT = 'type help to see the commands';
 const HISTORY_MAX = 200;
 const HISTORY_LINE_MAX = 4096;
 
-function loadHistory(): string[] {
-  const h = readLocal(LOCAL_KEYS.history);
-  return Array.isArray(h) ? h.filter((x): x is string => typeof x === 'string').slice(-HISTORY_MAX) : [];
-}
-
 export class LineEditor {
   private line = '';
   private cursor = 0;
   private drawn = 0;
-  private history = loadHistory();
-  private histPos = this.history.length;
+  private history: string[] = [];
+  private histPos = 0;
   private draft = '';
   private dirty = false;
   private tooLong = 0;
@@ -141,8 +135,7 @@ export class LineEditor {
   remember(line: string) {
     if (!line.trim() || line.length > HISTORY_LINE_MAX || this.history[this.history.length - 1] === line) return;
     this.history.push(line);
-    if (this.history.length > HISTORY_MAX) this.history.splice(0, this.history.length - HISTORY_MAX);
-    writeLocal(LOCAL_KEYS.history, this.history);
+    if (this.history.length > HISTORY_MAX) this.history.shift();
   }
 
   private render(fresh = false) {

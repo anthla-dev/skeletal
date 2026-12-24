@@ -1,6 +1,6 @@
 # Security
 
-Skeletal is a set of static files. **Run** and the test cases compile and run C++ in the visitor's browser. There is no server of Skeletal's own and no account. Code, test cases and files are kept in the browser's storage for the site (IndexedDB, with a localStorage copy while a save is in flight).
+Skeletal is a set of static files. **Run** and the test cases compile and run C++ in the visitor's browser. There is no server of Skeletal's own and no account. Nothing is saved: code, test cases, files and settings exist only while the page is open, and each visit deletes anything that versions before 24 December 2026 stored in the browser.
 
 The terminal is the one exception: `g++` and the programs it builds run on Compiler Explorer (`godbolt.org`), a free public service, so what the terminal compiles and runs leaves the machine. Until a terminal command compiles or runs something, the page makes no request to any site but Skeletal's own.
 
@@ -13,7 +13,6 @@ The terminal is the one exception: `g++` and the programs it builds run on Compi
   - `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: same-origin`, so no other site's window or resource shares the page's process.
   - `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a `Permissions-Policy` that turns off the camera, microphone, location, payment and device APIs.
 - **Output in the terminal**, from g++ or a program, can contain escape sequences, as in any terminal. Hyperlinks a program prints (OSC 8) open only if they are `http:` or `https:` links, after a confirmation, in a new tab with no link back to Skeletal. xterm.js is used without its clipboard add-on, so no escape sequence can write to the clipboard, and its window-manipulation reports stay off. What the terminal answers when a program asks for a colour or a setting is dropped, so a program can't type at the prompt.
-- **Saved data is checked when it's loaded.** Limits, the output check, the C++ standard, case ids, file names and sizes are all checked, and anything else is replaced or dropped, so a damaged save can't break the page.
 - **No HTML from data.** Nothing user-supplied is inserted as HTML. Monaco's bundled DOMPurify is replaced with the npm release (`vite.config.ts`).
 - **Dependencies**, Wrangler included, are locked in `package-lock.json`, and `.npmrc` keeps their install scripts from running. `npm audit` reported no known vulnerabilities on 23 December 2026.
 
@@ -39,7 +38,7 @@ Not covered, and worth knowing:
 | Files | 50, up to 4 MB each and 32 MB in all |
 | Program output | 64 MB per run with **Run**, and the last 256 KB of standard error; 1 MB in the terminal, which is what Compiler Explorer keeps |
 | A terminal command | 16 KB; longer pastes are refused with a note |
-| Problem name | 500 characters when saved; downloads are named with at most 100 |
+| Name of a downloaded file | 100 characters |
 
 ## Audit of December 2026
 
@@ -51,12 +50,10 @@ The audit covered every path that reads text the user, a saved file or a running
 4. **No content security policy, and the page could be framed.** Both are now set by the headers above.
 5. **Breadcrumbs could freeze the editor.** Long runs of calls or keywords before a `{` made the matching take 2 to 8 seconds, on every cursor move. Only the last 300 characters are examined now, and every adversarial case in the tests takes under half a second.
 6. **Pasting at the terminal prompt took quadratic time.** Each character rebuilt the whole line. Pasted text is now handled as one piece, commands are capped at 16 KB, and very long lines aren't written to the remembered history.
-7. **Sizes had no ceiling.** A 32 MB test case made the browser run out of memory, and 50 files of 4 MB were saved whole on every keystroke. The limits above now apply when typing, pasting, writing from the terminal and loading a save.
+7. **Sizes had no ceiling.** A 32 MB test case made the browser run out of memory, and 50 files of 4 MB were saved whole on every keystroke. The limits above now apply when typing, pasting and writing from the terminal.
 
 Not changed, and worth knowing:
 
-- Anything else served from the same origin could read the saved problem. Cloudflare Pages gives every project its own origin.
-- With the site open in two tabs, only one saves: the first tab holds a Web Lock, and the other says so and saves nothing until you choose **Use this tab**, which loads what the first tab saved.
 - The workflows pin their GitHub Actions to commit hashes, so a moved tag can't change what runs. The Cloudflare token is given only to the step that uploads the finished build, and pull requests from forks and Dependabot never receive it.
 
 ## Reporting a problem
