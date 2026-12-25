@@ -17,6 +17,7 @@
     "test:compile": "vitest run --project compile",
     "test:browser": "npm run prepare-clang && npm run prepare-clangd && vitest run --project browser && vitest run --project clangd",
     "test:e2e": "playwright test --project chromium",
+    "test:live": "playwright test --project live",
     "bench": "playwright test --project bench",
     "upload": "wrangler pages deploy dist --project-name skeletal --branch main",
     "deploy": "npm run build && npm run upload"
