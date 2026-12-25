@@ -1,4 +1,4 @@
-import { BRUTE, GENERATOR, SOURCE, downloadName, fileText, hasFile, nextInputName } from '../core/files';
+import { SOURCE, downloadName, fileText, hasFile, nextInputName } from '../core/files';
 import { formatBytes } from '../core/format';
 import { ALL_VIEWS, defaultLayout, reveal, withViews, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
@@ -12,7 +12,7 @@ import { IDLE_RUN, applyRunEvent, beginRun, casesToRun, forgetCase, isBusy, type
 import { toProblem, type Statement } from '../core/statement';
 import { sameScopes, type Scope } from '../core/symbols';
 import { ONLY_SOURCE, closeTab, openTab, renameTab, visibleTabs, type EditorTabs } from '../core/tabs';
-import { helperTemplate, missingForStress, type HelperFile } from '../core/templates';
+import { helperTemplate, type HelperFile } from '../core/templates';
 import { createCodeHelp } from './code-help';
 import { downloadFile } from './download';
 import { createGccChecks } from './gcc-check';
@@ -20,7 +20,6 @@ import { startRun, type RunHandle } from './judge';
 import { DEFAULT_FONT_SIZE } from './platform';
 import type { ShellHost } from './shell';
 import { createStore } from './store';
-import { createStressTest, isStressing } from './stress-test';
 
 export interface Reveal {
   line: number;
@@ -33,8 +32,6 @@ export interface CursorState {
   selected: number;
   scopes: Scope[];
 }
-
-const STRESS_INPUT = 'stress-in';
 
 interface EditorRequests {
   reveal: Reveal | null;
@@ -67,11 +64,8 @@ export function createWorkspace() {
   let onDisk: Problem | null = null;
 
   const help = createCodeHelp(problem, prefs);
-  const stress = createStressTest((input, expected) => keepStressInput(input, expected));
   const gcc = createGccChecks(problem);
-  const holdChecks = () => help.hold(isBusy(run.get()) || isStressing(stress.state.get()));
-  run.subscribe(holdChecks);
-  stress.state.subscribe(holdChecks);
+  run.subscribe(() => help.hold(isBusy(run.get())));
 
   const edit = (patch: Partial<Problem>) => problem.update((p) => ({ ...p, ...patch }));
   const revealInEditor = (at: Reveal | null) => editor.update((e) => ({ ...e, reveal: at }));
@@ -101,7 +95,6 @@ export function createWorkspace() {
 
   const clearResults = () => {
     cancelRun();
-    stress.reset();
     run.set(IDLE_RUN);
   };
 
@@ -129,7 +122,6 @@ export function createWorkspace() {
     const p = problem.get();
     const tests = casesToRun(p.tests, run.get().cases, scope);
     if (!tests.length) return;
-    stress.cancel();
     active?.handle.cancel();
     run.update((s) => beginRun(s, tests.map((t) => t.id)));
     showView('cases');
@@ -144,20 +136,6 @@ export function createWorkspace() {
     active = { token, handle };
   };
 
-  function keepStressInput(input: string, expected: string | null): string {
-    const id = newCaseId();
-    problem.update((p) => withCase(p, id));
-    const index = problem.get().tests.findIndex((t) => t.id === id);
-    if (index < 0) {
-      setFile(STRESS_INPUT, input);
-      openFile(STRESS_INPUT);
-      return `Test cases is full, so its input is in the file ${STRESS_INPUT}.`;
-    }
-    problem.update((p) => withCaseChanged(p, id, { input, expected: expected ?? '' }));
-    if (expected !== null) runCases({ caseId: id });
-    return `Its input is now Case ${index + 1}${expected === null ? '' : `, with ${BRUTE}’s output as expected`}.`;
-  }
-
   function makeFiles(names: HelperFile[]): boolean {
     const { files } = problem.get();
     const missing = names.filter((name) => !hasFile(files, name));
@@ -165,12 +143,6 @@ export function createWorkspace() {
     for (const name of missing) setFile(name, helperTemplate(name, prefs.get().tabSize));
     if (missing[0]) openFile(missing[0]);
     return true;
-  }
-
-  function prepareStress(missing: HelperFile[]): string {
-    if (!makeFiles(missing)) return `A stress test needs ${missing.join(' and ')}, but a problem can have at most ${LIMITS.maxFiles} files. Delete one first.`;
-    const tasks = [missing.includes(GENERATOR) && `Let ${GENERATOR} print a random input.`, missing.includes(BRUTE) && `Let ${BRUTE} solve the problem slowly but surely.`];
-    return [`Made ${missing.join(' and ')}.`, ...tasks.filter(Boolean), 'Then press Stress test again.'].join(' ');
   }
 
   const terminal: TerminalBridge = {
@@ -189,7 +161,6 @@ export function createWorkspace() {
     tabs,
     run,
     diagnostics: help.diagnostics,
-    stress: stress.state,
     gcc: gcc.checks,
     askGcc: gcc.ask,
     cancelGcc: gcc.cancel,
@@ -252,21 +223,9 @@ export function createWorkspace() {
 
     runCases,
 
-    stressTest() {
-      if (!views.get().cases) return;
-      cancelRun();
-      showView('cases');
-      const missing = missingForStress(problem.get().files);
-      if (missing.length) stress.say(prepareStress(missing));
-      else stress.start(problem.get());
-    },
-
     makeFiles,
 
-    stop() {
-      active?.handle.cancel();
-      stress.cancel();
-    },
+    stop: () => active?.handle.cancel(),
 
     download() {
       const p = problem.get();
@@ -322,10 +281,7 @@ export function createWorkspace() {
     resetLayout,
 
     setViewEnabled(view: ViewId, on: boolean) {
-      if (view === 'cases' && !on) {
-        active?.handle.cancel();
-        stress.cancel();
-      }
+      if (view === 'cases' && !on) active?.handle.cancel();
       views.update((v) => ({ ...v, [view]: on }));
       layout.update((l) => withViews(l, views.get()));
       if (on) showView(view);

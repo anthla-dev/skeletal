@@ -6,8 +6,6 @@ const SUM = `#include <bits/stdc++.h>
 int main() { int n; std::cin >> n; int s = 0; for (int i = 0; i < n; i++) { int x; std::cin >> x; s += x; } std::cout << s << '\\n'; }
 `;
 
-const IGNORES_SEVENS = SUM.replace('s += x', 's += x == 7 ? 0 : x');
-
 const GUESSER = `#include <bits/stdc++.h>
 using namespace std;
 int main() {
@@ -82,13 +80,6 @@ test('Copy puts the g++ command on the clipboard', async ({ page, context, brows
   await example(page, 'Terminal').getByRole('button', { name: 'Copy' }).click();
   await expect(example(page, 'Terminal').getByRole('button', { name: 'Copied' })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(compileCommand(defaultPrefs(14)));
-});
-
-test('the generator on the page makes a new input each round, until one breaks main.cpp', async ({ page }) => {
-  const files = { 'gen.cpp': await exampleCode(page, 'gen.cpp'), 'brute.cpp': SUM };
-  await openProblem(page, { source: IGNORES_SEVENS, tests: [{ input: '1\n5', expected: '5' }], files });
-  await page.getByRole('button', { name: 'Stress test' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /^Stress run [2-9]: Wrong answer/ })).toBeVisible({ timeout: 240_000 });
 });
 
 test('the interactor on the page accepts a binary search and explains why it rejects a slow one', async ({ page }) => {

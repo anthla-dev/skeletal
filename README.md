@@ -7,7 +7,6 @@ A browser IDE for Codeforces-style problems. Write C++ next to your test cases, 
 - **Runs in your browser.** Clang, built as WebAssembly, compiles C++20 or C++23, and each case runs in its own worker. There is no server, and your code stays on your machine. After the first visit it works offline.
 - **Checks code as you type**, with optional clangd for completions, hovers and go to definition.
 - **Imports from Codeforces**: a bookmark brings a problem's name, limits and samples.
-- **Stress tests** your solution against a brute force and keeps the first input that breaks it.
 - **Judges with your own checker or interactor**, for problems with many right answers and for interactive ones. `testlib.h` is built in.
 - **Asks real g++ too**, through [Compiler Explorer](https://godbolt.org/): **Check with GCC** runs a case with the version that Codeforces has, and the terminal takes any g++ command. Nothing else sends your code anywhere.
 - **Looks like VS Code, and saves nothing.** Your code, cases and settings last until you close or reload the page. Ctrl/⌘ + Shift + S keeps a problem in one file, and Ctrl/⌘ + O brings it back.
@@ -21,7 +20,7 @@ A browser IDE for Codeforces-style problems. Write C++ next to your test cases, 
 | Ctrl + ` | Show or hide the terminal |
 | Ctrl/⌘ + Shift + B | Type your g++ command in the terminal |
 
-The [documentation](https://skeletal.pages.dev/docs) covers importing problems, verdicts, speed, limits, stress tests, interactors, the terminal, and how Skeletal differs from Codeforces.
+The [documentation](https://skeletal.pages.dev/docs) covers importing problems, verdicts, speed, limits, checkers, interactors, the terminal, and how Skeletal differs from Codeforces.
 
 ## Development
 

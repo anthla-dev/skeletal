@@ -3,7 +3,6 @@ import type { Files } from './files';
 import type { LspMessage } from './lsp';
 import type { Checker } from './problem';
 import type { DiffWindow } from './run';
-import type { Stage } from './stress-progress';
 import type { Side } from './transcript';
 
 type TrapKind = 'OLE' | 'STACK_OVERFLOW' | 'STACK' | 'TOO_DEEP' | 'SIGSEGV' | 'SIGFPE' | 'SIGABRT' | 'ERROR';
@@ -53,22 +52,6 @@ export type RunnerMessage =
   | { type: 'started' }
   | { type: 'finished' }
   | ({ type: 'result' } & ProgramResult);
-
-export interface StressJob {
-  programs: Record<Exclude<Stage, 'checker'>, WebAssembly.Module> & { checker: WebAssembly.Module | null };
-  from: number;
-  to: number;
-  input: Uint8Array | null;
-  budgetMs: number;
-  slowAfterMs: number;
-  checker: Checker;
-  eps: number;
-  progress: SharedArrayBuffer;
-}
-
-export type StressMessage =
-  | { type: 'passed'; round: number }
-  | { type: 'stopped'; round: number; results: Partial<Record<Stage, ProgramResult>> };
 
 export type ClangdRequest =
   | { type: 'lsp'; message: LspMessage }

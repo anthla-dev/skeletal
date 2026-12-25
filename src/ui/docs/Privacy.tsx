@@ -22,7 +22,7 @@ export function Privacy() {
 
       <Topic id="sent" title="What leaves your computer" />
       <Table head={['What you do', 'What is sent']}>
-        <Row name="Run cases or a stress test">Nothing</Row>
+        <Row name="Run cases">Nothing</Row>
         <Row name="Type code, with or without clangd">Nothing</Row>
         <Row name="Import a problem">Nothing. The bookmark puts it after the <code>#</code> of an address, which browsers keep to themselves. Your history may list that address.</Row>
         <Row name="Check with GCC">main.cpp, the files it includes and the input of that case, to {EXPLORER_HOST}</Row>

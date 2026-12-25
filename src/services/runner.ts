@@ -33,7 +33,7 @@ const IDLE_POLL_MS = 100;
 
 const empty = new Uint8Array(0);
 
-export const blankRun: ProgramRun = {
+const blankRun: ProgramRun = {
   exit: 0, trap: null, wallMs: 0, memoryBytes: 0, timedOut: false, error: null,
   stdout: empty, stderr: empty, stdoutBytes: 0, check: null, diff: null, stuck: false, endedAt: 0,
 };

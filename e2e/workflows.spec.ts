@@ -1,17 +1,7 @@
 import { expect } from '@playwright/test';
-import { editorTab, expectNoProblems, openProblem, pasteCode, runAll, test, verdicts } from './support';
+import { editorTab, expectNoProblems, openProblem, runAll, test, verdicts } from './support';
 
-const GEN = `#include <bits/stdc++.h>
-int main(int argc, char** argv) {
-    std::mt19937 rng(atoi(argv[1]));
-    int n = rng() % 4 + 1;
-    std::cout << n << '\\n';
-    for (int i = 0; i < n; i++) std::cout << (int)(rng() % 2000000000) << ' ';
-    std::cout << '\\n';
-}
-`;
-
-const BRUTE = `#include <bits/stdc++.h>
+const SUMS = `#include <bits/stdc++.h>
 int main() { int n; std::cin >> n; long long s = 0; for (int i = 0; i < n; i++) { long long x; std::cin >> x; s += x; } std::cout << s << '\\n'; }
 `;
 
@@ -51,29 +41,6 @@ int main() {
 }
 `;
 
-test('stress testing finds the input that breaks main.cpp and adds it as a case', async ({ page }) => {
-  await openProblem(page, { source: OVERFLOWS, tests: [{ input: '1\n5', expected: '5' }], files: { 'gen.cpp': GEN, 'brute.cpp': BRUTE } });
-  await page.getByRole('button', { name: 'Stress test' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /^Stress run \d+: Wrong answer/ })).toBeVisible({ timeout: 240_000 });
-  await expect(page.getByRole('region', { name: 'Case 2' })).toBeVisible();
-  await expect(page.locator('.run.stop')).toHaveCount(0, { timeout: 60_000 });
-  expect(await verdicts(page)).toEqual(['Wrong answer']);
-});
-
-test('stress testing makes gen.cpp and brute.cpp, and says when one is still empty', async ({ page }) => {
-  await openProblem(page, { source: '#include <iostream>\nint main() { int n; std::cin >> n; }', tests: [{ input: '1\n5', expected: '5' }] });
-  const status = page.locator('.stress-status');
-  await page.getByRole('button', { name: 'Stress test' }).click();
-  await expect(status).toContainText('Made gen.cpp and brute.cpp.');
-  await expect(editorTab(page, 'gen.cpp')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('.editor .view-lines')).toContainText('mt19937 rng(atoi(argv[1]));');
-  await page.getByRole('button', { name: 'Stress test' }).click();
-  await expect(status).toContainText('brute.cpp printed nothing (run 1)', { timeout: 240_000 });
-  await pasteCode(page, 'int main() {}');
-  await page.getByRole('button', { name: 'Stress test' }).click();
-  await expect(status).toContainText('gen.cpp printed nothing (run 1)', { timeout: 240_000 });
-});
-
 test('Settings makes the interactor that a problem needs', async ({ page }) => {
   await openProblem(page, { source: GUESSER, checker: 'interactive', tests: [{ input: '42' }] });
   await runAll(page);
@@ -105,7 +72,7 @@ test('judges an interactive problem with interactor.cpp, and shows what both pro
 });
 
 test('two tabs hold two problems', async ({ page, context }) => {
-  await openProblem(page, { source: BRUTE, tests: [{ input: '1\n5', expected: '5' }] });
+  await openProblem(page, { source: SUMS, tests: [{ input: '1\n5', expected: '5' }] });
   const other = await context.newPage();
   await openProblem(other, { source: OVERFLOWS, tests: [{ input: '2\n5 6', expected: '11' }] });
   await runAll(other);

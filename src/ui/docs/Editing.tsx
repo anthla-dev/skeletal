@@ -13,7 +13,7 @@ export function Editing() {
       </p>
       <p>Closing a tab deletes its file. If there is something in it, Skeletal asks first. <code>{SOURCE}</code> can’t be closed.</p>
       <p>
-        Code can use the other files too. <code>#include &quot;lib.h&quot;</code> finds <code>lib.h</code> in the Explorer, with <b>Run</b>, in stress tests and in the terminal.
+        Code can use the other files too. <code>#include &quot;lib.h&quot;</code> finds <code>lib.h</code> in the Explorer, with <b>Run</b> and in the terminal.
         Codeforces takes only one file, so paste a header’s code into <code>{SOURCE}</code> before you submit.
       </p>
       <p>

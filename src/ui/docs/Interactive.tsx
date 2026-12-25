@@ -23,7 +23,6 @@ export function Interactive() {
         <li>It can use <a href="#checkers"><code>testlib.h</code></a>. A Codeforces interactor works as it is, though nothing reads what it writes to <code>tout</code>.</li>
         <li>Both programs must flush after every line, with <code>endl</code> or <code>cout.flush()</code>. If each ends up waiting for the other, the case gets <b>{VERDICT_LABELS.ILE}</b>.</li>
         <li>If the interactor crashes, runs out of time or exits with any other code, the case gets <b>{VERDICT_LABELS.IE}</b>. The fault is in the interactor, not in your solution.</li>
-        <li><a href="#stress">Stress tests</a> don’t work with an interactor.</li>
       </ul>
     </>
   );

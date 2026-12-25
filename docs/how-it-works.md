@@ -117,6 +117,8 @@ After each case, `checker.cpp` runs in a worker of its own on `input.txt`, `outp
 
 `testlib.h` is slow to compile: a checker took 17 s without a precompiled header, and 10 s with one. Code that starts with `testlib.h` uses the precompiled `<bits/stdc++.h>`, which has all the headers it includes. It also skips Clang's own optimization passes (`quickBuild` in `core/toolchain.ts`), because the linker runs them again on the parts that are used. That takes 6 s, and the program is kept for later runs.
 
+`core/templates.ts` holds the examples of `checker.cpp` and `interactor.cpp` that Settings makes. The documentation page shows the same ones.
+
 ## Interactive problems
 
 `main.cpp` and the interactor run at the same time, joined by two 64 KB ring buffers in shared memory (`core/pipe.ts`). A program that reads from an empty pipe or writes to a full one sleeps in `Atomics.wait`. Every 100 ms the page checks whether both are asleep and nothing has moved; if so, the case gets Idleness limit exceeded.
@@ -124,15 +126,6 @@ After each case, `checker.cpp` runs in a worker of its own on `input.txt`, `outp
 **The transcript** is a second piece of shared memory (`core/transcript.ts`), so it can be read after a worker was ended. Each side notes what it prints, with a number from a common counter, before it writes to the pipe, so an answer always has a higher number than its question. What a side prints without being interrupted is one message. The last 256 of each side are kept, and the first 1 KB of each. 100,000 round trips take as long as without it, about 1.3 s.
 
 Shared memory needs the cross-origin isolation headers in `public/_headers`. clangd's threads need them too. Safari doesn't start a worker if they are missing from the answer that its file hasn't changed. Cloudflare sends them there, and `headersOnEveryAnswer` in `vite.config.ts` makes the local servers do the same.
-
-## Stress tests
-
-Each round runs `gen.cpp`, `brute.cpp`, `main.cpp` and the checker, if there is one. With a worker for each program, as in **Run**, 29 rounds a second were possible. Now one worker plays them all (`workers/stress.worker.ts`), at about 900 a second in Chrome and 200 in Firefox for small inputs.
-
-- **Watching it.** The worker never stops to answer, so it notes in shared memory which program is running, how many rounds matched, and the current input (`core/stress-progress.ts`). The page looks every 100 ms and ends the worker if a program runs too long.
-- **Keeping the input.** `gen.cpp` may print something else the next time, for example if it uses the clock. So the input that broke a program comes from that round, never from running `gen.cpp` again.
-- **Deep recursion.** If a program fills its stack, the page swaps in the copy that can go deeper and repeats the round with the same input. The rounds after it use that copy too.
-- **Templates.** `core/templates.ts` holds the programs that **Stress test** and **Settings** make. The documentation page shows the same ones.
 
 ## clangd
 

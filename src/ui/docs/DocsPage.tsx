@@ -14,7 +14,6 @@ import { Questions } from './Questions';
 import { REPOSITORY } from './repository';
 import { Speed } from './Speed';
 import { Start } from './Start';
-import { Stress } from './Stress';
 import { Terminal } from './Terminal';
 import { Verdicts } from './Verdicts';
 
@@ -24,7 +23,6 @@ const SECTIONS = [
   { id: 'verdicts', tab: 'Verdicts', title: 'Verdicts', Body: Verdicts },
   { id: 'speed', tab: 'Speed', title: 'Speed', Body: Speed },
   { id: 'limits', tab: 'Limits', title: 'Limits', Body: Limits },
-  { id: 'stress', tab: 'Stress tests', title: 'Stress tests', Body: Stress },
   { id: 'checkers', tab: 'Checkers', title: 'Checkers', Body: Checkers },
   { id: 'interactive', tab: 'Interactive', title: 'Interactive problems', Body: Interactive },
   { id: 'terminal', tab: 'Terminal', title: 'The terminal', Body: Terminal },

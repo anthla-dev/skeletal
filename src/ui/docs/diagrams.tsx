@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BRUTE, GENERATOR, INTERACTOR, SOURCE } from '../../core/files';
+import { INTERACTOR, SOURCE } from '../../core/files';
 
 type Point = [x: number, y: number];
 
@@ -34,59 +34,10 @@ function Diagram({ label, wide, tall }: { label: string; wide: ReactNode; tall: 
   );
 }
 
-const Generator = ({ at }: { at: Point }) => <Box at={at} title={GENERATOR} detail="makes an input" />;
-const Brute = ({ at }: { at: Point }) => <Box at={at} title={BRUTE} detail="slow but right" />;
 const Solution = ({ at }: { at: Point }) => <Box at={at} title={SOURCE} detail="your solution" />;
-const Compare = ({ at }: { at: Point }) => <Box at={at} title="Same answer?" detail="compared as in a case" />;
-const NextRound = ({ at }: { at: Point }) => <Box at={at} title="Next round" detail="with a new input" />;
-const NewCase = ({ at }: { at: Point }) => <Box at={at} title="New test case" detail="and it stops" />;
 const Input = ({ at }: { at: Point }) => <Box at={at} title="input.txt" detail="the case’s input" />;
 const Answer = ({ at }: { at: Point }) => <Box at={at} title="answer.txt" detail="your answer, if any" />;
 const Interactor = ({ at }: { at: Point }) => <Box at={at} title={INTERACTOR} detail="the judge" />;
-
-export function StressDiagram() {
-  return (
-    <Diagram
-      label={`${GENERATOR} makes a random input. ${BRUTE} and ${SOURCE} both solve it. If their answers match, the next round starts. If not, the input becomes a test case.`}
-      wide={
-        <>
-          <Generator at={[1, 46]} />
-          <Brute at={[196, 1]} />
-          <Solution at={[196, 91]} />
-          <Compare at={[391, 46]} />
-          <NextRound at={[583, 1]} />
-          <NewCase at={[583, 91]} />
-          <Arrow from={[137, 62]} to={[190, 30]} />
-          <Arrow from={[137, 78]} to={[190, 110]} />
-          <Arrow from={[332, 30]} to={[385, 62]} />
-          <Arrow from={[332, 110]} to={[385, 78]} />
-          <Arrow from={[527, 62]} to={[577, 30]} />
-          <Arrow from={[527, 78]} to={[577, 110]} />
-          <text x="538" y="38">yes</text>
-          <text x="538" y="112">no</text>
-        </>
-      }
-      tall={
-        <>
-          <Generator at={[92, 1]} />
-          <Brute at={[1, 87]} />
-          <Solution at={[183, 87]} />
-          <Compare at={[92, 173]} />
-          <NextRound at={[1, 259]} />
-          <NewCase at={[183, 259]} />
-          <Arrow from={[136, 49]} to={[100, 81]} />
-          <Arrow from={[184, 49]} to={[220, 81]} />
-          <Arrow from={[100, 135]} to={[136, 167]} />
-          <Arrow from={[220, 135]} to={[184, 167]} />
-          <Arrow from={[136, 221]} to={[100, 253]} />
-          <Arrow from={[184, 221]} to={[220, 253]} />
-          <text className="end" x="104" y="238">yes</text>
-          <text x="216" y="238">no</text>
-        </>
-      }
-    />
-  );
-}
 
 export function InteractionDiagram() {
   return (

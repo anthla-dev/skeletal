@@ -22,8 +22,8 @@ export function Questions() {
     <>
       <Question id="passes-here" title="Why does my code pass here but fail on Codeforces?">
         <p>
-          Codeforces has tests you haven’t tried. A <a href="#stress">stress test</a> often finds a small one that breaks your code.
-          If it is a test you can see, add it as a case. If that passes too, run it in the terminal with your g++ command, which finds mistakes that only some compilers forgive.
+          Codeforces has tests you haven’t tried. If you can see the one that failed, add it as a case. If not, try the smallest and the largest inputs that the limits allow.
+          If it passes here, run it in the terminal with your g++ command, which finds mistakes that only some compilers forgive.
         </p>
       </Question>
       <Question id="fails-here" title="Why does my code fail here but pass on Codeforces?">
