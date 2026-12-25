@@ -1,4 +1,5 @@
 import { SOURCE } from '../core/files';
+import { codeOf } from '../core/includes';
 import { TOOLS_CACHE } from '../core/kept-files';
 import type { Problem } from '../core/problem';
 import { clangArgs } from '../core/toolchain';
@@ -34,7 +35,7 @@ const idle = () => new Promise<void>((resolve) => {
 export async function startEarly(current: () => Problem) {
   await seen();
   await idle();
-  if (!(await areKept(filesFor(current().std))) || isLoaded()) return;
+  if (!(await areKept(filesFor(codeOf(current())))) || isLoaded()) return;
   const { source, files, std, memoryLimitMb } = current();
   await compile(source, clangArgs(memoryLimitMb, std), SOURCE, files).result;
 }

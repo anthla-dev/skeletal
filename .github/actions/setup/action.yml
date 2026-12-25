@@ -15,4 +15,4 @@ runs:
         path: |
           public/clang
           public/clangd
-        key: compilers-${{ hashFiles('node_modules/@yowasp/clang/package.json', 'node_modules/@decompme/clangd-wasm-core/package.json', 'src/workers/stdc++.h', 'src/workers/fast-io.*', 'scripts/bitset.ts', 'scripts/pack.ts', 'scripts/prepare-*.mjs') }}
+        key: compilers-${{ hashFiles('node_modules/@yowasp/clang/package.json', 'node_modules/@decompme/clangd-wasm-core/package.json', 'src/core/exceptions.flags.json', 'src/workers/stdc++.h', 'src/workers/exceptions.cpp', 'src/workers/fast-io.*', 'scripts/bitset.ts', 'scripts/download.ts', 'scripts/pack.ts', 'scripts/prepare-*.mjs') }}

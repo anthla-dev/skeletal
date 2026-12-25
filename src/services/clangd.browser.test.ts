@@ -45,7 +45,7 @@ describe('clangd, the real one, in this browser', () => {
       expect(found[0]?.range.start.line).toBe(2);
 
       clangd.standard('c++20');
-      clangd.change(code(SOURCE.replace('int y = ;', 'int y = bitset<9>(4)._Find_first();')));
+      clangd.change(code(SOURCE.replace('int y = ;', 'int y = bitset<9>(4)._Find_first(); try { throw y; } catch (int x) { y = x; }')));
       await expect.poll(() => published.at(-1)!.version, { timeout: 60_000, interval: 100 }).toBe(clangd.version());
       expect(published.at(-1)!.diagnostics.filter((d) => d.severity === 1)).toEqual([]);
     } finally {

@@ -20,10 +20,10 @@ const inChromium = {
   },
 };
 const clangdVersion = JSON.parse(readFileSync('node_modules/@decompme/clangd-wasm-core/package.json', 'utf8')).version;
-const pchManifest = join('public', 'clang', clangVersion, 'pch.json');
-const pch = existsSync(pchManifest) ? JSON.parse(readFileSync(pchManifest, 'utf8')) : { files: {}, runtime: '' };
-const headersManifest = join('public', 'clang', clangVersion, 'headers.json');
-const headers = existsSync(headersManifest) ? JSON.parse(readFileSync(headersManifest, 'utf8')) : {};
+const manifest = <T>(name: string, missing: T): T => {
+  const path = join('public', 'clang', clangVersion, name);
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : missing;
+};
 
 const npmDomPurify = resolve('node_modules/dompurify/dist/purify.es.mjs');
 const useNpmDomPurify = {
@@ -47,8 +47,9 @@ export default defineConfig({
   define: {
     __CLANG_VERSION__: JSON.stringify(clangVersion),
     __CLANGD_VERSION__: JSON.stringify(clangdVersion),
-    __PCH__: JSON.stringify(pch),
-    __HEADERS__: JSON.stringify(headers),
+    __PCH__: JSON.stringify(manifest('pch.json', { files: {}, runtime: '' })),
+    __HEADERS__: JSON.stringify(manifest('headers.json', {})),
+    __LIBRARIES__: JSON.stringify(manifest('libraries.json', { exceptions: {} })),
     __BITSET_H__: JSON.stringify(bitsetHeader()),
     __ZSTD__: JSON.stringify(zstdDecoder()),
   },

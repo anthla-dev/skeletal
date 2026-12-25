@@ -47,6 +47,15 @@ describe('classify', () => {
     expect(judge({ stderr })).toBeNull();
   });
 
+  it('names an exception that nothing caught', () => {
+    const ended = (stderr: string) => judge({ trap: trap('SIGABRT'), stderr })?.reason;
+    expect(ended("debugging\nterminate called after throwing an instance of 'std::out_of_range'\n  what():  vector\n")).toBe('uncaught exception of type std::out_of_range: vector');
+    expect(ended("terminate called after throwing an instance of 'int'\n")).toBe('uncaught exception of type int');
+    expect(ended("terminate called after throwing an instance of 'std::runtime_error'\n  what():  \n")).toBe('uncaught exception of type std::runtime_error');
+    expect(ended('terminate called: an exception tried to leave a noexcept function or a destructor\n')).toBe('an exception tried to leave a noexcept function or a destructor');
+    expect(ended('terminate called without an active exception\n')).toBe('trapped with SIGABRT (aborted: failed assert, abort(), or a library check)');
+  });
+
   it('treats an abort within 5% of the memory limit as a memory limit', () => {
     expect(judge({ trap: trap('SIGABRT'), memoryKb: 0.95 * 100 * 1024 }, 1000, 100)).toEqual({
       verdict: 'MLE', reason: 'aborted at 95.0 MB, within 5% of the 100 MB limit (likely an allocation failure)',

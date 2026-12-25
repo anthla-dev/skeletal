@@ -13,6 +13,8 @@ export interface ObservedRun {
   error: string | null;
 }
 
+const TERMINATED = /terminate called(?:: (.+)| after throwing an instance of '(.+)'(?:\n +what\(\): +(\S.*))?)/;
+
 const HINTS: Partial<Record<Trap['kind'], string>> = {
   SIGSEGV: 'out-of-bounds memory access, null pointer, or overflowing a fixed-size array',
   SIGFPE: 'arithmetic error, e.g. integer division by zero',
@@ -50,6 +52,9 @@ export function classify(r: ObservedRun, timeLimitMs: number, memoryLimitMb: num
   }
   if (r.trap?.kind === 'ERROR') return fail('RE', r.trap.message);
   if (r.trap) {
+    const [, why, type, what] = TERMINATED.exec(r.stderr) ?? [];
+    if (why) return fail('RE', why);
+    if (type) return fail('RE', `uncaught exception of type ${type}${what ? `: ${what.slice(0, 200)}` : ''}`);
     const hint = HINTS[r.trap.kind];
     return fail('RE', `trapped with ${r.trap.kind}${hint ? ` (${hint})` : ''}`);
   }

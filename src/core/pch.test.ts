@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isPchError, pchStandard, startsWithStandardHeaders, withPch } from './pch';
-import { checkArgs, clangArgs } from './toolchain';
+import { isPchError, precompiledFor, startsWithStandardHeaders, withPch } from './pch';
+import { checkArgs, clangArgs, withExceptions } from './toolchain';
 
 const STANDARDS = new Set(['c++20', 'c++23']);
 const SOLUTION = '#include <bits/stdc++.h>\nusing namespace std;\nint main() {}\n';
@@ -55,22 +55,29 @@ describe('startsWithStandardHeaders', () => {
   });
 });
 
-describe('pchStandard', () => {
+describe('precompiledFor', () => {
   it('uses the precompiled header for a run and a check, in both standards', () => {
     for (const std of ['c++20', 'c++23'] as const) {
-      expect(pchStandard(SOLUTION, clangArgs(256, std), STANDARDS)).toBe(std);
-      expect(pchStandard(SOLUTION, checkArgs(std), STANDARDS)).toBe(std);
+      expect(precompiledFor(SOLUTION, clangArgs(256, std), STANDARDS)).toBe(std);
+      expect(precompiledFor(SOLUTION, checkArgs(std), STANDARDS)).toBe(std);
     }
   });
 
+  it('has one of its own for code with exceptions', () => {
+    const made = new Set(['c++23', 'c++23 with exceptions']);
+    expect(precompiledFor(SOLUTION, withExceptions(clangArgs(256, 'c++23')), made)).toBe('c++23 with exceptions');
+    expect(precompiledFor(SOLUTION, withExceptions(checkArgs('c++23')), made)).toBe('c++23 with exceptions');
+    expect(precompiledFor(SOLUTION, withExceptions(clangArgs(256, 'c++23')), STANDARDS)).toBeNull();
+  });
+
   it('needs the source to start with the include', () => {
-    expect(pchStandard('#include <iostream>\nint main() {}\n', clangArgs(256, 'c++20'), STANDARDS)).toBeNull();
+    expect(precompiledFor('#include <iostream>\nint main() {}\n', clangArgs(256, 'c++20'), STANDARDS)).toBeNull();
   });
 
   it('only offers standards that were precompiled', () => {
-    expect(pchStandard(SOLUTION, clangArgs(256, 'c++23'), new Set(['c++20']))).toBeNull();
-    expect(pchStandard(SOLUTION, clangArgs(256, 'c++20'), new Set())).toBeNull();
-    expect(pchStandard(SOLUTION, ['clang++', 'main.cpp'], STANDARDS)).toBeNull();
+    expect(precompiledFor(SOLUTION, clangArgs(256, 'c++23'), new Set(['c++20']))).toBeNull();
+    expect(precompiledFor(SOLUTION, clangArgs(256, 'c++20'), new Set())).toBeNull();
+    expect(precompiledFor(SOLUTION, ['clang++', 'main.cpp'], STANDARDS)).toBeNull();
   });
 });
 

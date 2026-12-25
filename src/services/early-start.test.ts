@@ -6,7 +6,7 @@ const fake = vi.hoisted(() => ({ compiled: [] as string[], loaded: false }));
 
 vi.mock('./compiler', () => ({
   isLoaded: () => fake.loaded,
-  filesFor: (std: string) => ['compiler', 'resources', std],
+  filesFor: ({ std }: { std: string }) => ['compiler', 'resources', std],
   compile: (source: string) => {
     fake.compiled.push(source);
     return { result: Promise.resolve(null), cancel: () => {} };

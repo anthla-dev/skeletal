@@ -1,3 +1,5 @@
+import { hasExceptions } from './toolchain';
+
 const PCH_PATH = 'bits/stdc++.h.pch';
 
 const STANDARD_HEADERS = /^#[ \t]*include[ \t]*(?:<bits\/stdc\+\+\.h>|[<"](?:\.\/)?testlib\.h[>"])/;
@@ -22,9 +24,12 @@ export function startsWithStandardHeaders(source: string): boolean {
   return STANDARD_HEADERS.test(source.slice(i, i + 64));
 }
 
-export function pchStandard(source: string, args: string[], standards: ReadonlySet<string>): string | null {
+export const headersFor = (std: string, exceptions: boolean) => (exceptions ? `${std} with exceptions` : std);
+
+export function precompiledFor(source: string, args: string[], made: ReadonlySet<string>): string | null {
   const std = args.find((a) => a.startsWith('-std='))?.slice('-std='.length);
-  return std && standards.has(std) && startsWithStandardHeaders(source) ? std : null;
+  const name = std && headersFor(std, hasExceptions(args));
+  return name && made.has(name) && startsWithStandardHeaders(source) ? name : null;
 }
 
 export const withPch = (args: string[]) => [...args.slice(0, 2), '-include-pch', PCH_PATH, ...args.slice(2)];

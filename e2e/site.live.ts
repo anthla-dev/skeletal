@@ -33,14 +33,16 @@ test('compiler files are kept for good, and a missing one is an error instead of
   expect((await request.get(`/clang/${version}/missing.wasm.bin`)).status()).toBe(404);
 });
 
-test('a program compiles, runs and is accepted', async ({ page }) => {
-  await openProblem(page, {
-    source: '#include <bits/stdc++.h>\nint main() { long long a, b; std::cin >> a >> b; std::cout << a + b << "\\n"; }\n',
-    tests: [{ input: '3000000000 4', expected: '3000000004' }],
+const SUM = '#include <bits/stdc++.h>\nint main() { long long a, b; std::cin >> a >> b; std::cout << a + b << "\\n"; }\n';
+const THROWS = '#include <bits/stdc++.h>\nint main() { std::string a; std::cin >> a; try { std::cout << std::stoi(a); } catch (const std::exception&) { std::cout << 3000000004; } }\n';
+
+for (const [what, source] of [['a program', SUM], ['a program with exceptions', THROWS]] as const) {
+  test(`${what} compiles, runs and is accepted`, async ({ page }) => {
+    await openProblem(page, { source, tests: [{ input: '3000000000 4', expected: '3000000004' }] });
+    await runAll(page);
+    expect(await verdicts(page)).toEqual(['Accepted']);
   });
-  await runAll(page);
-  expect(await verdicts(page)).toEqual(['Accepted']);
-});
+}
 
 test('the documentation opens', async ({ page }) => {
   await page.goto('/docs');

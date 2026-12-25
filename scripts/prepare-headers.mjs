@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { download } from './download.ts';
 import { pack } from './pack.ts';
 
 const clang = JSON.parse(readFileSync(join('node_modules', '@yowasp', 'clang', 'package.json'), 'utf8')).version;
 const out = join('public', 'clang', clang);
-const ATTEMPTS = 3;
 
 const WITHOUT_EXCEPTIONS = [
   [
@@ -31,19 +31,6 @@ const HEADERS = {
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
-async function download(url) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return Buffer.from(await res.arrayBuffer());
-    } catch (err) {
-      if (attempt === ATTEMPTS) throw new Error(`could not download ${url}`, { cause: err });
-      await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
-    }
-  }
-}
-
 mkdirSync(out, { recursive: true });
 const files = {};
 for (const [name, { url, sha256: expected, edits }] of Object.entries(HEADERS)) {
@@ -51,9 +38,7 @@ for (const [name, { url, sha256: expected, edits }] of Object.entries(HEADERS)) 
   files[name] = `${base}-${sha256(JSON.stringify([expected, edits.map(([from, to]) => [String(from), to])])).slice(0, 16)}.${extension}`;
   const target = join(out, `${files[name]}.bin`);
   if (!existsSync(target)) {
-    const original = await download(url);
-    if (sha256(original) !== expected) throw new Error(`${url} is not the file this build expects`);
-    let text = original.toString('utf8');
+    let text = (await download(url, expected)).toString('utf8');
     for (const [from, to] of edits) {
       if (!from.test(text)) throw new Error(`${name} has nothing that matches ${from}`);
       text = text.replace(from, to);

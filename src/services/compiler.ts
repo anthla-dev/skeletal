@@ -1,9 +1,10 @@
+import { runsExceptions, usesExceptions } from '../core/exceptions';
 import { SOURCE, type Files } from '../core/files';
-import { includedFiles, includesTestlib } from '../core/includes';
-import { pchStandard } from '../core/pch';
+import { includedFiles, includesTestlib, type Code } from '../core/includes';
+import { headersFor, precompiledFor } from '../core/pch';
 import type { Problem } from '../core/problem';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
-import { clangArgs, quickBuild } from '../core/toolchain';
+import { clangArgs, quickBuild, withExceptions } from '../core/toolchain';
 import { Stopped, cancel, newControl, type Control } from './control';
 import { load, type Executable } from './executable';
 
@@ -28,6 +29,7 @@ interface CheckJob {
 }
 
 const TIMEOUT_MS = 60_000;
+const TOO_OLD = 'this browser is too old for try, catch and throw; Chrome 137, Firefox 131 and Safari 18.4 can run them';
 const CACHED_PROGRAMS = 16;
 
 let worker: Worker | null = null;
@@ -35,15 +37,16 @@ let nextId = 0;
 let queue: Promise<unknown> = Promise.resolve();
 let builds = 0;
 let checking: { control: Control; slow: boolean } | null = null;
-const pchStandards = new Set(Object.keys(__PCH__.files));
+const madeHeaders = new Set(Object.keys(__PCH__.files));
 const toolchain = { modules: new Map<string, WebAssembly.Module>(), resources: null as ArrayBuffer | null };
 const programs = new Map<string, { wasm: Uint8Array; log: string }>();
 
 export const isLoaded = () => worker !== null;
 
-export function filesFor(std: Problem['std']): string[] {
-  const files = ['llvm.core.wasm', 'llvm-resources.tar', __PCH__.files[std]];
-  return files.flatMap((file) => (file ? [`${import.meta.env.BASE_URL}clang/${__CLANG_VERSION__}/${file}`] : []));
+export function filesFor({ source, std, files }: Code): string[] {
+  const exceptions = usesExceptions(source, files);
+  const needed = ['llvm.core.wasm', 'llvm-resources.tar', __PCH__.files[headersFor(std, exceptions)], ...(exceptions ? Object.values(__LIBRARIES__.exceptions) : [])];
+  return needed.flatMap((file) => (file ? [`${import.meta.env.BASE_URL}clang/${__CLANG_VERSION__}/${file}`] : []));
 }
 
 const failure = (reason: string | null, ms = 0): Compiled => ({ ok: false, key: null, wasm: null, log: '', ms, reason, cached: false });
@@ -111,7 +114,7 @@ async function compileNow(control: Control, source: string, files: Files, args: 
 
 async function checkNow(control: Control, since: number, source: string, files: Files, args: string[]): Promise<Compiled | null> {
   if (control.cancelled || since !== builds) return null;
-  checking = { control, slow: pchStandard(source, args, pchStandards) === null };
+  checking = { control, slow: precompiledFor(source, args, madeHeaders) === null };
   const result = await build((worker ??= startWorker()), control, null, source, files, args, SOURCE, true);
   checking = null;
   return control.cancelled ? null : result;
@@ -120,7 +123,9 @@ async function checkNow(control: Control, since: number, source: string, files: 
 export function check(source: string, args: string[], files: Files = {}): CheckJob {
   const control: Control = { cancelled: false, abort: null };
   const since = builds;
-  const result = queue.then(() => checkNow(control, since, source, includedFiles(source, files), args));
+  const included = includedFiles(source, files);
+  const flags = usesExceptions(source, included) ? withExceptions(args) : args;
+  const result = queue.then(() => checkNow(control, since, source, included, flags));
   queue = result.catch(() => undefined);
   return {
     result,
@@ -135,8 +140,10 @@ export function compile(source: string, args: string[], name = SOURCE, files: Fi
   builds++;
   if (checking?.slow) cancel(checking.control);
   const included = includedFiles(source, files);
-  const flags = includesTestlib(source, included) ? quickBuild(args) : args;
-  const result = queue.then(() => compileNow(control, source, included, flags, name));
+  const quick = includesTestlib(source, included) ? quickBuild(args) : args;
+  const exceptions = usesExceptions(source, included);
+  const flags = exceptions ? withExceptions(quick) : quick;
+  const result = queue.then(() => (exceptions && !runsExceptions() ? failure(TOO_OLD) : compileNow(control, source, included, flags, name)));
   queue = result.catch(() => undefined);
   return { result, cancel: () => cancel(control) };
 }

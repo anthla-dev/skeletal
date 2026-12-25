@@ -126,6 +126,29 @@ int main() {
   expect(await verdicts(page)).toEqual(['Accepted', 'Accepted']);
 });
 
+test('runs a program with exceptions, and names the one that nothing catches', async ({ page }) => {
+  await openProblem(page, {
+    source: `#include <bits/stdc++.h>
+using namespace std;
+int seek(const vector<int>& v, int at) { return at < 1000 ? seek(v, at + 1) + v.at(at) : v.at(at); }
+int main() {
+  int catches;
+  cin >> catches;
+  try {
+    cout << seek({}, 0);
+  } catch (const out_of_range&) {
+    if (!catches) throw runtime_error("too far");
+    cout << "caught" << endl;
+  }
+}`,
+    tests: [{ input: '1', expected: 'caught' }, { input: '0', expected: 'caught' }],
+  });
+  await runAll(page);
+  expect(await verdicts(page)).toEqual(['Accepted', 'Runtime error']);
+  await expect(page.getByRole('region', { name: 'Case 2' })).toContainText('uncaught exception of type std::runtime_error: too far');
+  await expect(page.getByRole('button', { name: /^0 errors, 0 warnings/ })).toBeVisible();
+});
+
 test('starts the compiler with the page once the browser has it, and downloads nothing before that', async ({ page, context }) => {
   const compilers = (p: Page) => p.workers().filter((worker) => worker.url().includes('compile.worker')).length;
   const fetched: string[] = [];

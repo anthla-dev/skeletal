@@ -1,7 +1,7 @@
 import STDCXX_H from './stdc++.h?raw';
 import { needsTestlib } from '../core/includes';
-import { PROGRAM, RUNTIME } from '../core/toolchain';
-import { isPchError, pchStandard, withPch } from '../core/pch';
+import { LIBRARIES, PROGRAM, RUNTIME, hasExceptions } from '../core/toolchain';
+import { isPchError, precompiledFor, withPch } from '../core/pch';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
 import { addStackCheck } from '../core/stackcheck';
 import { CLANG_FILES, unpack, unpackBytes } from './assets';
@@ -46,47 +46,45 @@ let clang: Promise<{ runClang: RunClang }> | null = null;
 const bundleUrl = `${CLANG_FILES}bundle.js`;
 const load = () => (clang ??= import(bundleUrl).catch((err) => { clang = null; throw err; }));
 
-const pchStandards = new Set(Object.keys(__PCH__.files));
+const madeHeaders = new Set(Object.keys(__PCH__.files));
 const PCH_WAIT_MS = 3000;
 
 type Precompiled = { bytes: Uint8Array | null; ready: Promise<Uint8Array | null>; waited: boolean };
 const precompiled = new Map<string, Precompiled>();
 
-function fetchPch(std: string): Precompiled {
-  const known = precompiled.get(std);
+function fetchPch(headers: string): Precompiled {
+  const known = precompiled.get(headers);
   if (known) return known;
   const entry: Precompiled = { bytes: null, waited: false, ready: Promise.resolve(null) };
-  entry.ready = unpackBytes(`${CLANG_FILES}${__PCH__.files[std]}`, { priority: 'low' })
+  entry.ready = unpackBytes(`${CLANG_FILES}${__PCH__.files[headers]}`, { priority: 'low' })
     .then((bytes) => (entry.bytes = bytes))
     .catch(() => null);
-  precompiled.set(std, entry);
+  precompiled.set(headers, entry);
   return entry;
 }
 
-let runtime: Promise<Uint8Array> | null = null;
+const loadedFiles = new Map<string, Promise<Uint8Array>>();
 
-function runtimeObject(): Promise<Uint8Array> {
-  runtime ??= unpackBytes(`${CLANG_FILES}${__PCH__.runtime}`).catch((err: unknown) => {
-    runtime = null;
+function loadFile(name: string): Promise<Uint8Array> {
+  const known = loadedFiles.get(name);
+  if (known) return known;
+  const file = unpackBytes(`${CLANG_FILES}${name}`).catch((err: unknown) => {
+    loadedFiles.delete(name);
     throw err;
   });
-  return runtime;
+  loadedFiles.set(name, file);
+  return file;
 }
 
-let testlib: Promise<Uint8Array> | null = null;
-
-function testlibHeader(): Promise<Uint8Array> {
-  testlib ??= unpackBytes(`${CLANG_FILES}${__HEADERS__['testlib.h']}`).catch((err: unknown) => {
-    testlib = null;
-    throw err;
-  });
-  return testlib;
+async function loadFiles(names: Record<string, string>): Promise<Record<string, Uint8Array>> {
+  const files = await Promise.all(Object.entries(names).map(async ([name, packed]) => [name, await loadFile(packed)] as const));
+  return Object.fromEntries(files);
 }
 
 let toolchainLoaded: Promise<unknown> | null = null;
-async function pchFor(std: string | null, runClang: RunClang): Promise<Uint8Array | null> {
-  if (!std) return null;
-  const entry = fetchPch(std);
+async function pchFor(headers: string | null, runClang: RunClang): Promise<Uint8Array | null> {
+  if (!headers) return null;
+  const entry = fetchPch(headers);
   await (toolchainLoaded ??= runClang(['clang++', '--version'], {}, { stdout: null, stderr: null }).catch(() => (toolchainLoaded = null)));
   if (entry.bytes || entry.waited) return entry.bytes;
   entry.waited = true;
@@ -105,11 +103,15 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
   let log = '';
   const sink = (b: Uint8Array | null) => { if (b) log += dec.decode(b, { stream: true }); };
   try {
-    const [{ runClang }, fastIo, ownTestlib] = await Promise.all([load(), check ? null : runtimeObject(), needsTestlib(source, files) ? testlibHeader() : null]);
+    const [{ runClang }, prepared, libraries] = await Promise.all([
+      load(),
+      loadFiles({ ...(!check && { [RUNTIME]: __PCH__.runtime }), ...(needsTestlib(source, files) && __HEADERS__) }),
+      loadFiles(!check && hasExceptions(args) ? __LIBRARIES__.exceptions : {}),
+    ]);
     send({ type: 'compiling', id });
     const headers = { 'stdc++.h': STDCXX_H };
-    const inputs = { ...files, bitset: __BITSET_H__, ...(ownTestlib && { 'testlib.h': ownTestlib }), [name]: source, ...(fastIo && { [RUNTIME]: fastIo }) };
-    const pch = await pchFor(pchStandard(source, args, pchStandards), runClang);
+    const inputs = { ...files, bitset: __BITSET_H__, [name]: source, ...prepared, [LIBRARIES]: libraries };
+    const pch = await pchFor(precompiledFor(source, args, madeHeaders), runClang);
     const viaPch = pch && await runClang(withPch(args), { ...inputs, bits: { ...headers, 'stdc++.h.pch': pch } }, { stdout: sink, stderr: sink })
       .catch((err: unknown) => {
         if (!isPchError(log)) throw err;

@@ -1,0 +1,1 @@
+["-fwasm-exceptions", "-mllvm", "-wasm-use-legacy-eh=false"]
