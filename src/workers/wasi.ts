@@ -132,7 +132,7 @@ function trapOf(err: unknown, overflowed: boolean): Trap {
   if (overflowed) return { kind: 'STACK_OVERFLOW', message };
   if (/call stack|too much recursion/i.test(message)) return { kind: 'STACK', message };
   if (/out of bounds|memory access/i.test(message)) return { kind: 'SIGSEGV', message };
-  if (/divide by zero|remainder by zero|integer overflow|unrepresentable/i.test(message)) return { kind: 'SIGFPE', message };
+  if (/divi(?:de|sion) by zero|remainder by zero|integer overflow|unrepresentable/i.test(message)) return { kind: 'SIGFPE', message };
   if (/unreachable/i.test(message)) return { kind: 'SIGABRT', message };
   if (isException(err)) return { kind: 'ERROR', message: 'uncaught exception, thrown outside main' };
   return { kind: 'ERROR', message };

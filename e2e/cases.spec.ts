@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { copyText, editorTab, openEditor, openProblem, runAll, test, verdicts } from './support';
+import { TO_THE_END, copyText, editorTab, openEditor, openProblem, runAll, test, verdicts } from './support';
 
 const COUNT = `#include <cstdio>
 int main() {
@@ -82,7 +82,7 @@ test('a full case can still be edited from the top', async ({ page }) => {
   await page.keyboard.type('12');
   await expect(page.locator('.status-bar')).toContainText('Ln 1, Col 3');
   await expect(field(page, 1, 'Input').locator('pre')).toHaveText(/^126\n6\n/);
-  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press(TO_THE_END);
   await page.keyboard.type('9');
   await expect(page.locator('.editor .view-lines')).not.toContainText('9');
 });
@@ -128,7 +128,7 @@ test('the editor shows all of a very long line', async ({ page }) => {
   await openEditor(page);
   await paste(page, 1, `3\n${'5 '.repeat(100_000)}done\n9`);
   await edit(page, 1);
-  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press(TO_THE_END);
   await expect(page.locator('.editor .view-lines')).toContainText('5 done');
 });
 

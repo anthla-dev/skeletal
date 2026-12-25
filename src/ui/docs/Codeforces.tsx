@@ -23,7 +23,7 @@ export function Codeforces() {
         <Difference what={<code>&lt;ext/pb_ds&gt;</code>} here="Missing" there="Works" />
         <Difference what={<code>size_t</code>} here={<>32 bits, so <code>v.size() * v.size()</code> can overflow</>} there="64 bits" />
         <Difference what="AVX instructions" here={<><code>&lt;immintrin.h&gt;</code> doesn’t compile. The pragmas are ignored.</>} there="Work" />
-        <Difference what="Recursion" here="Over a million simple calls, but only about 10,000 in a browser from before mid-2026" there="256 MB of stack" />
+        <Difference what="Recursion" here="Over a million simple calls, but only 10,000 to 30,000 in a browser from before autumn 2026" there="256 MB of stack" />
         <Difference what="Writing through a null pointer" here="Goes unnoticed" there="Crashes" />
         <Difference
           what="Newer parts of C++23"

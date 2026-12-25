@@ -36,6 +36,31 @@ int main() { int ms; std::cin >> ms; auto end = std::chrono::steady_clock::now()
   await expect(page.locator('.status-slow')).toHaveText(/2\/2 accepted, but slow/);
 });
 
+test('names each kind of crash, in every browser’s words', async ({ page }) => {
+  await openProblem(page, {
+    source: `#include <bits/stdc++.h>
+using namespace std;
+char *volatile sink;
+int deep(int d) { char big[65536]; sink = big; big[0] = (char)d; return deep(d + 1) + sink[1]; }
+int main() {
+  int kind;
+  cin >> kind;
+  volatile int zero = 0, lowest = INT_MIN;
+  if (kind == 0) cout << 7 / zero;
+  if (kind == 1) cout << lowest / (zero - 1);
+  if (kind == 2) cout << *((volatile int*)-8);
+  if (kind == 3) assert(zero);
+  if (kind == 4) cout << deep(0);
+  if (kind == 5) return 3;
+}`,
+    tests: ['0', '1', '2', '3', '4', '5'].map((input) => ({ input })),
+  });
+  await runAll(page);
+  for (const [i, reason] of ['SIGFPE', 'SIGFPE', 'SIGSEGV', 'SIGABRT', 'stack overflow', 'exit code 3'].entries()) {
+    await expect(page.getByRole('region', { name: `Case ${i + 1}`, exact: true }).locator('.reason')).toContainText(reason);
+  }
+});
+
 test('marks a compile error in the editor and shows the compiler’s message', async ({ page }) => {
   await openProblem(page, { source: 'int main() {\n    return undefined_name;\n}\n', tests: [{ input: '' }] });
   await runAll(page);
@@ -123,7 +148,9 @@ int main() {
     tests: [{ input: '1000', expected: '498501' }, { input: '1000000', expected: '499998500001' }],
   });
   await runAll(page);
-  expect(await verdicts(page)).toEqual(['Accepted', 'Accepted']);
+  const switchesStacks = await page.evaluate(() => 'promising' in WebAssembly);
+  expect(await verdicts(page)).toEqual(['Accepted', switchesStacks ? 'Accepted' : 'Runtime error']);
+  if (!switchesStacks) await expect(page.getByRole('region', { name: 'Case 2' })).toContainText('the recursion is too deep for this browser');
 });
 
 test('runs a program with exceptions, and names the one that nothing catches', async ({ page }) => {
