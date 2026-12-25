@@ -2,12 +2,13 @@ const PCH_PATH = 'bits/stdc++.h.pch';
 
 const STANDARD_HEADERS = /^#[ \t]*include[ \t]*(?:<bits\/stdc\+\+\.h>|[<"](?:\.\/)?testlib\.h[>"])/;
 const SPLICED = /\\[ \t\r]*$/;
+const IGNORED_BY_CLANG = /^#[ \t]*pragma[ \t]+(?:GCC[ \t]+(?:optimize|target|push_options)|comment)(?!\w)/;
 
 export function startsWithStandardHeaders(source: string): boolean {
   let i = 0;
   while (i < source.length) {
     if (/\s/.test(source.charAt(i))) i++;
-    else if (source.startsWith('//', i)) {
+    else if (source.startsWith('//', i) || IGNORED_BY_CLANG.test(source.slice(i, i + 64))) {
       const end = source.indexOf('\n', i);
       const stop = end < 0 ? source.length : end;
       if (SPLICED.test(source.slice(i, stop))) return false;

@@ -18,9 +18,17 @@ describe('startsWithStandardHeaders', () => {
     expect(startsWithStandardHeaders('#include "mytestlib.h"\n')).toBe(false);
   });
 
+  it('looks past the pragmas that Clang ignores, which many solutions start with', () => {
+    expect(startsWithStandardHeaders('#pragma GCC optimize("O3,unroll-loops")\n#pragma GCC target("avx2,popcnt")\n#include <bits/stdc++.h>\n')).toBe(true);
+    expect(startsWithStandardHeaders('# pragma comment(linker, "/STACK:256000000")\r\n#include <bits/stdc++.h>\n')).toBe(true);
+    expect(startsWithStandardHeaders('#pragma GCC optimize("O3") \\\n#include <bits/stdc++.h>\n')).toBe(false);
+    expect(startsWithStandardHeaders('#pragma GCC optimize("O3")')).toBe(false);
+  });
+
   it('refuses anything that could change what the header means', () => {
     expect(startsWithStandardHeaders('#define _GLIBCXX_DEBUG\n#include <bits/stdc++.h>\n')).toBe(false);
-    expect(startsWithStandardHeaders('#pragma GCC optimize("O3")\n#include <bits/stdc++.h>\n')).toBe(false);
+    expect(startsWithStandardHeaders('#pragma GCC poison printf\n#include <bits/stdc++.h>\n')).toBe(false);
+    expect(startsWithStandardHeaders('#pragma pack(1)\n#include <bits/stdc++.h>\n')).toBe(false);
     expect(startsWithStandardHeaders('#include <iostream>\n#include <bits/stdc++.h>\n')).toBe(false);
     expect(startsWithStandardHeaders('#include "bits/stdc++.h"\n')).toBe(false);
     expect(startsWithStandardHeaders('int x;\n')).toBe(false);

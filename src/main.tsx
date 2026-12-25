@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { startEarly } from './services/early-start';
 import { deleteOldSaves } from './services/old-saves';
 import { DEFAULT_FONT_SIZE, MONO_FONT } from './services/platform';
 import { createWorkspace } from './services/workspace';
@@ -35,4 +36,5 @@ editorFont.then(() => {
       </Recovery>
     </StrictMode>,
   );
+  void startEarly(workspace.problem.get);
 }).catch((error: unknown) => root.render(<StartFailure error={error} />));

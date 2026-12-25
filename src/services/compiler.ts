@@ -39,6 +39,8 @@ const pchStandards = new Set(Object.keys(__PCH__.files));
 const toolchain = { modules: new Map<string, WebAssembly.Module>(), resources: null as ArrayBuffer | null };
 const programs = new Map<string, { wasm: Uint8Array; log: string }>();
 
+export const isLoaded = () => worker !== null;
+
 const failure = (reason: string | null, ms = 0): Compiled => ({ ok: false, key: null, wasm: null, log: '', ms, reason, cached: false });
 
 const send = (w: Worker, message: CompilerRequest) => w.postMessage(message);

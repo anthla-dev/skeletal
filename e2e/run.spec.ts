@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { openEditor, openProblem, runAll, test, verdicts } from './support';
 
 const SUM = `#include <bits/stdc++.h>
@@ -124,6 +124,29 @@ int main() {
   });
   await runAll(page);
   expect(await verdicts(page)).toEqual(['Accepted', 'Accepted']);
+});
+
+test('starts the compiler with the page once the browser has it, and downloads nothing before that', async ({ playwright, browser, browserName, launchOptions, baseURL }, info) => {
+  const context = browserName === 'chromium'
+    ? await playwright.chromium.launchPersistentContext(info.outputPath('profile'), { ...launchOptions, baseURL, viewport: { width: 1400, height: 900 } })
+    : await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  const compilers = (p: Page) => p.workers().filter((worker) => worker.url().includes('compile.worker')).length;
+  const fetched: string[] = [];
+  context.on('requestfinished', (request) => {
+    if (request.url().includes('/clang/')) fetched.push(request.url());
+  });
+  await openEditor(page);
+  await page.waitForTimeout(3000);
+  expect([compilers(page), fetched]).toEqual([0, []]);
+  await runAll(page);
+
+  const later = await context.newPage();
+  await openEditor(later);
+  await expect.poll(() => compilers(later)).toBe(1);
+  await runAll(later);
+  expect(await verdicts(later)).toEqual(['Ran without a check']);
+  await context.close();
 });
 
 test('stops a run that never ends', async ({ page }) => {
