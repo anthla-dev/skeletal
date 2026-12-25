@@ -452,45 +452,45 @@ describe('terminal shell', () => {
     expect(fake.requests).toHaveLength(2);
   });
 
-  it('runs the compiled program on in1 at once, over a half-typed line', async () => {
+  it('types the command that runs the program on in1, over a half-typed line, and waits for Enter', async () => {
     const t = await open({ in1: 'one\n' });
     await t.run('g++ main.cpp -o main');
     await t.type('echo half');
-    t.shell.runOnFirstInput();
-    await settle();
-    expect(t.screen.lines().slice(-3)).toEqual(['$ ./main < in1', 'ONE', '$']);
-    t.state.files.in1 = 'changed\n';
-    t.shell.runOnFirstInput();
-    await settle();
-    expect(t.screen.lines().slice(-2)).toEqual(['CHANGED', '$']);
-    await t.type('\x1b[A');
-    expect(t.line()).toBe('$ ./main < in1');
+    for (let clicks = 0; clicks < 2; clicks++) {
+      t.shell.typeTestCommand();
+      await settle();
+      expect(t.line()).toBe('$ ./main < in1');
+    }
+    expect(fake.requests).toHaveLength(1);
+    expect(await t.run('')).toEqual(['ONE', '$']);
+    t.shell.typeTestCommand();
+    await t.type('0');
+    expect(t.line()).toBe('$ ./main < in10');
   });
 
   it('says to compile first when there is no program to run on in1', async () => {
     const t = await open({ in1: '1\n' });
-    t.shell.runOnFirstInput();
-    await settle();
-    expect(t.screen.lines().slice(-3)).toEqual(['$ ./main < in1', 'skeletal: ./main: No such file or directory (compile it first, with g++)', '$']);
+    t.shell.typeTestCommand();
+    expect(await t.run('')).toEqual(['skeletal: ./main: No such file or directory (compile it first, with g++)', '$']);
     expect(fake.requests).toEqual([]);
   });
 
-  it('compiles before it runs on in1 when the compile command waits for Enter', async () => {
+  it('puts the test after a compile command that waits for Enter', async () => {
     const t = await open({ in1: 'one\n' });
+    const both = '$ g++ main.cpp -o main -Wall && ./main < in1';
     t.shell.typeCompileCommand();
-    t.shell.runOnFirstInput();
-    await settle();
-    expect(t.screen.lines().slice(-3)).toEqual(['$ g++ main.cpp -o main -Wall && ./main < in1', 'ONE', '$']);
+    for (let clicks = 0; clicks < 2; clicks++) {
+      t.shell.typeTestCommand();
+      expect(t.line()).toBe(both);
+    }
+    t.shell.typeCompileCommand();
+    expect(t.line()).toBe('$ g++ main.cpp -o main -Wall');
+    expect(fake.requests).toEqual([]);
+    t.shell.typeTestCommand();
+    expect(await t.run('')).toEqual(['ONE', '$']);
     expect(fake.requests).toHaveLength(2);
-    fake.hold = true;
-    await t.type('./main < in1\r');
-    t.shell.typeCompileCommand();
-    t.shell.runOnFirstInput();
-    await finishAll();
-    await finishAll();
-    await finishAll();
-    expect(fake.requests).toHaveLength(5);
-    expect(t.screen.lines()).toContain('$ g++ main.cpp -o main -Wall && ./main < in1');
+    t.shell.typeTestCommand();
+    expect(t.line()).toBe('$ ./main < in1');
   });
 
   it('runs whatever the compile command calls the program', async () => {
@@ -504,33 +504,32 @@ describe('terminal shell', () => {
       ['g++ main.cpp -o main.cpp', 'main'],
     ] as const) {
       t.state.compileCommand = command;
-      t.shell.runOnFirstInput();
-      await settle();
-      expect(t.screen.lines().at(-3)).toBe(`$ ./${name} < in1`);
+      t.shell.typeTestCommand();
+      expect(t.line()).toBe(`$ ./${name} < in1`);
     }
     t.state.compileCommand = 'g++ main.cpp -o sol && ./sol < in1';
     t.shell.typeCompileCommand();
-    t.shell.runOnFirstInput();
-    await settle();
-    expect(t.screen.lines().slice(-3)).toEqual(['$ g++ main.cpp -o sol && ./sol < in1', 'ONE', '$']);
+    t.shell.typeTestCommand();
+    expect(t.line()).toBe('$ g++ main.cpp -o sol && ./sol < in1');
   });
 
-  it('runs on in1 after what is running, and instead of a program’s input', async () => {
+  it('types the test command after what is running, and instead of a program’s input', async () => {
     const t = await open({ in1: 'one\n' });
     await t.run('g++ main.cpp -o main');
     await t.type('./main\r');
     await t.type('1 2\r3');
-    t.shell.runOnFirstInput();
+    t.shell.typeTestCommand();
     await settle();
-    expect(t.screen.lines().slice(-5)).toEqual(['1 2', '3^C', '$ ./main < in1', 'ONE', '$']);
+    expect(t.screen.lines().slice(-3)).toEqual(['1 2', '3^C', '$ ./main < in1']);
     fake.hold = true;
-    await t.type('./main < in1\r');
-    t.shell.runOnFirstInput();
-    t.shell.runOnFirstInput();
+    await t.type('\r');
+    t.shell.typeCompileCommand();
+    t.shell.typeTestCommand();
+    t.shell.typeTestCommand();
+    const sent = fake.requests.length;
     await finishAll();
-    await finishAll();
-    await finishAll();
-    expect(t.screen.lines().slice(-2)).toEqual(['ONE', '$']);
+    expect(t.screen.lines().slice(-2)).toEqual(['ONE', '$ g++ main.cpp -o main -Wall && ./main < in1']);
+    expect(fake.requests).toHaveLength(sent);
   });
 
   it('shows the compile command and its shortcut in help', async () => {

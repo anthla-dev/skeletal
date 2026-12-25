@@ -119,8 +119,8 @@ export function App({ workspace }: { workspace: Workspace }) {
           <button type="button" className="area-action text" onClick={typeCompileCommand} title={`Type your g++ command (${MOD_KEY}+Shift+B)`} aria-label="Type your g++ command">
             g++
           </button>
-          <button type="button" className="area-action text" onClick={() => terminal.runOnFirstInput(workspace)} disabled={!hasFirstInput}
-            title={hasFirstInput ? `Run your compiled program on ${FIRST_INPUT}` : `Add ${FIRST_INPUT} first, with + beside ${SOURCE}`}>
+          <button type="button" className="area-action text" onClick={() => terminal.typeTestCommand(workspace)} disabled={!hasFirstInput}
+            title={hasFirstInput ? `Type the command that runs your program on ${FIRST_INPUT}` : `Add ${FIRST_INPUT} first, with + beside ${SOURCE}`}>
             Test {FIRST_INPUT}
           </button>
           <button type="button" className="area-action" onClick={terminal.clear} title="Clear" aria-label="Clear the terminal">

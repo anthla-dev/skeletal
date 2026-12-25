@@ -62,7 +62,7 @@ test('types the g++ command from the shortcut or the button, and follows changes
   await expect(terminal).toContainText('$ g++ -O2 -Wconversion main.cpp -o main');
 });
 
-test('runs the compiled program on in1 with one click, once there is an in1', async ({ page }) => {
+test('types the command that runs the program on in1, once there is an in1, and waits for Enter', async ({ page }) => {
   const bodies = await fakeExplorer(page, '42');
   await openProblem(page, { source: 'int main() {}\n', tests: [{ input: '' }] });
   const terminal = page.locator('.xterm-rows');
@@ -74,13 +74,18 @@ test('runs the compiled program on in1 with one click, once there is an in1', as
   await expect(button).toBeEnabled();
 
   await button.click();
+  await expect(terminal).toContainText('$ ./main < in1');
+  await expect(terminal).not.toContainText('No such file or directory');
+  await page.keyboard.press('Enter');
   await expect(terminal).toContainText('./main: No such file or directory (compile it first, with g++)');
-  expect(bodies).toHaveLength(0);
   await page.getByRole('button', { name: 'Type your g++ command' }).click();
   await button.click();
   await expect(terminal).toContainText('-o main && ./main < in1');
+  expect(bodies).toHaveLength(0);
+  await page.keyboard.press('Enter');
   await expect(terminal).toContainText('42');
   await button.click();
+  await page.keyboard.press('Enter');
   await expect.poll(() => bodies.map((body) => body.options.executeParameters?.stdin)).toEqual([undefined, '21', '21']);
   await expectNoProblems(page, 'after a run on in1');
 

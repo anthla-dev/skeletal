@@ -22,8 +22,9 @@ export function Terminal() {
 
       <Topic id="command" title="Your g++ command" />
       <p>
-        <Keys>{`${MOD_KEY} + Shift + B`}</Keys>, or <b>g++</b> at the top of the panel, types your g++ command at the prompt. Enter runs it.
-        {' '}<b>Test in1</b> beside it then runs your program on the file <code>in1</code>, which you add with <b>+</b> beside the editor tabs.
+        <Keys>{`${MOD_KEY} + Shift + B`}</Keys>, or <b>g++</b> at the top of the panel, types your g++ command at the prompt.
+        {' '}<b>Test in1</b> beside it types the command that runs your program on the file <code>in1</code>, which you add with <b>+</b> beside the editor tabs.
+        Enter runs either one. Press <b>g++</b> and then <b>Test in1</b> to get both on one line.
       </p>
       <p>You can change the command in Settings, and end it with <code>&amp;&amp; ./main &lt; in1</code> to compile and test in one go. This is the default:</p>
       <Command code={DEFAULT_COMMAND} />
