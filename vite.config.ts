@@ -1,3 +1,4 @@
+import type { ServerResponse } from 'node:http';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { playwright } from '@vitest/browser-playwright';
@@ -41,8 +42,17 @@ const dropUnusedMonaco = {
 
 const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
 
+type Handler = (request: unknown, response: ServerResponse, next: () => void) => void;
+const setHeaders = (wanted: Record<string, string>) => ({ middlewares }: { middlewares: { use: (handler: Handler) => unknown } }) => {
+  middlewares.use((_request, response, next) => {
+    for (const [name, value] of Object.entries(wanted)) response.setHeader(name, value);
+    next();
+  });
+};
+const headersOnEveryAnswer = { name: 'headers-on-every-answer', configureServer: setHeaders(isolation), configurePreviewServer: setHeaders(siteHeaders()) };
+
 export default defineConfig({
-  plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react(), offlineSite()],
+  plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react(), offlineSite(), headersOnEveryAnswer],
   optimizeDeps: { include: ['react', 'react-dom/client', '@bjorn3/browser_wasi_shim'], rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
   define: {
     __CLANG_VERSION__: JSON.stringify(clangVersion),
@@ -53,8 +63,7 @@ export default defineConfig({
     __ZSTD__: JSON.stringify(zstdDecoder()),
   },
   worker: { format: 'es' },
-  server: { port: 5173, headers: isolation },
-  preview: { headers: siteHeaders() },
+  server: { port: 5173 },
   build: { chunkSizeWarningLimit: 8000, rolldownOptions: { input: ['index.html', 'docs.html'] } },
   test: {
     projects: [

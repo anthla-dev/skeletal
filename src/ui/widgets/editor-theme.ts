@@ -120,6 +120,7 @@ export function registerTheme() {
       'editorGutter.background': editor,
       'editorLineNumber.foreground': cssColor('--line-number'),
       'editorLineNumber.activeForeground': '#C6C6C6',
+      'editorLineNumber.dimmedForeground': cssColor('--line-number'),
       'editor.lineHighlightBorder': '#282828',
       'editor.selectionBackground': '#264F78',
       'editor.inactiveSelectionBackground': '#3A3D41',

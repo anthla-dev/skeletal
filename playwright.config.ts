@@ -2,7 +2,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 const launchOptions = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chromium' };
 const liveUrl = process.env.LIVE_URL;
-const chrome = { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 }, launchOptions };
+const viewport = { width: 1400, height: 900 };
+const chrome = { ...devices['Desktop Chrome'], viewport, launchOptions };
+const linuxSafari = { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.4 Safari/605.1.15' };
 
 export default defineConfig({
   testDir: 'e2e',
@@ -21,7 +23,8 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', testMatch: /\.spec\.ts$/, use: chrome },
-    { name: 'firefox', testMatch: /\.spec\.ts$/, use: { ...devices['Desktop Firefox'], viewport: { width: 1400, height: 900 } } },
+    { name: 'firefox', testMatch: /\.spec\.ts$/, use: { ...devices['Desktop Firefox'], viewport } },
+    { name: 'webkit', testMatch: /\.spec\.ts$/, use: { browserName: 'webkit', viewport, ...(process.platform === 'linux' && linuxSafari) } },
     { name: 'bench', testMatch: /\.bench\.ts$/, use: chrome },
     { name: 'live', testMatch: /\.live\.ts$/, use: chrome },
   ],
