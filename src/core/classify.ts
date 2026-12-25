@@ -42,8 +42,11 @@ export function classify(r: ObservedRun, timeLimitMs: number, memoryLimitMb: num
   if (r.trap?.kind === 'STACK_OVERFLOW') {
     return fail('RE', `stack overflow: the program needed more than its ${stackMb(memoryLimitMb)} MB stack; move large arrays out of recursive functions or make them global`);
   }
+  if (r.trap?.kind === 'TOO_DEEP') {
+    return fail('RE', 'stack overflow: the recursion went as deep as Run can follow, over a million simple calls; it may never end');
+  }
   if (r.trap?.kind === 'STACK') {
-    return fail('RE', 'browser stack limit: recursion is too deep for the browser (native GCC allows far deeper); try an iterative version');
+    return fail('RE', 'browser stack limit: the recursion is too deep for this browser; recent versions of Chrome, Edge, Firefox and Safari go over a million calls deep');
   }
   if (r.trap?.kind === 'ERROR') return fail('RE', r.trap.message);
   if (r.trap) {

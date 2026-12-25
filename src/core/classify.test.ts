@@ -59,11 +59,11 @@ describe('classify', () => {
 
   it('explains stack overflows with the stack the memory limit gives', () => {
     expect(judge({ trap: trap('STACK_OVERFLOW') }, 1000, 256)?.reason).toBe(
-      'stack overflow: the program needed more than its 64 MB stack; move large arrays out of recursive functions or make them global',
+      'stack overflow: the program needed more than its 256 MB stack; move large arrays out of recursive functions or make them global',
     );
-    expect(judge({ trap: trap('STACK_OVERFLOW') }, 1000, 64)?.reason).toContain('its 16 MB stack');
+    expect(judge({ trap: trap('STACK_OVERFLOW') }, 1000, 64)?.reason).toContain('its 64 MB stack');
     expect(judge({ trap: trap('STACK') })).toEqual({
-      verdict: 'RE', reason: 'browser stack limit: recursion is too deep for the browser (native GCC allows far deeper); try an iterative version',
+      verdict: 'RE', reason: 'browser stack limit: the recursion is too deep for this browser; recent versions of Chrome, Edge, Firefox and Safari go over a million calls deep',
     });
   });
 

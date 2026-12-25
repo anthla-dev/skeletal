@@ -2,12 +2,13 @@ import { classify } from '../core/classify';
 import { BRUTE, CHECKER, GENERATOR, SOURCE, fileText } from '../core/files';
 import { LIMITS, MB, clamp, killAfterMs, programMemoryKb } from '../core/limits';
 import type { Problem } from '../core/problem';
-import type { RunJob } from '../core/protocol';
+import type { ProgramJob } from '../core/protocol';
 import type { Verdict } from '../core/verdicts';
 import { compileFile } from './compiler';
 import { Stopped, cancel, newControl, type Control } from './control';
 import { compileHelpers, judgeVerdict, runChecker } from './judge';
-import { plainJob, startProgram, type Program, type ProgramRun } from './runner';
+import type { Executable } from './executable';
+import { run as runProgram, type ProgramRun } from './runner';
 
 type StressRequest = Pick<Problem, 'std' | 'source' | 'files' | 'timeLimitMs' | 'memoryLimitMb' | 'checker' | 'eps'> & { runs?: number };
 
@@ -29,17 +30,14 @@ const failure = (name: string, ran: ProgramRun, request: StressRequest): string 
   return verdict ? `${name}: ${verdict.reason}` : null;
 };
 
-async function build(control: Control, name: string, source: string | undefined, request: StressRequest): Promise<WebAssembly.Module> {
+async function build(control: Control, name: string, source: string | undefined, request: StressRequest): Promise<Executable> {
   if (source === undefined) throw new Error(`a stress test needs ${GENERATOR}, ${BRUTE} and ${SOURCE}; ${name} is missing`);
   return compileFile(control, name, source, request);
 }
 
-async function run(control: Control, job: RunJob, killAfter: number): Promise<ProgramRun> {
+async function run(control: Control, program: Executable, job: ProgramJob, killAfter: number): Promise<ProgramRun> {
   if (control.cancelled) throw new Stopped();
-  const program: Program = startProgram(job, { killAfterMs: killAfter, stopAfterMs: null });
-  control.abort = () => program.stop({ error: 'cancelled' });
-  const result = await program.done;
-  control.abort = null;
+  const result = await runProgram(control, program, job, { killAfterMs: killAfter, stopAfterMs: null });
   if (control.cancelled) throw new Stopped();
   return result;
 }
@@ -58,13 +56,13 @@ async function stress(control: Control, request: StressRequest, emit: (event: St
   const most = Math.min(request.runs ?? LIMITS.stressRuns, LIMITS.stressRuns);
   while (runs < most && performance.now() - startedAt < LIMITS.stressBudgetMs) {
     const number = runs + 1;
-    const made = await run(control, plainJob({ ...base, module: gen, args: [String(number)], outputLimit: LIMITS.stressInputBytes, keepStdout: LIMITS.stressInputBytes }), generous);
+    const made = await run(control, gen, { ...base, args: [String(number)], outputLimit: LIMITS.stressInputBytes, keepStdout: LIMITS.stressInputBytes }, generous);
     if (made.trap?.kind === 'OLE') throw new Error(`${GENERATOR} printed more than ${LIMITS.stressInputBytes / MB} MB (run ${number}); keep stress inputs small`);
     const genFailed = failure(GENERATOR, made, request);
     if (genFailed) throw new Error(`${genFailed} (run ${number})`);
     const input = made.stdout;
     const text = decoder.decode(input);
-    const truth = await run(control, plainJob({ ...base, module: brute, input }), generous);
+    const truth = await run(control, brute, { ...base, input }, generous);
     const bruteFailed = failure(BRUTE, truth, request);
     if (bruteFailed) {
       emit({ type: 'found', run: number, input: text, expected: null, verdict: 'IE', reason: bruteFailed });
@@ -72,7 +70,7 @@ async function stress(control: Control, request: StressRequest, emit: (event: St
     }
     if (truth.stdoutBytes > LIMITS.caseChars) throw new Error(`${BRUTE} printed more than a case can hold (run ${number})`);
     const expected = decoder.decode(truth.stdout);
-    const tried = await run(control, plainJob({ ...base, module: main, input, ...(checker ? { keepStdout: LIMITS.outputBytes } : { expected, keepStdout: 0 }) }), killAfterMs(request.timeLimitMs));
+    const tried = await run(control, main, { ...base, input, ...(checker ? { keepStdout: LIMITS.outputBytes } : { expected, keepStdout: 0 }) }, killAfterMs(request.timeLimitMs));
     const verdict = classify({ ...tried, memoryKb: programMemoryKb(tried.memoryBytes, request.memoryLimitMb), stderr: decoder.decode(tried.stderr) }, request.timeLimitMs, request.memoryLimitMb);
     const checked = checker && !verdict ? judgeVerdict('checker', await runChecker(control, checker, request, { input: text, expected }, tried.stdout), null) : null;
     if (control.cancelled) throw new Stopped();

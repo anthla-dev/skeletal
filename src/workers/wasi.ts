@@ -1,9 +1,12 @@
 import { ConsoleStdout, Fd, WASI, WASIProcExit, wasi } from '@bjorn3/browser_wasi_shim';
+import { HOPS, MAX_HOPS, entryOf } from '../core/deepen';
 import { closeReader, closeWriter, pipeRead, pipeWrite } from '../core/pipe';
 import type { ProgramExit, Trap } from '../core/protocol';
 import { OVERFLOW_FLAG } from '../core/stackcheck';
 
 export class OutputLimit extends Error {}
+
+class TooDeep extends Error {}
 
 const streamStat = (rights: number) => {
   const fdstat = new wasi.Fdstat(wasi.FILETYPE_REGULAR_FILE, 0);
@@ -69,14 +72,39 @@ export function join(chunks: Uint8Array[], total: number): Uint8Array {
   return out;
 }
 
-type Promising = (f: () => void) => () => Promise<void>;
-const promising = (WebAssembly as unknown as { promising?: Promising }).promising;
+type Entry = (...args: unknown[]) => Promise<unknown>;
+
+interface StackSwitching {
+  promising?: (f: WebAssembly.ExportValue | undefined) => Entry;
+  Suspending?: new (f: Entry) => WebAssembly.ImportValue;
+}
+
+const { promising, Suspending } = WebAssembly as unknown as StackSwitching;
+
+function newStacks(module: WebAssembly.Module, exports: () => WebAssembly.Exports): WebAssembly.ModuleImports {
+  if (!promising || !Suspending) return {};
+  let open = 0;
+  const hop = (name: string) => {
+    let enter: Entry | null = null;
+    return new Suspending(async (...args) => {
+      if (open === MAX_HOPS) throw new TooDeep(`the recursion filled ${MAX_HOPS} stacks`);
+      open++;
+      await Promise.resolve();
+      enter ??= promising(exports()[entryOf(name)]);
+      const result = await enter(...args);
+      open--;
+      return result;
+    });
+  };
+  const hops = WebAssembly.Module.imports(module).filter((i) => i.module === HOPS);
+  return Object.fromEntries(hops.map(({ name }) => [name, hop(name)]));
+}
 
 async function start(runtime: WASI, instance: WebAssembly.Instance): Promise<number> {
   if (!promising) return runtime.start(instance as never);
   (runtime as unknown as { inst: WebAssembly.Instance }).inst = instance;
   try {
-    await promising(instance.exports._start as () => void)();
+    await promising(instance.exports._start)();
     return 0;
   } catch (e) {
     if (e instanceof WASIProcExit) return e.code;
@@ -87,6 +115,7 @@ async function start(runtime: WASI, instance: WebAssembly.Instance): Promise<num
 function trapOf(err: unknown, overflowed: boolean): Trap {
   const message = String((err as Error)?.message ?? err);
   if (err instanceof OutputLimit) return { kind: 'OLE', message };
+  if (err instanceof TooDeep) return { kind: 'TOO_DEEP', message };
   if (overflowed) return { kind: 'STACK_OVERFLOW', message };
   if (/call stack|too much recursion/i.test(message)) return { kind: 'STACK', message };
   if (/out of bounds|memory access/i.test(message)) return { kind: 'SIGSEGV', message };
@@ -102,7 +131,7 @@ export async function runWasm(module: WebAssembly.Module, fds: Fd[], onStart: ()
   let wallMs = 0;
   try {
     const runtime = new WASI(['main', ...args], [], fds);
-    instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: runtime.wasiImport as never });
+    instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: runtime.wasiImport as never, [HOPS]: newStacks(module, () => instance!.exports) });
     onStart();
     const startedAt = performance.now();
     try {

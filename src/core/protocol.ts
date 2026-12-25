@@ -4,7 +4,7 @@ import type { LspMessage } from './lsp';
 import type { Checker } from './problem';
 import type { DiffWindow } from './run';
 
-type TrapKind = 'OLE' | 'STACK_OVERFLOW' | 'STACK' | 'SIGSEGV' | 'SIGFPE' | 'SIGABRT' | 'ERROR';
+type TrapKind = 'OLE' | 'STACK_OVERFLOW' | 'STACK' | 'TOO_DEEP' | 'SIGSEGV' | 'SIGFPE' | 'SIGABRT' | 'ERROR';
 
 export interface Trap {
   kind: TrapKind;
@@ -41,6 +41,8 @@ export interface RunJob {
   checker: Checker;
   eps: number;
 }
+
+export type ProgramJob = Omit<RunJob, 'module' | 'args' | 'stdin' | 'stdout' | 'files'> & Partial<Pick<RunJob, 'args' | 'files'>>;
 
 export type RunnerMessage =
   | { type: 'started' }

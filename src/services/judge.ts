@@ -5,12 +5,14 @@ import { parseDiagnostics } from '../core/diagnostics';
 import { CHECKER, INTERACTOR, SOURCE, fileText } from '../core/files';
 import { LIMITS, MB, clamp, killAfterMs, programMemoryKb, stackMb } from '../core/limits';
 import type { Problem, TestCase } from '../core/problem';
+import type { ProgramJob } from '../core/protocol';
 import type { CaseResult, RunEvent, RunSummary } from '../core/run';
 import { clangArgs } from '../core/toolchain';
 import { isAccepted, isFailure, overallVerdict, type Verdict } from '../core/verdicts';
 import { compile, compileFile } from './compiler';
 import { Stopped, cancel, newControl, type Control } from './control';
-import { plainJob, startInteraction, startProgram, type ProgramRun } from './runner';
+import { load, type Executable } from './executable';
+import { interact, run, runOnce, type ProgramRun } from './runner';
 
 type RunRequest = Pick<Problem, 'std' | 'source' | 'tests' | 'timeLimitMs' | 'memoryLimitMb' | 'checker' | 'eps' | 'files'>;
 
@@ -24,9 +26,9 @@ const COMPILE_LOG_CHARS = 256 * 1024;
 const PRIME_MS = 100;
 const SETTLE_MS = 150;
 const PRIME_OUTPUT_BYTES = 1024 * 1024;
-const WARM_PROGRAMS = 4;
+const WARM_MODULES = 8;
 
-const warmPrograms = new Map<string, WebAssembly.Module>();
+const warmModules = new Map<string, WebAssembly.Module>();
 
 const asFile = (contents: string) => {
   const text = contents.replace(/\r\n/g, '\n');
@@ -36,76 +38,47 @@ const asFile = (contents: string) => {
 const judgeFiles = (test: Pick<TestCase, 'input' | 'expected'>, output: Uint8Array = new Uint8Array(0)) =>
   ({ 'input.txt': asFile(test.input), 'output.txt': output, 'answer.txt': asFile(test.expected ?? '') });
 
-function runCase(control: Control, module: WebAssembly.Module, request: RunRequest, test: TestCase, stopAfterMs: number | null = null): Promise<ProgramRun> {
-  const program = startProgram(plainJob({
-    module,
-    input: asFile(test.input),
-    outputLimit: stopAfterMs === null ? LIMITS.outputBytes : PRIME_OUTPUT_BYTES,
-    keepStdout: stopAfterMs === null && request.checker === 'custom' ? LIMITS.outputBytes : SEND_STDOUT,
-    expected: stopAfterMs === null && request.checker !== 'custom' ? test.expected : null,
-    checker: request.checker,
-    eps: request.eps,
-  }), { killAfterMs: killAfterMs(request.timeLimitMs), stopAfterMs });
-  control.abort = () => program.stop({ error: 'cancelled' });
-  return program.done.finally(() => {
-    control.abort = null;
-  });
-}
+const caseJob = (request: RunRequest, test: TestCase) => ({
+  input: asFile(test.input),
+  outputLimit: LIMITS.outputBytes,
+  keepStdout: request.checker === 'custom' ? LIMITS.outputBytes : SEND_STDOUT,
+  expected: request.checker === 'custom' ? null : test.expected,
+  checker: request.checker,
+  eps: request.eps,
+});
 
-async function interact(control: Control, module: WebAssembly.Module, interactor: WebAssembly.Module, request: RunRequest, test: TestCase) {
-  const job = { input: new Uint8Array(0), outputLimit: LIMITS.outputBytes, keepStdout: SEND_STDOUT, expected: null, checker: request.checker, eps: request.eps };
-  const files = judgeFiles(test);
-  const run = startInteraction(
-    plainJob({ ...job, module }),
-    plainJob({ ...job, module: interactor, args: Object.keys(files), files }),
-    { killAfterMs: killAfterMs(request.timeLimitMs), stopAfterMs: null },
-  );
-  control.abort = () => {
-    run.program.stop({ error: 'cancelled' });
-    run.interactor.stop({ error: 'cancelled' });
-  };
-  const [program, judge] = await Promise.all([run.program.done, run.interactor.done]);
-  control.abort = null;
-  return { program, judge };
-}
+const caseTiming = (request: RunRequest) => ({ killAfterMs: killAfterMs(request.timeLimitMs), stopAfterMs: null });
 
-export function runChecker(control: Control, checker: WebAssembly.Module, request: Pick<RunRequest, 'checker' | 'eps'>, test: Pick<TestCase, 'input' | 'expected'>, output: Uint8Array): Promise<ProgramRun> {
+const helperJob = (request: Pick<RunRequest, 'checker' | 'eps'>) =>
+  ({ input: new Uint8Array(0), outputLimit: LIMITS.outputBytes, keepStdout: SEND_STDOUT, expected: null, checker: request.checker, eps: request.eps });
+
+export function runChecker(control: Control, checker: Executable, request: Pick<RunRequest, 'checker' | 'eps'>, test: Pick<TestCase, 'input' | 'expected'>, output: Uint8Array): Promise<ProgramRun> {
   const files = judgeFiles(test, output);
-  const program = startProgram(plainJob({
-    module: checker,
-    input: new Uint8Array(0),
-    args: Object.keys(files),
-    files,
-    outputLimit: LIMITS.outputBytes,
-    keepStdout: SEND_STDOUT,
-    expected: null,
-    checker: request.checker,
-    eps: request.eps,
-  }), { killAfterMs: killAfterMs(LIMITS.maxTimeMs), stopAfterMs: null });
-  control.abort = () => program.stop({ error: 'cancelled' });
-  return program.done.finally(() => {
-    control.abort = null;
-  });
+  return run(control, checker, { ...helperJob(request), args: Object.keys(files), files }, { killAfterMs: killAfterMs(LIMITS.maxTimeMs), stopAfterMs: null });
 }
 
 const tail = (s: string, n: number): [string, boolean] => (s.length <= n ? [s, false] : [`…${s.slice(-n)}`, true]);
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function warmUp(control: Control, key: string | null, wasm: Uint8Array, request: RunRequest): Promise<WebAssembly.Module> {
-  const known = key === null ? undefined : warmPrograms.get(key);
+async function warmUp(control: Control, key: string | null, wasm: Uint8Array, job: ProgramJob, killAfter: number): Promise<WebAssembly.Module> {
+  const known = key === null ? undefined : warmModules.get(key);
   if (known) return known;
   const module = await WebAssembly.compile(wasm as BufferSource);
-  const [first] = request.tests;
-  if (!first) return module;
-  const primed = await runCase(control, module, request, first, PRIME_MS);
+  const primed = await runOnce(control, module, { ...job, outputLimit: PRIME_OUTPUT_BYTES, keepStdout: SEND_STDOUT, expected: null }, { killAfterMs: killAfter, stopAfterMs: PRIME_MS });
   if (control.cancelled || primed.error) return module;
   await pause(SETTLE_MS);
   if (key !== null) {
-    warmPrograms.set(key, module);
-    if (warmPrograms.size > WARM_PROGRAMS) warmPrograms.delete(warmPrograms.keys().next().value!);
+    warmModules.set(key, module);
+    if (warmModules.size > WARM_MODULES) warmModules.delete(warmModules.keys().next().value!);
   }
   return module;
+}
+
+function loadWarm(control: Control, key: string | null, wasm: Uint8Array, request: RunRequest): Promise<Executable> {
+  const [first] = request.tests;
+  if (!first) return load(wasm);
+  return load(wasm, (bytes, deepJob) => warmUp(control, key && `${key} ${deepJob ? 'deep' : 'plain'}`, bytes, deepJob ?? caseJob(request, first), killAfterMs(request.timeLimitMs)));
 }
 
 interface Judged {
@@ -151,14 +124,14 @@ function interactiveVerdict(raw: ProgramRun, judge: ProgramRun, failed: ReturnTy
 }
 
 interface Helpers {
-  interactor: WebAssembly.Module | null;
-  checker: WebAssembly.Module | null;
+  interactor: Executable | null;
+  checker: Executable | null;
 }
 
-async function judgeCase(control: Control, module: WebAssembly.Module, { interactor, checker }: Helpers, request: RunRequest, test: TestCase): Promise<CaseResult> {
-  const { program: raw, judge } = interactor
-    ? await interact(control, module, interactor, request, test)
-    : { program: await runCase(control, module, request, test), judge: null };
+async function judgeCase(control: Control, program: Executable, { interactor, checker }: Helpers, request: RunRequest, test: TestCase): Promise<CaseResult> {
+  const { program: raw, interactor: judge } = interactor
+    ? await interact(control, { program, interactor }, helperJob(request), judgeFiles(test), caseTiming(request))
+    : { program: await run(control, program, caseJob(request, test), caseTiming(request)), interactor: null };
   const decoder = new TextDecoder();
   const stdout = decoder.decode(raw.stdout.subarray(0, SEND_STDOUT));
   const stderr = decoder.decode(raw.stderr);
@@ -255,14 +228,14 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
     const startedAt = performance.now();
     const [first] = request.tests;
     if (first) emit({ type: 'caseStarted', id: first.id });
-    const module = helpers.interactor ? await WebAssembly.compile(compiled.wasm as BufferSource) : await warmUp(control, compiled.key, compiled.wasm, request);
+    const program = await (helpers.interactor ? load(compiled.wasm) : loadWarm(control, compiled.key, compiled.wasm, request));
     for (const test of request.tests) {
       if (control.cancelled) record(skipped(test, 'cancelled'));
       else if (performance.now() - startedAt > LIMITS.runBudgetMs) {
         record(skipped(test, `not run: a run stops starting new cases after ${LIMITS.runBudgetMs / 60_000} minutes`));
       } else {
         if (test !== first) emit({ type: 'caseStarted', id: test.id });
-        record(await judgeCase(control, module, helpers, request, test));
+        record(await judgeCase(control, program, helpers, request, test));
       }
     }
     finish();

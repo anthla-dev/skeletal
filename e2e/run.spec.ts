@@ -108,6 +108,24 @@ test('stores nothing, and deletes what earlier versions stored', async ({ page }
   expect(await stored()).toEqual({ local: 0, session: 0, databases: 0 });
 });
 
+test('follows recursion a million calls deep', async ({ page }) => {
+  await openProblem(page, {
+    source: `#include <bits/stdc++.h>
+using namespace std;
+int main() {
+  int n;
+  cin >> n;
+  vector<int> next(n, -1);
+  for (int i = 0; i + 1 < n; i++) next[i] = i + 1;
+  function<long long(int)> walk = [&](int at) { return next[at] < 0 ? 0LL : walk(next[at]) + at; };
+  cout << walk(0) << endl;
+}`,
+    tests: [{ input: '1000', expected: '498501' }, { input: '1000000', expected: '499998500001' }],
+  });
+  await runAll(page);
+  expect(await verdicts(page)).toEqual(['Accepted', 'Accepted']);
+});
+
 test('stops a run that never ends', async ({ page }) => {
   await openProblem(page, {
     source: 'int main() { volatile unsigned long long x = 0; for (;;) x++; }\n',
