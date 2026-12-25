@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Cpp, Topic } from './parts';
+import { MOD_KEY } from '../../services/platform';
+import { Cpp, Keys, Topic } from './parts';
 import { REPOSITORY } from './repository';
 
 const DEBUG_CODE = `#ifdef LOCAL
@@ -21,8 +22,8 @@ export function Questions() {
     <>
       <Question id="passes-here" title="Why does my code pass here but fail on Codeforces?">
         <p>
-          Codeforces has tests you haven’t tried. A <a href="#stress">stress test</a> often finds a small one that breaks your code.
-          If it is a test you can see, add it as a case. If that passes too, run it in the terminal with your g++ command, which finds mistakes that only some compilers forgive.
+          Codeforces has tests you haven’t tried. If you can see the one that failed, add it as a case. If not, try the smallest and the largest inputs that the limits allow.
+          If it passes here, run it in the terminal with your g++ command, which finds mistakes that only some compilers forgive.
         </p>
       </Question>
       <Question id="fails-here" title="Why does my code fail here but pass on Codeforces?">
@@ -52,7 +53,7 @@ export function Questions() {
         <p>GCC 16 took <code>assert</code> out of <code>&lt;bits/stdc++.h&gt;</code>. Add <code>#include &lt;cassert&gt;</code>. <b>Run</b> and Codeforces don’t need it.</p>
       </Question>
       <Question id="saved" title="Is my work saved?">
-        <p>No. It lasts until you close or reload the page, and your browser asks first. <b>Download problem</b> keeps all of it in one file, which <a href="#problem-files">Open</a> brings back.</p>
+        <p>No. It lasts until you close or reload the page, and your browser asks first. <Keys>{`${MOD_KEY} + Shift + S`}</Keys> keeps all of it <a href="#problem-files">in one file</a>, which <Keys>{`${MOD_KEY} + O`}</Keys> brings back.</p>
       </Question>
       <Question id="broke" title="What do I do when it says that something broke?">
         <p>

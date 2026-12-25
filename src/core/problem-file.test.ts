@@ -7,7 +7,6 @@ const fresh = freshProblem('int main() {}\n');
 
 const problem: Problem = {
   name: 'B. Two “Arrays”',
-  url: 'https://codeforces.com/contest/1234/problem/B',
   std: 'c++20',
   timeLimitMs: 1500,
   memoryLimitMb: 512,
@@ -40,7 +39,7 @@ describe('a problem file', () => {
     expect(leftOut).toBeNull();
     expect(new Set(back.tests.map((t) => t.id)).size).toBe(3);
     expect(JSON.parse(contents)).toMatchObject({ kind: 'skeletal-problem', version: 1, name: 'B. Two “Arrays”', timeLimitMs: 1500 });
-    expect(contents.split('\n').slice(0, 5)).toEqual(['{', '  "kind": "skeletal-problem",', '  "version": 1,', '  "name": "B. Two “Arrays”",', '  "url": "https://codeforces.com/contest/1234/problem/B",']);
+    expect(contents.split('\n').slice(0, 5)).toEqual(['{', '  "kind": "skeletal-problem",', '  "version": 1,', '  "name": "B. Two “Arrays”",', '  "std": "c++20",']);
   });
 
   it('keeps a problem with no cases, files or name readable', () => {
@@ -48,12 +47,10 @@ describe('a problem file', () => {
     expect(withoutIds(back)).toEqual(withoutIds(fresh));
   });
 
-  it('keeps an address only if it leads to Codeforces', () => {
-    const url = (address: unknown) => opened(saved({ url: address })).problem.url;
-    expect(url('https://codeforces.com/gym/102/problem/A?mobile=true')).toBe('https://codeforces.com/gym/102/problem/A');
-    for (const address of ['javascript:alert(1)', 'https://codeforces.com.example.org/contest/1/problem/A', 'http://codeforces.com/contest/1/problem/A', 7, null, undefined]) {
-      expect(url(address)).toBeNull();
-    }
+  it('opens a file from when problems had an address, without it', () => {
+    const { problem: back, leftOut } = opened(saved({ name: 'A', url: 'https://codeforces.com/contest/1/problem/A' }));
+    expect(back).toEqual({ ...fresh, name: 'A', tests: [expect.anything()] });
+    expect(leftOut).toBeNull();
   });
 
   it('is named after the problem', () => {
@@ -64,7 +61,7 @@ describe('a problem file', () => {
   it('is refused when it isn’t one, is damaged, or comes from a newer version', () => {
     const refused = (contents: string) => readProblem(contents, fresh);
     for (const contents of ['', 'int main() {}', '{"kind":"skeletal-problem","version":1,"source":"cut of', '[]', 'null', '{}', '{"kind":"other","version":1}']) {
-      expect(refused(contents)).toEqual({ error: expect.stringContaining('isn’t a problem saved with Download problem') });
+      expect(refused(contents)).toEqual({ error: expect.stringContaining('isn’t a problem downloaded from Skeletal') });
     }
     expect(refused('{"kind":"skeletal-problem"}')).toEqual({ error: expect.stringContaining('damaged') });
     expect(refused(saved({ version: 2 }))).toEqual({ error: expect.stringContaining('newer version of Skeletal') });

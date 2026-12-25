@@ -8,9 +8,7 @@ export const INTERACTOR = 'interactor.cpp';
 
 export const CHECKER = 'checker.cpp';
 
-export const GENERATOR = 'gen.cpp';
-
-export const BRUTE = 'brute.cpp';
+export const FIRST_INPUT = 'in1';
 
 export const isFileName = (name: string) => /^[\w.+-]{1,64}$/.test(name) && name !== '.' && name !== '..' && name !== '__proto__';
 

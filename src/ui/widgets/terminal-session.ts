@@ -149,3 +149,5 @@ export function show(workspace: Workspace, then?: () => void) {
 }
 
 export const typeCompileCommand = (workspace: Workspace) => show(workspace, () => shell?.typeCompileCommand());
+
+export const runOnFirstInput = (workspace: Workspace) => show(workspace, () => shell?.runOnFirstInput());

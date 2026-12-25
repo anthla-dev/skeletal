@@ -159,7 +159,7 @@ export async function askChecker(control: Control, problem: Problem, test: TestC
   return judgeVerdict('checker', await runChecker(control, checker, problem, test, asFile(output)), null);
 }
 
-export async function compileHelpers(control: Control, request: HelperRequest): Promise<Helpers> {
+async function compileHelpers(control: Control, request: HelperRequest): Promise<Helpers> {
   const helper = async (name: string, what: string, problem: HelperRequest) => {
     const source = fileText(request.files, name);
     if (source === undefined) throw new Error(`${what} needs a file named ${name}; Settings can make one, below Compare output`);

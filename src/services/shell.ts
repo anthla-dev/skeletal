@@ -1,7 +1,7 @@
 import { dim, red } from '../core/ansi';
 import { parse, type Command } from '../core/command';
 import { CODEFORCES_GCC, EXPLORER_HOST, GCC, GCC_COMMANDS, OUTPUT_CUT, compileRequest, runRequest, signalMessage, type Answer, type Build, type Gcc } from '../core/explorer';
-import { SOURCE, fileRoom, fileText, hasFile, isFileName, withoutDotSlash, type Files } from '../core/files';
+import { FIRST_INPUT, SOURCE, fileRoom, fileText, hasFile, isFileName, withoutDotSlash, type Files } from '../core/files';
 import { formatBytes } from '../core/format';
 import { planCompile } from '../core/gpp';
 import { includedFiles } from '../core/includes';
@@ -109,8 +109,15 @@ export class Shell {
   }
 
   typeCompileCommand() {
-    if (this.mode === 'input') this.stop();
-    this.receive(`\x05\x15${this.host.compileCommand()}`);
+    this.type(this.host.compileCommand());
+  }
+
+  runOnFirstInput() {
+    const compile = this.host.compileCommand();
+    const run = `./${this.usualProgram(compile)} < ${FIRST_INPUT}`;
+    const waiting = this.mode === 'prompt' ? this.editor.text : this.pending.split('\x15').at(-1);
+    if (waiting !== compile) this.type(`${run}\r`);
+    else this.type(compile.endsWith(run) ? `${compile}\r` : `${compile} && ${run}\r`);
   }
 
   receive(data: string) {
@@ -132,6 +139,20 @@ export class Shell {
     }
     this.flushEcho();
     if (this.mode === 'prompt') this.editor.settle();
+  }
+
+  private type(command: string) {
+    if (this.mode === 'input') this.stop();
+    this.receive(`\x05\x15${command}`);
+  }
+
+  private usualProgram(compile: string): string {
+    const steps = parse(compile);
+    for (const { command: { argv: [name = '', ...args] } } of 'error' in steps ? [] : steps) {
+      const plan = Object.hasOwn(GCC_COMMANDS, name) ? planCompile(name, args, Object.keys(this.host.files())) : null;
+      if (plan && !('error' in plan) && plan.source === SOURCE) return plan.output;
+    }
+    return 'main';
   }
 
   private isBusy() {
@@ -431,12 +452,10 @@ export class Shell {
     if (program) return this.exec(program, stdin, sink);
     const plain = withoutDotSlash(name);
     if (plain === SOURCE || hasFile(this.host.files(), plain)) return this.fail(`skeletal: ${name}: Permission denied`, 126);
-    if (name.startsWith('./')) return this.fail(`skeletal: ${name}: No such file or directory`, 127);
     const compiled = [...this.programs.keys()];
-    const hint = compiled.length
-      ? ` (your compiled program${compiled.length > 1 ? 's are' : ' is'} ${compiled.map((n) => `./${n}`).join(', ')})`
-      : this.editor.remembered < 3 ? ' (type help to see the commands)' : '';
-    return this.fail(`${name}: command not found${hint}`, 127);
+    const list = compiled.length ? ` (your compiled program${compiled.length > 1 ? 's are' : ' is'} ${compiled.map((n) => `./${n}`).join(', ')})` : '';
+    if (name.startsWith('./')) return this.fail(`skeletal: ${name}: No such file or directory${list || ' (compile it first, with g++)'}`, 127);
+    return this.fail(`${name}: command not found${list || (this.editor.remembered < 3 ? ' (type help to see the commands)' : '')}`, 127);
   }
 
   private findProgram(name: string): Build | null {

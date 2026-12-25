@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { caseOf } from '../core/case-text';
 import { countDiagnostics, type Diagnostic } from '../core/diagnostics';
-import { SOURCE, fileText, isCpp, nameProblem } from '../core/files';
+import { FIRST_INPUT, SOURCE, fileText, hasFile, isCpp, nameProblem } from '../core/files';
 import { areaOf, isVisible, setArea, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
 import { standardLabel, textOf } from '../core/problem';
@@ -49,6 +49,7 @@ export function App({ workspace }: { workspace: Workspace }) {
   const { cards, add: addCase } = useAddCase(workspace);
 
   const active = tabs.active;
+  const hasFirstInput = hasFile(problem.files, FIRST_INPUT);
   const canCreate = Object.keys(problem.files).length < LIMITS.maxFiles;
   const checkName = (name: string, current: string) => nameProblem(name, problem.files, current);
   const { errors, warnings } = countDiagnostics(compile?.diagnostics ?? NO_MARKERS);
@@ -118,6 +119,10 @@ export function App({ workspace }: { workspace: Workspace }) {
         <>
           <button type="button" className="area-action text" onClick={typeCompileCommand} title={`Type your g++ command (${MOD_KEY}+Shift+B)`} aria-label="Type your g++ command">
             g++
+          </button>
+          <button type="button" className="area-action text" onClick={() => terminal.runOnFirstInput(workspace)} disabled={!hasFirstInput}
+            title={hasFirstInput ? `Run your compiled program on ${FIRST_INPUT}` : `Add ${FIRST_INPUT} first, with + beside ${SOURCE}`}>
+            Test {FIRST_INPUT}
           </button>
           <button type="button" className="area-action" onClick={terminal.clear} title="Clear" aria-label="Clear the terminal">
             <Icon name="clear-all" />

@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { compileCommand, defaultPrefs, defaultTemplate, samePrefs, startPosition, startingCode } from './prefs';
 
 describe('starting template', () => {
+  it('is indented by 2 spaces, with a line between the include and the namespace', () => {
+    expect(startingCode(defaultPrefs(14)).split('\n')).toEqual([
+      '#include <bits/stdc++.h>', '', 'using namespace std;', '', 'int main() {', '  ios::sync_with_stdio(false);', '  cin.tie(nullptr);', '  ', '  return 0;', '}', '',
+    ]);
+  });
+
   it('indents the blank line inside main to match the code around it', () => {
     for (const tab of [2, 4] as const) {
       const lines = defaultTemplate(tab).split('\n');
@@ -22,8 +28,8 @@ describe('starting template', () => {
 
   it('starts new problems from the custom template, or the default for the tab size', () => {
     const prefs = defaultPrefs(14);
-    expect(startingCode(prefs)).toBe(defaultTemplate(4));
-    expect(startingCode({ ...prefs, tabSize: 2 })).toBe(defaultTemplate(2));
+    expect(startingCode(prefs)).toBe(defaultTemplate(2));
+    expect(startingCode({ ...prefs, tabSize: 4 })).toBe(defaultTemplate(4));
     expect(startingCode({ ...prefs, template: '' })).toBe('');
     expect(startingCode({ ...prefs, template: 'int main() {}\n' })).toBe('int main() {}\n');
   });
@@ -52,13 +58,13 @@ describe('compile command', () => {
 describe('editor settings', () => {
   const defaults = defaultPrefs(12);
 
-  it('start as VS Code does', () => {
-    expect(defaults).toEqual({ autocomplete: true, autoClose: true, minimap: true, squiggles: true, clangd: false, fontSize: 12, tabSize: 4, template: null, compileCommand: null });
+  it('start as VS Code does, with a tab size of 2', () => {
+    expect(defaults).toEqual({ autocomplete: true, autoClose: true, minimap: true, squiggles: true, clangd: false, fontSize: 12, tabSize: 2, template: null, compileCommand: null });
   });
 
   it('tell whether anything differs from the defaults', () => {
     expect(samePrefs(defaults, { ...defaults })).toBe(true);
-    for (const patch of [{ autocomplete: false }, { autoClose: false }, { minimap: false }, { squiggles: false }, { clangd: true }, { fontSize: 13 }, { tabSize: 2 as const }, { template: '' }, { compileCommand: '' }]) {
+    for (const patch of [{ autocomplete: false }, { autoClose: false }, { minimap: false }, { squiggles: false }, { clangd: true }, { fontSize: 13 }, { tabSize: 4 as const }, { template: '' }, { compileCommand: '' }]) {
       expect(samePrefs(defaults, { ...defaults, ...patch })).toBe(false);
     }
   });

@@ -1,4 +1,5 @@
 import { CHECKER } from '../../core/files';
+import { DEFAULT_TAB_SIZE } from '../../core/prefs';
 import { CHECKERS } from '../../core/problem';
 import { helperTemplate } from '../../core/templates';
 import { VERDICT_LABELS } from '../../core/verdicts';
@@ -11,10 +12,10 @@ export function Checkers() {
         Some problems have many right answers, such as “print any two numbers whose sum is n”. A checker is a program that decides whether yours is one of them.
         In Settings, set <b>Compare output</b> to <b>{CHECKERS.find((c) => c.id === 'custom')?.label}</b>, and press <b>Make {CHECKER} from an example</b> below it.
       </p>
-      <Cpp name={CHECKER} code={helperTemplate(CHECKER, 4)} />
+      <Cpp name={CHECKER} code={helperTemplate(CHECKER, DEFAULT_TAB_SIZE)} />
       <p>
         <code>testlib.h</code> is the library that Codeforces problems use, so a problem’s own checker works here as it is. You don’t have to add the file.
-        Interactors and generators can use it too.
+        Interactors can use it too.
       </p>
 
       <Topic id="checker-files" title="What a checker gets" />
@@ -35,7 +36,6 @@ export function Checkers() {
         <tr><th scope="row"><code>_pc</code>, <code>_points</code></th><td>50 and up, or 7</td><td>{VERDICT_LABELS.WA}, because it is only a part of the points</td></tr>
         <tr><th scope="row"><code>_fail</code></th><td>3, and any other</td><td>{VERDICT_LABELS.IE}. The fault is in the checker or in the answer, not in your solution.</td></tr>
       </Table>
-      <p><a href="#stress">Stress tests</a> ask the checker as well, with the output of <code>brute.cpp</code> as the answer.</p>
     </>
   );
 }

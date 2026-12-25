@@ -39,7 +39,6 @@ interface ProblemSettings {
 
 export interface Problem extends ProblemSettings {
   name: string;
-  url: string | null;
   std: Standard;
   source: string;
   tests: TestCase[];
@@ -57,7 +56,6 @@ const emptyCase = (id = newCaseId()): TestCase => ({ id, input: '', expected: ''
 
 export const freshProblem = (source: string): Problem => ({
   name: '',
-  url: null,
   ...DEFAULT_SETTINGS,
   std: DEFAULT_STANDARD,
   files: {},

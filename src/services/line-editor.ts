@@ -31,6 +31,10 @@ export class LineEditor {
 
   constructor(private terminal: Terminal) {}
 
+  get text() {
+    return this.line;
+  }
+
   get remembered() {
     return this.history.length;
   }

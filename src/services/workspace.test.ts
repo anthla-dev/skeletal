@@ -6,12 +6,10 @@ import { defaultTemplate, startPosition } from '../core/prefs';
 import type { CompileResult, RunEvent } from '../core/run';
 import { createWorkspace } from './workspace';
 
-const STRESS_FILES = { 'gen.cpp': 'int main() {}', 'brute.cpp': 'int main() {}' };
 
 const fake = vi.hoisted(() => ({
   runs: [] as { tests: string[]; emit: (event: unknown) => void; cancelled: boolean }[],
   downloads: [] as { name: string; contents: Blob }[],
-  stresses: [] as { emit: (event: unknown) => void; cancelled: boolean }[],
   clangd: [] as {
     std: string;
     source: string;
@@ -43,15 +41,6 @@ vi.mock('./judge', () => ({
     const run = { tests: request.tests.map((t) => t.id), emit: onEvent, cancelled: false };
     fake.runs.push(run);
     return { cancel: () => { run.cancelled = true; } };
-  },
-}));
-
-vi.mock('./stress', () => ({
-  startStress: (_request: unknown, onEvent: (event: unknown) => void) => {
-    const stress = { emit: onEvent, cancelled: false };
-    fake.stresses.push(stress);
-    onEvent({ type: 'compiling' });
-    return { cancel: () => { stress.cancelled = true; } };
   },
 }));
 
@@ -91,7 +80,6 @@ beforeEach(() => {
   fake.runs = [];
   fake.downloads = [];
   fake.live.calls = [];
-  fake.stresses = [];
   fake.clangd = [];
   vi.stubGlobal('window', { innerWidth: WIDTH });
 });
@@ -103,8 +91,8 @@ afterEach(() => {
 describe('workspace', () => {
   it('starts a fresh problem from the template with the cursor on its blank line', () => {
     const w = createWorkspace();
-    expect(w.problem.get().source).toBe(defaultTemplate(4));
-    expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(4)));
+    expect(w.problem.get().source).toBe(defaultTemplate(2));
+    expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(2)));
     expect(w.layout.get()).toEqual(defaultLayout(WIDTH));
     expect(w.views.get()).toEqual({ files: true, cases: true, output: true, terminal: true });
   });
@@ -189,32 +177,29 @@ describe('workspace', () => {
     w.newProblem();
     expect(fake.runs[0]!.cancelled).toBe(true);
     expect(w.run.get().phase).toBe('idle');
-    expect([w.problem.get().name, w.problem.get().source, w.problem.get().files]).toEqual(['', defaultTemplate(4), {}]);
+    expect([w.problem.get().name, w.problem.get().source, w.problem.get().files]).toEqual(['', defaultTemplate(2), {}]);
     expect(w.tabs.get()).toEqual({ open: [], active: 'main.cpp' });
     expect(w.generation.get()).toBe(1);
-    expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(4)));
+    expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(2)));
     fake.runs[0]!.emit(compiled(true));
     expect(w.run.get().compile).toBeNull();
   });
 
   it('recovers from an error in the page: keeps the work and the settings, and clears what may have caused it', () => {
     const w = createWorkspace();
-    w.edit({ source: 'int main() {}', name: 'A. Broken', files: STRESS_FILES });
+    w.edit({ source: 'int main() {}', name: 'A. Broken' });
     w.newFile();
     w.updatePrefs({ fontSize: 20 });
     w.setViewEnabled('files', false);
     w.layout.update((l) => moveView(l, 'cases', 'bottom'));
     w.runCases('all');
-    w.stressTest();
     const kept = w.problem.get();
     w.recover();
     expect(w.problem.get()).toBe(kept);
     expect(w.prefs.get().fontSize).toBe(20);
     expect(w.views.get().files).toBe(false);
     expect(w.run.get()).toEqual({ phase: 'idle', caseIds: [], cases: {}, compile: null, summary: null, error: null });
-    expect(w.stress.get().phase).toBe('idle');
     expect(fake.runs.at(-1)?.cancelled).toBe(true);
-    expect(fake.stresses.at(-1)?.cancelled).toBe(true);
     expect(w.tabs.get().open).toEqual([]);
     expect(w.layout.get().right.views).toEqual(['cases']);
   });
@@ -323,11 +308,11 @@ describe('workspace', () => {
 
   it('follows a new tab size in untouched template code but leaves edited code alone', () => {
     const w = createWorkspace();
-    w.updatePrefs({ tabSize: 2 });
-    expect(w.problem.get().source).toBe(defaultTemplate(2));
-    expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(2)));
-    w.edit({ source: 'mine' });
     w.updatePrefs({ tabSize: 4 });
+    expect(w.problem.get().source).toBe(defaultTemplate(4));
+    expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(4)));
+    w.edit({ source: 'mine' });
+    w.updatePrefs({ tabSize: 2 });
     expect(w.problem.get().source).toBe('mine');
   });
 
@@ -362,7 +347,7 @@ describe('workspace', () => {
     const w = createWorkspace();
     w.edit({ source: 'mine' });
     const mine = w.problem.get();
-    expect(await w.openProblem(new File(['int main() {}'], 'main.cpp'))).toBe('Skeletal can’t open main.cpp. It isn’t a problem saved with Download problem.');
+    expect(await w.openProblem(new File(['int main() {}'], 'main.cpp'))).toBe('Skeletal can’t open main.cpp. It isn’t a problem downloaded from Skeletal.');
     const huge = new File([], 'huge.json');
     Object.defineProperty(huge, 'size', { value: 300 * 1024 * 1024 });
     expect(await w.openProblem(huge)).toContain('It has 300 MB, and a problem file can hold 256 MB');
@@ -416,11 +401,11 @@ describe('workspace', () => {
   });
 
   it('imports a problem as a new one, or around the code that is already there', () => {
-    const statement = { name: 'A. Sum', url: 'https://codeforces.com/contest/1/problem/A', timeLimitMs: 1000, memoryLimitMb: 512, checker: null, eps: null, ioFiles: [], samples: [{ input: '1 2', expected: '3' }] };
+    const statement = { name: 'A. Sum', timeLimitMs: 1000, memoryLimitMb: 512, checker: null, eps: null, ioFiles: [], samples: [{ input: '1 2', expected: '3' }] };
     const w = createWorkspace();
     expect([w.hasCode(), w.hasDetails()]).toEqual([false, false]);
     expect(w.importProblem(statement)).toEqual([]);
-    expect(w.problem.get()).toMatchObject({ name: 'A. Sum', url: statement.url, timeLimitMs: 1000, source: defaultTemplate(4), std: 'c++23', tests: [{ input: '1 2', expected: '3' }] });
+    expect(w.problem.get()).toMatchObject({ name: 'A. Sum', timeLimitMs: 1000, source: defaultTemplate(2), std: 'c++23', tests: [{ input: '1 2', expected: '3' }] });
     expect(w.previous.get()).toBeNull();
     expect([w.hasCode(), w.hasDetails(), w.hasWork()]).toEqual([false, true, true]);
 
@@ -432,7 +417,7 @@ describe('workspace', () => {
     expect(w.problem.get()).toMatchObject({ name: 'B. Next', timeLimitMs: 2000, source: 'int main() {}', std: 'c++20', checker: 'tokens', files: { in1: '' } });
 
     w.importProblem({ ...statement, samples: [] });
-    expect(w.problem.get()).toMatchObject({ source: defaultTemplate(4), std: 'c++23', files: {}, tests: [{ input: '', expected: '' }] });
+    expect(w.problem.get()).toMatchObject({ source: defaultTemplate(2), std: 'c++23', files: {}, tests: [{ input: '', expected: '' }] });
     w.bringBackPrevious();
     expect(w.problem.get()).toMatchObject({ name: 'B. Next', source: 'int main() {}' });
   });
@@ -510,78 +495,23 @@ describe('workspace', () => {
     expect(w.tabs.get().active).not.toBe('in1');
   });
 
-  it('stress tests: shows progress, turns a failing input into a case and runs it, and stops on request', () => {
+  it('makes an example of a file that the problem needs, without touching one that is there', () => {
     const w = createWorkspace();
-    w.layout.set({ ...w.layout.get(), right: { ...w.layout.get().right, open: false } });
-    w.edit({ files: STRESS_FILES });
-    w.stressTest();
-    expect(isVisible(w.layout.get(), 'cases')).toBe(true);
-    expect(w.stress.get().phase).toBe('compiling');
-    expect(fake.live.calls).toContain('hold true');
-    fake.stresses[0]!.emit({ type: 'progress', runs: 7 });
-    expect(w.stress.get()).toMatchObject({ phase: 'running', runs: 7 });
-    fake.stresses[0]!.emit({ type: 'found', run: 8, input: '3\n1 2 3\n', expected: '6\n', verdict: 'WA', reason: 'expected 6, found 5' });
-    expect(w.problem.get().tests.at(-1)).toMatchObject({ input: '3\n1 2 3\n', expected: '6\n' });
-    expect(w.stress.get().message).toBe('Stress run 8: Wrong answer: expected 6, found 5. Its input is now Case 2, with brute.cpp’s output as expected.');
-    expect(fake.runs.at(-1)!.tests).toEqual([w.problem.get().tests[1]!.id]);
-
-    w.stressTest();
-    fake.stresses[1]!.emit({ type: 'progress', runs: 2 });
-    w.stop();
-    expect(fake.stresses[1]!.cancelled).toBe(true);
-    expect(w.stress.get()).toMatchObject({ phase: 'done', message: 'Stopped after 2 matching runs' });
-    fake.stresses[1]!.emit({ type: 'passed', runs: 2, ms: 10 });
-    expect(w.stress.get().message).toBe('Stopped after 2 matching runs');
-
-    w.stressTest();
-    w.runCases('all');
-    expect(fake.stresses[2]!.cancelled).toBe(true);
-  });
-
-  it('makes the files a stress test needs, without touching one that is there', () => {
-    const w = createWorkspace();
-    w.updatePrefs({ tabSize: 2 });
-    w.stressTest();
-    expect(fake.stresses).toHaveLength(0);
-    expect(Object.keys(w.problem.get().files)).toEqual(['gen.cpp', 'brute.cpp']);
-    expect(w.problem.get().files['gen.cpp']).toContain('\n  mt19937 rng(atoi(argv[1]));\n');
-    expect(w.tabs.get().active).toBe('gen.cpp');
-    expect(w.stress.get()).toMatchObject({
-      phase: 'done', message: 'Made gen.cpp and brute.cpp. Let gen.cpp print a random input. Let brute.cpp solve the problem slowly but surely. Then press Stress test again.',
-    });
-
-    w.edit({ files: { 'gen.cpp': 'mine' } });
-    expect(w.makeFiles(['gen.cpp'])).toBe(true);
-    expect(w.problem.get().files).toEqual({ 'gen.cpp': 'mine' });
-    w.stressTest();
-    expect(w.problem.get().files).toEqual({ 'gen.cpp': 'mine', 'brute.cpp': expect.stringContaining('cin >> n;') });
-    expect(w.stress.get().message).toBe('Made brute.cpp. Let brute.cpp solve the problem slowly but surely. Then press Stress test again.');
-    w.stressTest();
-    expect(fake.stresses).toHaveLength(1);
+    expect(w.makeFiles(['interactor.cpp'])).toBe(true);
+    expect(w.problem.get().files['interactor.cpp']).toContain('\n  ifstream input("input.txt");\n');
+    expect(w.tabs.get().active).toBe('interactor.cpp');
+    w.edit({ files: { 'checker.cpp': 'mine' } });
+    expect(w.makeFiles(['checker.cpp'])).toBe(true);
+    expect(w.problem.get().files).toEqual({ 'checker.cpp': 'mine' });
   });
 
   it('makes no files when there is no room for them', () => {
     const w = createWorkspace();
     const files = Object.fromEntries(Array.from({ length: 49 }, (_, i) => [`in${i}`, '']));
     w.edit({ files });
-    w.stressTest();
-    expect(w.problem.get().files).toEqual(files);
-    expect(w.stress.get().message).toBe('A stress test needs gen.cpp and brute.cpp, but a problem can have at most 50 files. Delete one first.');
     expect(w.makeFiles(['checker.cpp'])).toBe(true);
     expect(w.tabs.get().active).toBe('checker.cpp');
     expect(w.makeFiles(['interactor.cpp'])).toBe(false);
-  });
-
-  it('keeps a failing stress input in a file when the cases are full', () => {
-    const w = createWorkspace();
-    while (w.problem.get().tests.length < 20) w.addCase();
-    w.edit({ files: STRESS_FILES });
-    w.stressTest();
-    fake.stresses[0]!.emit({ type: 'found', run: 1, input: 'boom', expected: null, verdict: 'IE', reason: 'brute.cpp: crashed' });
-    expect(w.problem.get().files['stress-in']).toBe('boom');
-    expect(w.tabs.get().active).toBe('stress-in');
-    expect(w.stress.get().message).toBe('Stress run 1: brute.cpp: crashed. Test cases is full, so its input is in the file stress-in.');
-    expect(fake.runs).toHaveLength(0);
   });
 
   it('runs clangd when it is turned on, and lets it take over the marks once it is ready', async () => {
@@ -640,7 +570,7 @@ describe('workspace', () => {
     const w = createWorkspace();
     w.terminal.setFile('out1', '5\n');
     w.terminal.openFile('out1');
-    expect([w.terminal.source(), w.terminal.files()]).toEqual([defaultTemplate(4), { out1: '5\n' }]);
+    expect([w.terminal.source(), w.terminal.files()]).toEqual([defaultTemplate(2), { out1: '5\n' }]);
     expect(w.tabs.get().active).toBe('out1');
     expect(Object.keys(w.terminal).sort()).toEqual(['compileCommand', 'files', 'openFile', 'setFile', 'source']);
   });
@@ -655,7 +585,7 @@ describe('workspace', () => {
   it('knows when leaving the page would lose work', () => {
     const w = createWorkspace();
     expect(w.hasWork()).toBe(false);
-    w.updatePrefs({ tabSize: 2, template: 'int main() {}\n' });
+    w.updatePrefs({ tabSize: 4, template: 'int main() {}\n' });
     w.addCase();
     w.edit({ timeLimitMs: 1000 });
     expect(w.hasWork()).toBe(false);

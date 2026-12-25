@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { LIMITS } from '../../core/limits';
+import { MOD_KEY } from '../../services/platform';
 import { useActiveSection } from '../hooks/useActiveSection';
 import { useHashTarget } from '../hooks/useHashTarget';
 import { Checkers } from './Checkers';
@@ -13,7 +14,6 @@ import { Questions } from './Questions';
 import { REPOSITORY } from './repository';
 import { Speed } from './Speed';
 import { Start } from './Start';
-import { Stress } from './Stress';
 import { Terminal } from './Terminal';
 import { Verdicts } from './Verdicts';
 
@@ -23,7 +23,6 @@ const SECTIONS = [
   { id: 'verdicts', tab: 'Verdicts', title: 'Verdicts', Body: Verdicts },
   { id: 'speed', tab: 'Speed', title: 'Speed', Body: Speed },
   { id: 'limits', tab: 'Limits', title: 'Limits', Body: Limits },
-  { id: 'stress', tab: 'Stress tests', title: 'Stress tests', Body: Stress },
   { id: 'checkers', tab: 'Checkers', title: 'Checkers', Body: Checkers },
   { id: 'interactive', tab: 'Interactive', title: 'Interactive problems', Body: Interactive },
   { id: 'terminal', tab: 'Terminal', title: 'The terminal', Body: Terminal },
@@ -45,7 +44,7 @@ const FACTS: { title: string; text: ReactNode; href: string; more: string }[] = 
   },
   {
     title: 'Nothing is saved',
-    text: 'Your code and cases are gone once you close or reload the page. Download problem keeps them in a file. Only the terminal and Check with GCC send code anywhere.',
+    text: `Your code and cases are gone once you close or reload the page. ${MOD_KEY}+Shift+S keeps them in a file. Only the terminal and Check with GCC send code anywhere.`,
     href: '#privacy',
     more: 'Saving and privacy',
   },

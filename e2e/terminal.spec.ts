@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { openProblem, test } from './support';
+import { expectNoProblems, openProblem, pasteCode, test } from './support';
 
 type Page = Parameters<typeof openProblem>[0];
 
@@ -60,6 +60,33 @@ test('types the g++ command from the shortcut or the button, and follows changes
   await page.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Type your g++ command' }).click();
   await expect(terminal).toContainText('$ g++ -O2 -Wconversion main.cpp -o main');
+});
+
+test('runs the compiled program on in1 with one click, once there is an in1', async ({ page }) => {
+  const bodies = await fakeExplorer(page, '42');
+  await openProblem(page, { source: 'int main() {}\n', tests: [{ input: '' }] });
+  const terminal = page.locator('.xterm-rows');
+  const button = page.getByRole('button', { name: 'Test in1' });
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveAttribute('title', 'Add in1 first, with + beside main.cpp');
+  await page.locator('.editor-tabs').getByRole('button', { name: 'New file' }).click();
+  await pasteCode(page, '21');
+  await expect(button).toBeEnabled();
+
+  await button.click();
+  await expect(terminal).toContainText('./main: No such file or directory (compile it first, with g++)');
+  expect(bodies).toHaveLength(0);
+  await page.getByRole('button', { name: 'Type your g++ command' }).click();
+  await button.click();
+  await expect(terminal).toContainText('-o main && ./main < in1');
+  await expect(terminal).toContainText('42');
+  await button.click();
+  await expect.poll(() => bodies.map((body) => body.options.executeParameters?.stdin)).toEqual([undefined, '21', '21']);
+  await expectNoProblems(page, 'after a run on in1');
+
+  await page.keyboard.type('rm in1');
+  await page.keyboard.press('Enter');
+  await expect(button).toBeDisabled();
 });
 
 test('keeps a program that queries the terminal from typing at the prompt', async ({ page }) => {

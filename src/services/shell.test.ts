@@ -92,7 +92,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function open(files: Files = {}, source = 'int main() {}\n') {
   const screen = terminal();
-  const state = { files: { ...files }, opened: [] as string[], source };
+  const state = { files: { ...files }, opened: [] as string[], source, compileCommand: 'g++ main.cpp -o main -Wall' };
   const shell = new Shell({
     write: screen.write,
     cols: () => 500,
@@ -104,7 +104,7 @@ async function open(files: Files = {}, source = 'int main() {}\n') {
       else state.files[name] = text;
     },
     openFile: (name) => state.opened.push(name),
-    compileCommand: () => 'g++ main.cpp -o main -Wall',
+    compileCommand: () => state.compileCommand,
   });
   shell.start();
   const type = async (keys: string) => {
@@ -183,10 +183,11 @@ describe('terminal shell', () => {
     const t = await open({ in1: '1' });
     expect(await t.run('python3')).toEqual(['python3: command not found (type help to see the commands)', '$']);
     expect(await t.run('./in1')).toEqual(['skeletal: ./in1: Permission denied', '$']);
-    expect(await t.run('./nope')).toEqual(['skeletal: ./nope: No such file or directory', '$']);
+    expect(await t.run('./nope')).toEqual(['skeletal: ./nope: No such file or directory (compile it first, with g++)', '$']);
     await t.run('g++ main.cpp -o a');
     await t.run('g++ main.cpp -o b');
     expect(await t.run('sol')).toEqual(['sol: command not found (your compiled programs are ./a, ./b)', '$']);
+    expect(await t.run('./sol')).toEqual(['skeletal: ./sol: No such file or directory (your compiled programs are ./a, ./b)', '$']);
   });
   it('walks earlier commands with the arrow keys', async () => {
     const t = await open();
@@ -318,7 +319,7 @@ describe('terminal shell', () => {
   it('shows compiler errors and makes no program when the build fails', async () => {
     const t = await open({}, 'broken');
     expect(await t.run('g++ main.cpp -o main && echo built')).toEqual(["main.cpp:1:1: error: expected ';'", '$']);
-    expect(await t.run('./main')).toEqual(['skeletal: ./main: No such file or directory', '$']);
+    expect(await t.run('./main')).toEqual(['skeletal: ./main: No such file or directory (compile it first, with g++)', '$']);
     expect(await t.run('g++ nope.cpp')).toHaveLength(2);
     expect(fake.requests).toHaveLength(1);
   });
@@ -451,6 +452,87 @@ describe('terminal shell', () => {
     expect(fake.requests).toHaveLength(2);
   });
 
+  it('runs the compiled program on in1 at once, over a half-typed line', async () => {
+    const t = await open({ in1: 'one\n' });
+    await t.run('g++ main.cpp -o main');
+    await t.type('echo half');
+    t.shell.runOnFirstInput();
+    await settle();
+    expect(t.screen.lines().slice(-3)).toEqual(['$ ./main < in1', 'ONE', '$']);
+    t.state.files.in1 = 'changed\n';
+    t.shell.runOnFirstInput();
+    await settle();
+    expect(t.screen.lines().slice(-2)).toEqual(['CHANGED', '$']);
+    await t.type('\x1b[A');
+    expect(t.line()).toBe('$ ./main < in1');
+  });
+
+  it('says to compile first when there is no program to run on in1', async () => {
+    const t = await open({ in1: '1\n' });
+    t.shell.runOnFirstInput();
+    await settle();
+    expect(t.screen.lines().slice(-3)).toEqual(['$ ./main < in1', 'skeletal: ./main: No such file or directory (compile it first, with g++)', '$']);
+    expect(fake.requests).toEqual([]);
+  });
+
+  it('compiles before it runs on in1 when the compile command waits for Enter', async () => {
+    const t = await open({ in1: 'one\n' });
+    t.shell.typeCompileCommand();
+    t.shell.runOnFirstInput();
+    await settle();
+    expect(t.screen.lines().slice(-3)).toEqual(['$ g++ main.cpp -o main -Wall && ./main < in1', 'ONE', '$']);
+    expect(fake.requests).toHaveLength(2);
+    fake.hold = true;
+    await t.type('./main < in1\r');
+    t.shell.typeCompileCommand();
+    t.shell.runOnFirstInput();
+    await finishAll();
+    await finishAll();
+    await finishAll();
+    expect(fake.requests).toHaveLength(5);
+    expect(t.screen.lines()).toContain('$ g++ main.cpp -o main -Wall && ./main < in1');
+  });
+
+  it('runs whatever the compile command calls the program', async () => {
+    const t = await open({ in1: 'one\n', 'gen.cpp': '' });
+    for (const [command, name] of [
+      ['g++ main.cpp -o sol', 'sol'],
+      ['g++ -O2 main.cpp', 'a.out'],
+      ['g++ gen.cpp -o gen && g++-13 main.cpp -o x && ./gen > in1', 'x'],
+      ['echo hi', 'main'],
+      ['g++ main.cpp -o "x', 'main'],
+      ['g++ main.cpp -o main.cpp', 'main'],
+    ] as const) {
+      t.state.compileCommand = command;
+      t.shell.runOnFirstInput();
+      await settle();
+      expect(t.screen.lines().at(-3)).toBe(`$ ./${name} < in1`);
+    }
+    t.state.compileCommand = 'g++ main.cpp -o sol && ./sol < in1';
+    t.shell.typeCompileCommand();
+    t.shell.runOnFirstInput();
+    await settle();
+    expect(t.screen.lines().slice(-3)).toEqual(['$ g++ main.cpp -o sol && ./sol < in1', 'ONE', '$']);
+  });
+
+  it('runs on in1 after what is running, and instead of a program’s input', async () => {
+    const t = await open({ in1: 'one\n' });
+    await t.run('g++ main.cpp -o main');
+    await t.type('./main\r');
+    await t.type('1 2\r3');
+    t.shell.runOnFirstInput();
+    await settle();
+    expect(t.screen.lines().slice(-5)).toEqual(['1 2', '3^C', '$ ./main < in1', 'ONE', '$']);
+    fake.hold = true;
+    await t.type('./main < in1\r');
+    t.shell.runOnFirstInput();
+    t.shell.runOnFirstInput();
+    await finishAll();
+    await finishAll();
+    await finishAll();
+    expect(t.screen.lines().slice(-2)).toEqual(['ONE', '$']);
+  });
+
   it('shows the compile command and its shortcut in help', async () => {
     const t = await open();
     const shown = await t.run('help');
@@ -473,7 +555,7 @@ describe('terminal shell', () => {
     expect(fake.requests.at(-1)!.cancelled).toBe(true);
     expect(t.screen.lines().slice(-2)).toEqual(['^C', '$']);
     fake.hold = false;
-    expect(await t.run('./main')).toEqual(['skeletal: ./main: No such file or directory', '$']);
+    expect(await t.run('./main')).toEqual(['skeletal: ./main: No such file or directory (compile it first, with g++)', '$']);
   });
 
 });

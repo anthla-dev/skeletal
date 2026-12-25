@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { MOD_KEY } from '../services/platform';
 import type { Workspace } from '../services/workspace';
 import { REPOSITORY } from './docs/repository';
 import { useEventListener } from './hooks/useEventListener';
@@ -43,7 +44,7 @@ function RecoveryScreen({ workspace, error, onRetry }: { workspace: Workspace; e
       </div>
       <p>
         Trying again keeps your work and your settings. It clears the verdicts, closes the extra tabs and puts the panels back where they started.
-        If this screen comes back every time, reload the page, which clears everything, and open the file you downloaded.
+        If this screen comes back every time, reload the page, which clears everything, and open the file you downloaded with {MOD_KEY}+O.
       </p>
       <Report error={error} />
     </main>

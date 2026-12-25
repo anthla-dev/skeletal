@@ -368,7 +368,7 @@ body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-s
 .area-tab.after-active { border-left: 1px solid var(--border); }
 .area-tab:hover { color: var(--fg); }
 .area-tab[aria-selected='true'] { color: var(--fg-active); }
-.area-fill { flex: 1; min-width: 0; display: flex; align-items: flex-start; justify-content: flex-end; gap: 4px; padding: 5px 4px 0 0; }
+.area-fill { flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; justify-content: flex-end; gap: 4px; padding: 5px 4px 0 0; }
 .area.collapsed .area-tab, .area.collapsed .area-fill { border-bottom-color: transparent; }
 .area.single .area-tab, .area.single .area-fill { background: none; border-color: transparent; }
 .area.single .area-tab { padding: 0 12px; color: var(--fg); cursor: grab; }
@@ -385,6 +385,7 @@ body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-s
 .area-tab.drop-before::before { left: -3px; }
 .area-tab.drop-after::before { right: -3px; }
 .area-action {
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -397,7 +398,7 @@ body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-s
   color: var(--fg);
   cursor: pointer;
 }
-.area-action.text { width: auto; padding: 0 5px; font-family: var(--mono); font-size: 12px; }
+.area-action.text { flex: 0 1 auto; justify-content: flex-start; min-width: 0; width: auto; padding: 0 5px; overflow: hidden; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
 .area-action:hover:not(:disabled) { background: var(--hover); }
 .area-action:active:not(:disabled) { background: var(--active); }
 .area-body { flex: 1; min-height: 0; position: relative; }
@@ -562,9 +563,6 @@ button.status-item:hover { background: var(--hover); color: var(--fg); }
 .view-cases { display: flex; flex-direction: column; overflow: hidden; container-type: inline-size; }
 .cases-toolbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px 4px; }
 .toolbar-hint { color: var(--fg-muted); font-size: 12px; }
-.cases-toolbar .stress { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 8px; white-space: nowrap; }
-.stress-status { flex: none; margin: 0; padding: 2px 12px 6px; color: var(--fg-muted); font-size: 12px; overflow-wrap: anywhere; }
-.stress-status.found { color: var(--v-wa); }
 .strip-wrap { flex: none; padding: 4px 12px 0; }
 .strip {
   border: 1px solid var(--border);

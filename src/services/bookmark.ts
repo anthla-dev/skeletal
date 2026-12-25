@@ -13,7 +13,6 @@ function readPage(link: string) {
   });
   const outputs = texts('output');
   const page: PageContents = {
-    url: location.href,
     text: statement.innerText,
     samples: texts('input').map((input, i) => [input, outputs[i] ?? '']),
   };

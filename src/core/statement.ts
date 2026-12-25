@@ -10,7 +10,6 @@ interface Sample {
 
 export interface Statement {
   name: string;
-  url: string | null;
   timeLimitMs: number | null;
   memoryLimitMb: number | null;
   checker: Checker | null;
@@ -78,7 +77,6 @@ export function readStatement(copied: string): Statement | null {
   const header = memory ? text.slice(memory.index, memory.index + HEADER_REST) : '';
   return {
     name: time ? text.slice(0, time.index).split('\n').map((line) => line.trim()).filter(Boolean).at(-1) ?? '' : '',
-    url: null,
     timeLimitMs: time ? Math.round(number(time[1]!) * (time[2] ? 1 : 1000)) : null,
     memoryLimitMb: memory ? Math.round(number(memory[1]!) * ({ k: 1 / 1024, к: 1 / 1024, g: 1024, г: 1024 }[memory[2]?.toLowerCase() ?? ''] ?? 1)) : null,
     checker,
@@ -91,7 +89,7 @@ export function readStatement(copied: string): Statement | null {
 const seconds = (ms: number) => `${ms / 1000} s`;
 
 export function toProblem(statement: Statement, base: Problem): { problem: Problem; notes: string[] } {
-  const { name, url, checker, eps, ioFiles, samples } = statement;
+  const { name, checker, eps, ioFiles, samples } = statement;
   const timeLimitMs = clamp(statement.timeLimitMs ?? base.timeLimitMs, LIMITS.minTimeMs, LIMITS.maxTimeMs);
   const memoryLimitMb = clamp(statement.memoryLimitMb ?? base.memoryLimitMb, LIMITS.minMemoryMb, LIMITS.maxMemoryMb);
   const kept = samples.slice(0, LIMITS.maxCases);
@@ -109,7 +107,6 @@ export function toProblem(statement: Statement, base: Problem): { problem: Probl
   const problem: Problem = {
     ...base,
     name: name.slice(0, LIMITS.nameChars),
-    url,
     timeLimitMs,
     memoryLimitMb,
     ...(checker && { checker }),
