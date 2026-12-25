@@ -112,12 +112,12 @@ export class Shell {
     this.type(this.host.compileCommand());
   }
 
-  runOnFirstInput() {
+  typeTestCommand() {
     const compile = this.host.compileCommand();
-    const run = `./${this.usualProgram(compile)} < ${FIRST_INPUT}`;
+    const test = `./${this.usualProgram(compile)} < ${FIRST_INPUT}`;
+    const both = compile.endsWith(test) ? compile : `${compile} && ${test}`;
     const waiting = this.mode === 'prompt' ? this.editor.text : this.pending.split('\x15').at(-1);
-    if (waiting !== compile) this.type(`${run}\r`);
-    else this.type(compile.endsWith(run) ? `${compile}\r` : `${compile} && ${run}\r`);
+    this.type(waiting === compile || waiting === both ? both : test);
   }
 
   receive(data: string) {
