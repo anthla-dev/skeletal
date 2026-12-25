@@ -72,8 +72,10 @@ export function App({ workspace }: { workspace: Workspace }) {
     if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote' && workspace.views.get().terminal && !dialogOpen()) {
       e.preventDefault();
       const l = workspace.layout.get();
-      if (isVisible(l, 'terminal')) workspace.layout.set(setArea(l, areaOf(l, 'terminal'), { open: false }));
-      else showView('terminal');
+      if (isVisible(l, 'terminal')) {
+        workspace.layout.set(setArea(l, areaOf(l, 'terminal'), { open: false }));
+        workspace.focusEditor();
+      } else showView('terminal');
       return;
     }
     if (!(e.metaKey || e.ctrlKey) || dialogOpen()) return;

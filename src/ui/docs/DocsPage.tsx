@@ -80,8 +80,8 @@ export function DocsPage() {
         <a className="docs-open" href="/" onClick={returnToEditor}>Open the editor</a>
       </header>
 
-      <div className="docs-intro">
-        <h1>Skeletal documentation</h1>
+      <section className="docs-intro" aria-labelledby="docs-title">
+        <h1 id="docs-title">Skeletal documentation</h1>
         <p>
           Write C++ beside your test cases, press Run, and get a verdict for each one, as on Codeforces.
           This page explains how verdicts are decided, what each part does, and where Skeletal differs from the real judge.
@@ -95,7 +95,7 @@ export function DocsPage() {
             </li>
           ))}
         </ul>
-      </div>
+      </section>
 
       <nav className="docs-tabs" aria-label="Sections">
         {SECTIONS.map(({ id, tab }) => (

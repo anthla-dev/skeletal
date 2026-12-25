@@ -85,9 +85,11 @@ export function createWorkspace() {
 
   const shownTabs = () => visibleTabs(tabs.get(), problem.get(), !views.get().files);
 
+  const focusEditor = () => editor.update((e) => ({ ...e, focus: e.focus + 1 }));
+
   const openFile = (name: string) => {
     tabs.set(openTab(shownTabs(), name));
-    editor.update((e) => ({ ...e, focus: e.focus + 1 }));
+    focusEditor();
   };
 
   const cancelRun = () => {
@@ -193,6 +195,7 @@ export function createWorkspace() {
     edit,
     openFile,
     showView,
+    focusEditor,
 
     previous,
     hasWork,

@@ -22,6 +22,7 @@ export function TitleBar({ workspace, onImport, onSettings }: Props) {
 
   return (
     <header className="titlebar">
+      <h1 className="unseen">Skeletal</h1>
       <div className="title-group">
         <button type="button" className="tb-button" onClick={workspace.newProblem} title="Start a new problem. Undo brings this one back">
           <Icon name="new-file" />New problem

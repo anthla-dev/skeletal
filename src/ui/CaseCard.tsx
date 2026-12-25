@@ -89,7 +89,7 @@ export function CaseCard({ ref, index, test, state, canRemove, checker, onChange
                   {result.stdoutBytes} bytes{result.stdoutTruncated ? `, first ${formatBytes(LIMITS.shownStdoutChars)} shown` : ''}
                 </span>
               </summary>
-              <pre className="output">{result.stdout || <em className="none">nothing printed</em>}</pre>
+              <pre className="output" tabIndex={0}>{result.stdout || <em className="none">nothing printed</em>}</pre>
               {result.verdict === 'RAN' && (
                 <button
                   type="button"
@@ -109,7 +109,7 @@ export function CaseCard({ ref, index, test, state, canRemove, checker, onChange
                 Standard error
                 {result.stderrTruncated && <span className="muted"> last {formatBytes(LIMITS.shownStderrChars)}</span>}
               </summary>
-              <pre className="output stderr">{result.stderr}</pre>
+              <pre className="output stderr" tabIndex={0}>{result.stderr}</pre>
             </details>
           )}
         </div>

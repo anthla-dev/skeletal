@@ -1,6 +1,7 @@
 import type { DragEvent, MouseEvent, ReactNode } from 'react';
 import { AREA_TITLES, VIEW_TITLES, type Area as AreaState, type AreaId, type ViewId } from '../core/layout';
 import { Icon, type IconName } from './Icon';
+import { stepFocus } from './step-focus';
 
 const VIEW_ICONS: Record<ViewId, IconName> = { files: 'files', cases: 'beaker', output: 'output', terminal: 'terminal' };
 
@@ -135,13 +136,15 @@ export function Area({ id, area, dragging, hint, renderView, actions, badge, onS
       onDrop={drop}
     >
       {strip ? (
-        <div className="area-strip" role="tablist" aria-orientation="vertical" aria-label={`${capitalize(AREA_TITLES[id])} views`}>
+        <div className="area-strip">
           {chevron}
-          {area.views.map(tab)}
+          <div className="strip-tabs" role="tablist" aria-orientation="vertical" aria-label={`${capitalize(AREA_TITLES[id])} views`} onKeyDown={(e) => stepFocus(e, 'tab', 'ArrowUp', 'ArrowDown')}>
+            {area.views.map(tab)}
+          </div>
         </div>
       ) : (
         <header className="area-head">
-          <div className="area-tabs" role="tablist" aria-label={`${capitalize(AREA_TITLES[id])} views`}>
+          <div className="area-tabs" role="tablist" aria-label={`${capitalize(AREA_TITLES[id])} views`} onKeyDown={(e) => stepFocus(e, 'tab', 'ArrowLeft', 'ArrowRight')}>
             {area.views.map(tab)}
           </div>
           <div className={`area-fill${shown !== null && area.views[area.views.length - 1] === shown ? ' after-active' : ''}`}>
@@ -153,7 +156,7 @@ export function Area({ id, area, dragging, hint, renderView, actions, badge, onS
       )}
       <div className="area-body" hidden={!area.open} onDragOver={overBody} onDrop={drop}>
         {area.views.map((view) => (
-          <div key={view} id={`view-${view}`} className={`area-view view-${view}`} role="tabpanel" aria-labelledby={`tab-${view}`} hidden={view !== area.active}>
+          <div key={view} id={`view-${view}`} className={`area-view view-${view}`} role="tabpanel" aria-labelledby={`tab-${view}`} tabIndex={view === 'output' ? 0 : undefined} hidden={view !== area.active}>
             {renderView(view, area.open && view === area.active)}
           </div>
         ))}

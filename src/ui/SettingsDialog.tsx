@@ -76,7 +76,7 @@ function GroupHead({ id, title, isDefault, onReset, what }: { id: string; title:
         onClick={onReset}
         disabled={isDefault}
         title={isDefault ? `The ${what} are already the defaults` : `Put the ${what} back to the defaults`}
-        aria-label={`Reset the ${what} to the defaults`}
+        aria-label={`Reset to defaults: the ${what}`}
       >
         Reset to defaults
       </button>

@@ -49,7 +49,7 @@ export async function pasteCode(page: Page, code: string) {
 
 async function addFile(page: Page, name: string, text: string) {
   const tabs = page.getByRole('tablist', { name: 'Open files' });
-  await tabs.getByRole('button', { name: 'New file' }).click();
+  await page.locator('.editor-tabs').getByRole('button', { name: 'New file' }).click();
   await pasteCode(page, text);
   const made = tabs.getByRole('tab', { selected: true });
   if ((await made.locator('.tab-name').textContent()) === name) return;

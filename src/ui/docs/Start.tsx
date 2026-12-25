@@ -1,6 +1,6 @@
 import { SOURCE } from '../../core/files';
 import { LIMITS } from '../../core/limits';
-import { MOD_KEY } from '../../services/platform';
+import { MOD_KEY, TAB_SWITCH } from '../../services/platform';
 import { Keys, Row, Table, Topic } from './parts';
 
 export function Start() {
@@ -39,8 +39,13 @@ export function Start() {
         <Row name={<Keys>Ctrl + `</Keys>}>Show or hide the terminal</Row>
         <Row name={<Keys>{`${MOD_KEY} + Shift + B`}</Keys>}>Type your g++ command in the terminal</Row>
         <Row name={<Keys>F12</Keys>}>Go to a definition, with clangd turned on</Row>
+        <Row name={<Keys>{TAB_SWITCH}</Keys>}>Make Tab leave the editor instead of indenting, and back</Row>
       </Table>
       <p>In the editor, most VS Code keys work too, such as <Keys>{`${MOD_KEY} + /`}</Keys> to comment out a line.</p>
+      <p>
+        Everything works without a mouse. Arrow keys move between tabs, files and menu items, and resize a panel when the line beside it has the focus.
+        On a tab, Enter opens it, F2 renames it and Delete closes it.
+      </p>
     </>
   );
 }

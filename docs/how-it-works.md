@@ -144,6 +144,15 @@ Both versions are on conda-forge as `gxx_linux-64`. When a difference goes away,
 
 `src/workers/stdc++.h` stands in for GCC's `<bits/stdc++.h>`. It includes what GCC's does, except for threads, the file system, and a few headers that libc++ lacks or contests don't need. It turns on the old names that libc++ hides, such as `random_shuffle`, and defines `__gcd` and `__lg`, which are GCC's own and common in contest code. `scripts/bitset.ts` does the same for `_Find_first` and `_Find_next`: it adds them to libc++'s `<bitset>`, and stops the build if that header has changed too much.
 
+## Keyboard and screen readers
+
+`e2e/accessibility.spec.ts` opens every part of the page and lets [axe](https://github.com/dequelabs/axe-core) look at it, which has to find nothing. Firefox skips that test, because version 162 crashes when axe looks at Settings. What axe can't see is tested with the keyboard alone.
+
+- **Arrow keys.** `stepFocus` in `ui/step-focus.ts` moves the focus between the tabs, files or menu items of a list. It doesn't open anything, so Enter does.
+- **Dividers.** `ui/Sash.tsx` is a separator with a value, which is its panel's size in pixels.
+- **Closing a tab.** The × isn't a button, because a tab may not contain one. The Delete key does the same, and then the focus goes to the tab that is open.
+- **The editor** keeps the Tab key for indenting until Ctrl+M, a switch that comes with Monaco.
+
 ## The documentation page
 
 `/docs` is a page of its own (`docs.html` and `src/docs.tsx`), so it opens without loading Monaco or the compiler. Its sections are in `src/ui/docs/`, which imports the limits, the verdict names, the default g++ command and the test case component from the app. When those change, the page changes too.

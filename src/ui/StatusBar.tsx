@@ -59,17 +59,18 @@ export function StatusBar({ workspace, language }: Props) {
   const diagnostics = useStore(workspace.diagnostics);
   const { errors, warnings } = countDiagnostics(diagnostics);
   const test = testStatus(run, (id) => tests.findIndex((t) => t.id === id) + 1);
+  const counts = (
+    <>
+      <Icon name="error" /> {errors}<span className="unseen"> errors,</span> <Icon name="warning" /> {warnings}<span className="unseen"> warnings</span>
+    </>
+  );
   return (
     <footer className="status-bar">
       <div className="status-side">
         {views.output ? (
-          <button type="button" className="status-item" onClick={() => workspace.showView('output')} title="Show the compiler output" aria-label={`${errors} errors, ${warnings} warnings. Show the compiler output`}>
-            <Icon name="error" /> {errors} <Icon name="warning" /> {warnings}
-          </button>
+          <button type="button" className="status-item" onClick={() => workspace.showView('output')} title="Show the compiler output">{counts}</button>
         ) : (
-          <span className="status-item" title={`${errors} errors, ${warnings} warnings`}>
-            <Icon name="error" /> {errors} <Icon name="warning" /> {warnings}
-          </span>
+          <span className="status-item" title={`${errors} errors, ${warnings} warnings`}>{counts}</span>
         )}
         {views.cases && (
           <button type="button" className={`status-item${test.tone ? ` status-${test.tone}` : ''}`} onClick={() => workspace.showView('cases')} title="Show the test cases">

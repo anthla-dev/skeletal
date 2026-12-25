@@ -72,7 +72,7 @@ test('New problem can be undone once, with the verdicts, the tabs and every file
   expect(await verdicts(page)).toEqual([]);
   expect(asked).toEqual([]);
 
-  await page.getByRole('tablist', { name: 'Open files' }).getByRole('button', { name: 'New file' }).click();
+  await page.locator('.editor-tabs').getByRole('button', { name: 'New file' }).click();
   await expect(editorTab(page, 'in1')).toHaveAttribute('aria-selected', 'true');
   await expect(code(page)).toHaveText('');
   await page.locator('.editor .monaco-editor.focused').waitFor();

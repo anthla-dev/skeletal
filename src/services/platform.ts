@@ -7,6 +7,8 @@ const IS_WINDOWS = /win/i.test(platform);
 
 export const MOD_KEY = IS_MAC ? '⌘' : 'Ctrl';
 
+export const TAB_SWITCH = IS_MAC ? 'Ctrl + Shift + M' : 'Ctrl + M';
+
 export const MONO_FONT = IS_MAC
   ? "Menlo, Monaco, 'Courier New', monospace"
   : IS_WINDOWS

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { SOURCE, fileText, type Files } from '../core/files';
 import { FileIcon, Icon } from './Icon';
 import { RenameInput } from './RenameInput';
+import { stepFocus } from './step-focus';
 
 interface Props {
   files: Files;
@@ -19,7 +20,7 @@ export function FilesView({ files, active, onOpen, onRename, onDelete, check }: 
   const names = [SOURCE, ...Object.keys(files).sort(byName)];
   return (
     <div className="explorer">
-      <ul role="tree" aria-label="Files">
+      <ul role="tree" aria-label="Files" onKeyDown={(e) => stepFocus(e, 'treeitem', 'ArrowUp', 'ArrowDown')}>
         {names.map((name) => (
           <li
             key={name}
