@@ -20,6 +20,22 @@ test('runs every case and shows each verdict, with the diff of a wrong answer', 
   await expect(wrong).toContainText('10');
 });
 
+test('says when an accepted case was over the time limit, everywhere the result shows', async ({ page }) => {
+  await openProblem(page, {
+    source: `#include <bits/stdc++.h>
+int main() { int ms; std::cin >> ms; auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms); while (std::chrono::steady_clock::now() < end); std::cout << ms; }
+`,
+    timeLimitMs: 500,
+    tests: [{ input: '1', expected: '1' }, { input: '700', expected: '700' }],
+  });
+  await runAll(page);
+  expect(await verdicts(page)).toEqual(['Accepted', 'Accepted, but slow']);
+  await expect(page.getByRole('region', { name: 'Case 2' })).toContainText(/took 7\d\d ms, over the time limit of 500 ms/);
+  await expect(page.getByRole('heading', { name: 'Accepted, but slow' })).toBeVisible();
+  await expect(page.locator('.strip')).toContainText(/2 of 2 accepted.*over the time\slimit/);
+  await expect(page.locator('.status-slow')).toHaveText(/2\/2 accepted, but slow/);
+});
+
 test('marks a compile error in the editor and shows the compiler’s message', async ({ page }) => {
   await openProblem(page, { source: 'int main() {\n    return undefined_name;\n}\n', tests: [{ input: '' }] });
   await runAll(page);

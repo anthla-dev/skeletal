@@ -1,7 +1,8 @@
-export type Verdict = 'AC' | 'WA' | 'TLE' | 'ILE' | 'MLE' | 'OLE' | 'RE' | 'CE' | 'RAN' | 'IE' | 'SKIP';
+export type Verdict = 'AC' | 'SLOW' | 'WA' | 'TLE' | 'ILE' | 'MLE' | 'OLE' | 'RE' | 'CE' | 'RAN' | 'IE' | 'SKIP';
 
 export const VERDICT_LABELS: Record<Verdict, string> = {
   AC: 'Accepted',
+  SLOW: 'Accepted, but slow',
   WA: 'Wrong answer',
   TLE: 'Time limit exceeded',
   ILE: 'Idleness limit exceeded',
@@ -16,11 +17,14 @@ export const VERDICT_LABELS: Record<Verdict, string> = {
 
 export const verdictTone = (v: Verdict) => v.toLowerCase();
 
-export const isFailure = (v: Verdict) => v !== 'AC' && v !== 'RAN' && v !== 'SKIP';
+export const isAccepted = (v: Verdict) => v === 'AC' || v === 'SLOW';
+
+export const isFailure = (v: Verdict) => !isAccepted(v) && v !== 'RAN' && v !== 'SKIP';
 
 export function overallVerdict(verdicts: Verdict[]): Verdict {
   const failed = verdicts.find(isFailure);
   if (failed) return failed;
   if (verdicts.includes('SKIP')) return 'SKIP';
-  return verdicts.includes('RAN') ? 'RAN' : 'AC';
+  if (verdicts.includes('RAN')) return 'RAN';
+  return verdicts.includes('SLOW') ? 'SLOW' : 'AC';
 }

@@ -35,7 +35,7 @@ const REACHED_AT = 120;
 const FACTS: { title: string; text: ReactNode; href: string; more: string }[] = [
   {
     title: `You get ${LIMITS.timeAllowance} times the time limit`,
-    text: 'Your program runs as WebAssembly, which is usually slower than native code. A case fails on time only past that.',
+    text: 'Your program runs as WebAssembly, which is usually slower than native code. A case fails on time only past that, and says Accepted, but slow from the limit on.',
     href: '#speed',
     more: 'How the speed compares',
   },

@@ -94,6 +94,9 @@ describe('names, sizes and verdicts', () => {
     expect(overallVerdict(['AC', 'RAN', 'SKIP'])).toBe('SKIP');
     expect(overallVerdict(['AC', 'RAN'])).toBe('RAN');
     expect(overallVerdict(['AC'])).toBe('AC');
+    expect(overallVerdict(['AC', 'SLOW', 'AC'])).toBe('SLOW');
+    expect(overallVerdict(['SLOW', 'RAN'])).toBe('RAN');
+    expect(overallVerdict(['SLOW', 'WA'])).toBe('WA');
   });
 });
 

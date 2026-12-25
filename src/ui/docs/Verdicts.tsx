@@ -58,6 +58,7 @@ export function Verdicts() {
         <Row name={<Label of="RE" />}>It crashed or returned a non-zero exit code. The reason says why, such as a division by zero, a failed assert or a stack overflow.</Row>
         <Row name={<Label of="RAN" />}>There is no expected output to compare with.</Row>
         <Row name={<Label of="WA" />}>The output doesn’t match. Skeletal shows the lines around the first difference.</Row>
+        <Row name={<Label of="SLOW" />}>The output matches, but it ran for longer than the time limit. It may still be fast enough on Codeforces. See <a href="#speed">Speed</a>.</Row>
         <Row name={<Label of="AC" />}>The output matches.</Row>
       </Table>
       <p>

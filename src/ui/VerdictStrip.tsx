@@ -23,6 +23,7 @@ function headline({ run, tests, std }: Props) {
     const stats = `${summary.passed} of ${summary.total} accepted. Slowest ${formatTime(summary.maxTimeMs)}, peak ${formatMemory(summary.maxMemoryKb)}.`;
     if (summary.verdict === 'CE') return { tone: 'ce', title: 'Compilation error', sub: compileFailure(run.compile) ?? 'See the compiler output below the editor.' };
     if (summary.verdict === 'AC') return { tone: 'ac', title: 'Accepted', sub: stats };
+    if (summary.verdict === 'SLOW') return { tone: 'slow', title: VERDICT_LABELS.SLOW, sub: `${stats} That is over the time limit.` };
     if (summary.verdict === 'RAN') return { tone: 'ran', title: 'Finished', sub: `${stats} Cases without expected output were only run.` };
     if (summary.verdict === 'SKIP') return { tone: 'skip', title: 'Stopped', sub: `${stats} The run stopped before every case finished.` };
     const n = tests.findIndex((t) => t.id === summary.firstFailed) + 1;

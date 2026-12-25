@@ -68,8 +68,9 @@ describe('casesToRun', () => {
     expect(casesToRun(tests, cases, { caseId: 'c' }).map((t) => t.id)).toEqual(['c']);
   });
 
-  it('reruns everything when every case passed', () => {
-    const all = { ...cases, b: { status: 'done' as const, result: result('b', 'AC') }, c: { status: 'done' as const, result: result('c', 'AC') } };
+  it('reruns everything when every case passed, slow ones included', () => {
+    const all = { ...cases, b: { status: 'done' as const, result: result('b', 'SLOW') }, c: { status: 'done' as const, result: result('c', 'AC') } };
+    expect(casesToRun(tests, { ...all, c: cases.b }, 'failing').map((t) => t.id)).toEqual(['c']);
     expect(casesToRun(tests, all, 'failing')).toHaveLength(3);
   });
 
