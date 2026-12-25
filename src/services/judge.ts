@@ -156,7 +156,7 @@ type HelperRequest = Pick<Problem, 'std' | 'source' | 'files' | 'memoryLimitMb' 
 export async function compileHelpers(control: Control, request: HelperRequest): Promise<Helpers> {
   const helper = async (name: string, what: string, problem: HelperRequest) => {
     const source = fileText(request.files, name);
-    if (source === undefined) throw new Error(`${what} needs a file named ${name}; make it with + beside the editor tabs`);
+    if (source === undefined) throw new Error(`${what} needs a file named ${name}; Settings can make one, below Compare output`);
     return compileFile(control, name, source, problem);
   };
   return {

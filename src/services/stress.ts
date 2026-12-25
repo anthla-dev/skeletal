@@ -42,9 +42,11 @@ function judgeRound(round: number, { gen, brute, main, checker }: RoundResults, 
   if (gen?.trap?.kind === 'OLE') throw new Error(`${GENERATOR} printed more than ${LIMITS.stressInputBytes / MB} MB (run ${round}); keep stress inputs small`);
   const genFailed = gen && failure(GENERATOR, gen, request);
   if (genFailed) throw new Error(`${genFailed} (run ${round})`);
+  if (gen && !gen.stdoutBytes && !brute) throw new Error(`${GENERATOR} printed nothing (run ${round}). It should print a random input`);
   const input = gen ? decoder.decode(gen.stdout) : '';
   const bruteFailed = brute && failure(BRUTE, brute, request);
   if (bruteFailed) return { type: 'found', run: round, input, expected: null, verdict: 'IE', reason: bruteFailed };
+  if (brute && !brute.stdoutBytes) throw new Error(`${BRUTE} printed nothing (run ${round}), so there is no answer to compare with`);
   if (brute && brute.stdoutBytes > LIMITS.caseChars) throw new Error(`${BRUTE} printed more than a case can hold (run ${round})`);
   const expected = brute ? decoder.decode(brute.stdout) : null;
   const verdict = main && classify({ ...main, memoryKb: programMemoryKb(main.memoryBytes, request.memoryLimitMb), stderr: decoder.decode(main.stderr) }, request.timeLimitMs, request.memoryLimitMb);

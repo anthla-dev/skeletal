@@ -1,4 +1,4 @@
-import { BRUTE, SOURCE, downloadName, fileText, nextInputName } from '../core/files';
+import { BRUTE, GENERATOR, SOURCE, downloadName, fileText, hasFile, nextInputName } from '../core/files';
 import { formatBytes } from '../core/format';
 import { ALL_VIEWS, defaultLayout, reveal, withViews, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
@@ -12,6 +12,7 @@ import { IDLE_RUN, applyRunEvent, beginRun, casesToRun, forgetCase, isBusy, type
 import { toProblem, type Statement } from '../core/statement';
 import { sameScopes, type Scope } from '../core/symbols';
 import { ONLY_SOURCE, closeTab, openTab, renameTab, visibleTabs, type EditorTabs } from '../core/tabs';
+import { helperTemplate, missingForStress, type HelperFile } from '../core/templates';
 import { createCodeHelp } from './code-help';
 import { downloadFile } from './download';
 import { startRun, type RunHandle } from './judge';
@@ -153,6 +154,21 @@ export function createWorkspace() {
     return `Its input is now Case ${index + 1}${expected === null ? '' : `, with ${BRUTE}’s output as expected`}.`;
   }
 
+  function makeFiles(names: HelperFile[]): boolean {
+    const { files } = problem.get();
+    const missing = names.filter((name) => !hasFile(files, name));
+    if (Object.keys(files).length + missing.length > LIMITS.maxFiles) return false;
+    for (const name of missing) setFile(name, helperTemplate(name, prefs.get().tabSize));
+    if (missing[0]) openFile(missing[0]);
+    return true;
+  }
+
+  function prepareStress(missing: HelperFile[]): string {
+    if (!makeFiles(missing)) return `A stress test needs ${missing.join(' and ')}, but a problem can have at most ${LIMITS.maxFiles} files. Delete one first.`;
+    const tasks = [missing.includes(GENERATOR) && `Let ${GENERATOR} print a random input.`, missing.includes(BRUTE) && `Let ${BRUTE} solve the problem slowly but surely.`];
+    return [`Made ${missing.join(' and ')}.`, ...tasks.filter(Boolean), 'Then press Stress test again.'].join(' ');
+  }
+
   const terminal: TerminalBridge = {
     source: () => problem.get().source,
     files: () => problem.get().files,
@@ -232,8 +248,12 @@ export function createWorkspace() {
       if (!views.get().cases) return;
       cancelRun();
       showView('cases');
-      stress.start(problem.get());
+      const missing = missingForStress(problem.get().files);
+      if (missing.length) stress.say(prepareStress(missing));
+      else stress.start(problem.get());
     },
+
+    makeFiles,
 
     stop() {
       active?.handle.cancel();

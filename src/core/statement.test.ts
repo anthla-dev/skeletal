@@ -150,7 +150,7 @@ describe('a problem made from a statement', () => {
       'It has no samples, so there is one empty case.',
     ]);
     expect(toProblem(files, base).problem.tests).toEqual(base.tests);
-    expect(make({ checker: 'interactive' }).notes).toEqual(['It is interactive, so Run needs your own interactor.cpp. The documentation has an example.']);
+    expect(make({ checker: 'interactive' }).notes).toEqual(['It is interactive, so Run needs your own interactor.cpp. Settings can make one to start from, below Compare output.']);
     expect(toProblem({ ...statement(''), checker: 'interactive' }, { ...base, files: { 'interactor.cpp': '' } }).notes).toEqual([]);
   });
 });

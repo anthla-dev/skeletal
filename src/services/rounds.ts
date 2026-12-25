@@ -45,7 +45,8 @@ export function playRounds(control: Control, job: Omit<StressJob, 'progress'>, k
       } else if (step === 0 && waited > START_TIMEOUT_MS) finish(() => reject(new Error(`the stress test did not start within ${START_TIMEOUT_MS / 1000} s`)));
       else if (step > 0 && waited > killAfterMs[now.stage]) {
         const cut = { ...blankRun, timedOut: true, wallMs: Math.round(waited) };
-        const made = now.stage === 'gen' ? {} : { gen: { ...blankRun, stdout: keptInput(progress) } };
+        const input = keptInput(progress);
+        const made = now.stage === 'gen' ? {} : { gen: { ...blankRun, stdout: input, stdoutBytes: input.length } };
         finish(() => resolve({ type: 'stopped', round: matched + 1, results: { ...made, [now.stage]: cut } }));
       }
     }, POLL_MS);

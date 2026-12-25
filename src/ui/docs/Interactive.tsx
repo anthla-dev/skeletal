@@ -1,37 +1,19 @@
 import { INTERACTOR } from '../../core/files';
 import { CHECKERS } from '../../core/problem';
+import { helperTemplate } from '../../core/templates';
 import { VERDICT_LABELS } from '../../core/verdicts';
 import { InteractionDiagram } from './diagrams';
 import { Cpp } from './parts';
-
-const INTERACTOR_CODE = `#include <bits/stdc++.h>
-using namespace std;
-
-int main() {
-    ifstream input("input.txt");
-    int secret;
-    input >> secret;
-    for (int guess, turn = 0; turn < 20 && cin >> guess; turn++) {
-        if (guess == secret) {
-            cout << "found" << endl;
-            return 0;
-        }
-        cout << (guess < secret ? "higher" : "lower") << endl;
-    }
-    cerr << "The number was not found in 20 guesses.\\n";
-    return 1;
-}
-`;
 
 export function Interactive() {
   return (
     <>
       <p>
         In an interactive problem, your program talks to another one. To test one here, you write that other program, the interactor.
-        In Settings, set <b>Compare output</b> to <b>{CHECKERS.find((c) => c.id === 'interactive')?.label}</b>, and add a file with that name.
+        In Settings, set <b>Compare output</b> to <b>{CHECKERS.find((c) => c.id === 'interactive')?.label}</b>, and press <b>Make {INTERACTOR} from an example</b> below it.
       </p>
       <InteractionDiagram />
-      <Cpp name={INTERACTOR} code={INTERACTOR_CODE} />
+      <Cpp name={INTERACTOR} code={helperTemplate(INTERACTOR, 4)} />
       <p>This one answers a guessing game. The case’s input is the secret number.</p>
       <ul>
         <li>It finds the case’s input in <code>input.txt</code>, and your answer, if you typed one, in <code>answer.txt</code>.</li>

@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
+import { hasFile } from '../core/files';
 import { VIEWS, allEnabled, defaultLayout, sameLayout, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
 import { DEFAULT_COMPILE_COMMAND, FONT_SIZE, TAB_SIZES, samePrefs } from '../core/prefs';
 import { CHECKERS, isChecker, settingsAreDefault } from '../core/problem';
+import { helperOf } from '../core/templates';
 import { DEFAULT_FONT_SIZE, MOD_KEY } from '../services/platform';
 import { DEFAULT_PREFS, type Workspace } from '../services/workspace';
 import { useModal } from './hooks/useModal';
@@ -90,6 +92,7 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
   const views = useStore(workspace.views);
   useModal(ref, open);
 
+  const helper = helperOf(problem.checker);
   const onProblemChange = workspace.edit;
   const onPrefsChange = workspace.updatePrefs;
   const resetEditor = () => {
@@ -130,6 +133,21 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
               onChange={(e) => isChecker(e.target.value) && onProblemChange({ checker: e.target.value })}>
               {CHECKERS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
+            {helper && !hasFile(problem.files, helper) && (
+              <>
+                <span />
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    if (workspace.makeFiles([helper])) onClose();
+                    else alert(`A problem can have at most ${LIMITS.maxFiles} files. Delete one first.`);
+                  }}
+                >
+                  Make {helper} from an example
+                </button>
+              </>
+            )}
             {problem.checker === 'float' && (
               <>
                 <label htmlFor="set-eps">Tolerance</label>

@@ -6,6 +6,8 @@ import { defaultTemplate, startPosition } from '../core/prefs';
 import type { CompileResult, RunEvent } from '../core/run';
 import { createWorkspace } from './workspace';
 
+const STRESS_FILES = { 'gen.cpp': 'int main() {}', 'brute.cpp': 'int main() {}' };
+
 const fake = vi.hoisted(() => ({
   runs: [] as { tests: string[]; emit: (event: unknown) => void; cancelled: boolean }[],
   downloads: [] as { name: string; contents: Blob }[],
@@ -197,7 +199,7 @@ describe('workspace', () => {
 
   it('recovers from an error in the page: keeps the work and the settings, and clears what may have caused it', () => {
     const w = createWorkspace();
-    w.edit({ source: 'int main() {}', name: 'A. Broken' });
+    w.edit({ source: 'int main() {}', name: 'A. Broken', files: STRESS_FILES });
     w.newFile();
     w.updatePrefs({ fontSize: 20 });
     w.setViewEnabled('files', false);
@@ -511,6 +513,7 @@ describe('workspace', () => {
   it('stress tests: shows progress, turns a failing input into a case and runs it, and stops on request', () => {
     const w = createWorkspace();
     w.layout.set({ ...w.layout.get(), right: { ...w.layout.get().right, open: false } });
+    w.edit({ files: STRESS_FILES });
     w.stressTest();
     expect(isVisible(w.layout.get(), 'cases')).toBe(true);
     expect(w.stress.get().phase).toBe('compiling');
@@ -535,9 +538,44 @@ describe('workspace', () => {
     expect(fake.stresses[2]!.cancelled).toBe(true);
   });
 
+  it('makes the files a stress test needs, without touching one that is there', () => {
+    const w = createWorkspace();
+    w.updatePrefs({ tabSize: 2 });
+    w.stressTest();
+    expect(fake.stresses).toHaveLength(0);
+    expect(Object.keys(w.problem.get().files)).toEqual(['gen.cpp', 'brute.cpp']);
+    expect(w.problem.get().files['gen.cpp']).toContain('\n  mt19937 rng(atoi(argv[1]));\n');
+    expect(w.tabs.get().active).toBe('gen.cpp');
+    expect(w.stress.get()).toMatchObject({
+      phase: 'done', message: 'Made gen.cpp and brute.cpp. Let gen.cpp print a random input. Let brute.cpp solve the problem slowly but surely. Then press Stress test again.',
+    });
+
+    w.edit({ files: { 'gen.cpp': 'mine' } });
+    expect(w.makeFiles(['gen.cpp'])).toBe(true);
+    expect(w.problem.get().files).toEqual({ 'gen.cpp': 'mine' });
+    w.stressTest();
+    expect(w.problem.get().files).toEqual({ 'gen.cpp': 'mine', 'brute.cpp': expect.stringContaining('cin >> n;') });
+    expect(w.stress.get().message).toBe('Made brute.cpp. Let brute.cpp solve the problem slowly but surely. Then press Stress test again.');
+    w.stressTest();
+    expect(fake.stresses).toHaveLength(1);
+  });
+
+  it('makes no files when there is no room for them', () => {
+    const w = createWorkspace();
+    const files = Object.fromEntries(Array.from({ length: 49 }, (_, i) => [`in${i}`, '']));
+    w.edit({ files });
+    w.stressTest();
+    expect(w.problem.get().files).toEqual(files);
+    expect(w.stress.get().message).toBe('A stress test needs gen.cpp and brute.cpp, but a problem can have at most 50 files. Delete one first.');
+    expect(w.makeFiles(['checker.cpp'])).toBe(true);
+    expect(w.tabs.get().active).toBe('checker.cpp');
+    expect(w.makeFiles(['interactor.cpp'])).toBe(false);
+  });
+
   it('keeps a failing stress input in a file when the cases are full', () => {
     const w = createWorkspace();
     while (w.problem.get().tests.length < 20) w.addCase();
+    w.edit({ files: STRESS_FILES });
     w.stressTest();
     fake.stresses[0]!.emit({ type: 'found', run: 1, input: 'boom', expected: null, verdict: 'IE', reason: 'brute.cpp: crashed' });
     expect(w.problem.get().files['stress-in']).toBe('boom');

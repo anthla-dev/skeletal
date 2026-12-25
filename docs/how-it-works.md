@@ -100,6 +100,7 @@ Each round runs `gen.cpp`, `brute.cpp`, `main.cpp` and the checker, if there is 
 - **Watching it.** The worker never stops to answer, so it notes in shared memory which program is running, how many rounds matched, and the current input (`core/stress-progress.ts`). The page looks every 100 ms and ends the worker if a program runs too long.
 - **Keeping the input.** `gen.cpp` may print something else the next time, for example if it uses the clock. So the input that broke a program comes from that round, never from running `gen.cpp` again.
 - **Deep recursion.** If a program fills its stack, the page swaps in the copy that can go deeper and repeats the round with the same input. The rounds after it use that copy too.
+- **Templates.** `core/templates.ts` holds the programs that **Stress test** and **Settings** make. The documentation page shows the same ones.
 
 ## clangd
 

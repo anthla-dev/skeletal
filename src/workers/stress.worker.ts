@@ -28,11 +28,12 @@ self.onmessage = async (e: MessageEvent<StressJob>) => {
     };
     const known = round === from ? e.data.input : null;
     const made = known ? (results.gen = given(known)) : await run('gen', programs.gen, { args: [String(round)], outputLimit: LIMITS.stressInputBytes, keepStdout: LIMITS.stressInputBytes });
-    if (!succeeded(made)) return false;
+    const isFirst = round === 1;
+    if (!succeeded(made) || (isFirst && !made.stdoutBytes)) return false;
     const input = made.stdout;
     note.keepInput(input);
     const truth = await run('brute', programs.brute, { input });
-    if (!succeeded(truth) || truth.stdoutBytes > LIMITS.caseChars) return false;
+    if (!succeeded(truth) || (isFirst && !truth.stdoutBytes) || truth.stdoutBytes > LIMITS.caseChars) return false;
     const expected = decoder.decode(truth.stdout);
     const tried = await run('main', programs.main, { input, ...(programs.checker ? { keepStdout: LIMITS.outputBytes } : { expected, keepStdout: 0 }) });
     if (!succeeded(tried) || tried.wallMs > slowAfterMs) return false;

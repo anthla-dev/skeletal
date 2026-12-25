@@ -56,6 +56,7 @@ export function createStressTest(keepInput: (input: string, expected: string | n
   return {
     state,
     cancel,
+    say: (message: string) => state.set({ ...IDLE, phase: 'done', message }),
 
     reset() {
       cancel();

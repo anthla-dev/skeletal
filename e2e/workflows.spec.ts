@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { openProblem, runAll, test, verdicts } from './support';
+import { editorTab, openProblem, pasteCode, runAll, test, verdicts } from './support';
 
 const GEN = `#include <bits/stdc++.h>
 int main(int argc, char** argv) {
@@ -60,11 +60,30 @@ test('stress testing finds the input that breaks main.cpp and adds it as a case'
   expect(await verdicts(page)).toEqual(['Wrong answer']);
 });
 
-test('stress testing waits for gen.cpp and brute.cpp', async ({ page }) => {
-  await openProblem(page, { source: OVERFLOWS, tests: [{ input: '1\n5', expected: '5' }] });
-  const button = page.getByRole('button', { name: 'Stress test' });
-  await expect(button).toBeDisabled();
-  await expect(button).toHaveAttribute('title', /Add gen\.cpp and brute\.cpp/);
+test('stress testing makes gen.cpp and brute.cpp, and says when one is still empty', async ({ page }) => {
+  await openProblem(page, { source: '#include <iostream>\nint main() { int n; std::cin >> n; }', tests: [{ input: '1\n5', expected: '5' }] });
+  const status = page.locator('.stress-status');
+  await page.getByRole('button', { name: 'Stress test' }).click();
+  await expect(status).toContainText('Made gen.cpp and brute.cpp.');
+  await expect(editorTab(page, 'gen.cpp')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.editor .view-lines')).toContainText('mt19937 rng(atoi(argv[1]));');
+  await page.getByRole('button', { name: 'Stress test' }).click();
+  await expect(status).toContainText('brute.cpp printed nothing (run 1)', { timeout: 240_000 });
+  await pasteCode(page, 'int main() {}');
+  await page.getByRole('button', { name: 'Stress test' }).click();
+  await expect(status).toContainText('gen.cpp printed nothing (run 1)', { timeout: 240_000 });
+});
+
+test('Settings makes the interactor that a problem needs', async ({ page }) => {
+  await openProblem(page, { source: GUESSER, checker: 'interactive', tests: [{ input: '42' }] });
+  await runAll(page);
+  await expect(page.getByText('needs a file named interactor.cpp; Settings can make one')).toBeVisible();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Make interactor.cpp from an example' }).click();
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
+  await expect(editorTab(page, 'interactor.cpp')).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('button', { name: /^Make/ })).toHaveCount(0);
 });
 
 test('judges an interactive problem with interactor.cpp', async ({ page }) => {
