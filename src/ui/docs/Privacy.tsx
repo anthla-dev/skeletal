@@ -10,7 +10,7 @@ export function Privacy() {
         If something on the page breaks, you get a screen that still lets you download the problem. If the whole tab crashes, nothing asks, so use <a href="#problem-files">Download problem</a> for work you want to keep.
       </p>
       <p>Each tab is separate, so two tabs can hold two problems.</p>
-      <p>Only the site’s own files stay behind: your browser caches them, so that you don’t download the 45 MB compiler on every visit.</p>
+      <p>Only the site’s own files stay behind: your browser caches them, so that you don’t download the 47 MB compiler on every visit.</p>
 
       <Topic id="sent" title="What leaves your computer" />
       <Table head={['What you do', 'What is sent']}>

@@ -193,37 +193,46 @@ std::istream& readInteger(std::istream& is, T& value) {
   return is;
 }
 
-constexpr char FLOAT_ATOMS[] = "0123456789abcdefABCDEFxX+-pP";
+class FloatText {
+  std::string text;
+  bool mantissa = false;
+  bool point = false;
+  bool exponent = false;
+  bool signAllowed = true;
 
-char upper(char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; }
-
-char lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
-
-bool startsNumber(char c) { return (c >= '0' && c <= '9') || c == '.'; }
-
-bool takeFloatChar(std::string& text, char ch, bool& inUnits, char& exponent) {
-  if (ch == '.') {
-    if (!inUnits) return false;
-    inUnits = false;
-  } else if (!Traits::find(FLOAT_ATOMS, sizeof FLOAT_ATOMS - 1, ch)) {
-    return false;
-  } else if (ch == '-' || ch == '+') {
-    if (!text.empty() && upper(text.back()) != upper(exponent)) return false;
-  } else if (ch == 'x' || ch == 'X') {
-    exponent = 'P';
-  } else if (upper(ch) == exponent) {
-    exponent = lower(exponent);
-    inUnits = false;
+public:
+  bool take(char c) {
+    if (c == '+' || c == '-') {
+      if (!signAllowed) return false;
+    } else if (c >= '0' && c <= '9') {
+      mantissa = true;
+    } else if (c == '.') {
+      if (point || exponent) return false;
+      point = true;
+    } else if ((c == 'e' || c == 'E') && mantissa && !exponent) {
+      exponent = true;
+      signAllowed = true;
+      text.push_back('e');
+      return true;
+    } else {
+      return false;
+    }
+    signAllowed = false;
+    text.push_back(c);
+    return true;
   }
-  text.push_back(ch);
-  return true;
-}
 
-bool badStart(const std::string& text) {
-  bool signed_ = !text.empty() && (text[0] == '-' || text[0] == '+');
-  if (!signed_) return !text.empty() && !startsNumber(text[0]);
-  return text.size() >= 2 && !startsNumber(text[1]);
-}
+  bool parse(double& value) const {
+    int saved = errno;
+    char* end = nullptr;
+    double parsed = std::strtod(text.c_str(), &end);
+    errno = saved;
+    constexpr double most = std::numeric_limits<double>::max();
+    bool whole = !text.empty() && end == text.c_str() + text.size();
+    value = !whole ? 0 : parsed > most ? most : parsed < -most ? -most : parsed;
+    return whole && value == parsed;
+  }
+};
 
 std::istream& readDouble(std::istream& is, double& value) {
   std::istream::sentry guard(is, true);
@@ -234,37 +243,10 @@ std::istream& readDouble(std::istream& is, double& value) {
     is.setstate(std::ios_base::eofbit | std::ios_base::failbit);
     return is;
   }
-  std::string text;
-  bool inUnits = true;
-  bool started = false;
-  char exponent = 'E';
-  for (; c != EOF; c = in->snextc()) {
-    if (!takeFloatChar(text, static_cast<char>(c), inUnits, exponent)) break;
-    if (!started) {
-      if (badStart(text)) break;
-      started = text.size() >= (text[0] == '-' || text[0] == '+' ? 2u : 1u);
-    }
-  }
-  std::ios_base::iostate state = std::ios_base::goodbit;
-  if (text.empty()) {
-    value = 0;
-    state = std::ios_base::failbit;
-  } else {
-    int saved = errno;
-    errno = 0;
-    char* end = nullptr;
-    double parsed = std::strtod(text.c_str(), &end);
-    int error = errno;
-    if (error == 0) errno = saved;
-    if (end != text.c_str() + text.size()) {
-      value = 0;
-      state = std::ios_base::failbit;
-    } else {
-      value = parsed;
-      if (error == ERANGE) state = std::ios_base::failbit;
-    }
-  }
-  if (c == EOF) state |= std::ios_base::eofbit;
+  FloatText text;
+  while (c != EOF && text.take(static_cast<char>(c))) c = in->snextc();
+  std::ios_base::iostate state = c == EOF ? std::ios_base::eofbit : std::ios_base::goodbit;
+  if (!text.parse(value)) state |= std::ios_base::failbit;
   if (state) is.setstate(state);
   return is;
 }
