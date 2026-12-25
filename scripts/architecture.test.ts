@@ -246,6 +246,17 @@ describe('architecture', () => {
     expect(unique(violations), 'Only src/workers uses snake_case, for the names WASI gives its calls.').toEqual([]);
   });
 
+  it('gives no two modules the same name in other letters', () => {
+    const seen = new Map<string, string>();
+    const clashes = product.flatMap((f) => {
+      const name = f.path.replace(/\.tsx?$/, '').toLowerCase();
+      const other = seen.get(name);
+      seen.set(name, f.path);
+      return other ? [`${other} and ${f.path}`] : [];
+    });
+    expect(clashes, 'macOS and Windows take one for the other, and the build fails there. Rename one of them.').toEqual([]);
+  });
+
   it('passes refs as props, as React 19 does', () => {
     const violations = files.flatMap((f) => f.identifiers.filter((id) => id.name === 'forwardRef').map((id) => `${where(f, id.line)} uses forwardRef`));
     expect(unique(violations), 'Declare ref: Ref<T> in the props instead.').toEqual([]);

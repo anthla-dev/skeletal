@@ -1,7 +1,7 @@
 import { LIMITS } from '../../core/limits';
 import { Note, Row, Table, Topic } from './parts';
 import { REPOSITORY } from './repository';
-import { MEASURED } from './speed';
+import { MEASURED } from './timings';
 import { SpeedChart } from './SpeedChart';
 
 export function Speed() {

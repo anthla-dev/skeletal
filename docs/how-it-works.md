@@ -75,7 +75,7 @@ Shared memory needs the cross-origin isolation headers in `public/_headers`. cla
 
 Two things on it don't update themselves:
 
-- The times in the chart are in `src/ui/docs/speed.ts`. After a change that affects speed, run `npm run bench` and copy the new ones there.
+- The times in the chart are in `src/ui/docs/timings.ts`. After a change that affects speed, run `npm run bench` and copy the new ones there.
 - The differences from Codeforces are written out in `src/ui/docs/Codeforces.tsx`. Check them after updating `@yowasp/clang`.
 
 `src/ui/docs/docs.test.ts` checks the links, and that every verdict, g++ flag and benchmark program is there. `e2e/docs.spec.ts` runs the example programs in the app.

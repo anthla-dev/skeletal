@@ -9,7 +9,7 @@ import { VERDICT_LABELS } from '../../core/verdicts';
 import { PAUSE_MS } from '../../services/live-check';
 import { DocsPage } from './DocsPage';
 import { REPOSITORY } from './repository';
-import { TIMINGS, ratio } from './speed';
+import { TIMINGS, ratio } from './timings';
 
 const REPOSITORY_FILES = Object.keys(import.meta.glob(['/*.md', '/docs/*.md', '/bench/programs/*']));
 
