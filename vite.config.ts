@@ -48,7 +48,11 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'node', environment: 'node', include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'], exclude: ['src/**/*.browser.test.ts'] },
+        test: { name: 'node', environment: 'node', include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'], exclude: ['src/**/*.browser.test.ts', 'src/**/*.compile.test.ts'] },
+      },
+      {
+        extends: true,
+        test: { name: 'compile', environment: 'node', include: ['src/**/*.compile.test.ts'] },
       },
       {
         extends: true,
