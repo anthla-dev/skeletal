@@ -122,8 +122,10 @@ export function start(workspace: Workspace): Promise<void> {
   return starting;
 }
 
+const isVisible = () => !!host?.isConnected && host.clientWidth > 0 && host.clientHeight > 0;
+
 export function fit() {
-  if (!term || !fitAddon || !host?.isConnected || host.clientWidth === 0 || host.clientHeight === 0) return;
+  if (!term || !fitAddon || !isVisible()) return;
   const dims = fitAddon.proposeDimensions();
   if (!dims || !Number.isFinite(dims.cols) || !Number.isFinite(dims.rows) || dims.cols < 2 || dims.rows < 2) return;
   if (dims.cols !== term.cols || dims.rows !== term.rows) term.resize(dims.cols, dims.rows);
@@ -141,11 +143,13 @@ export const clear = () => {
 };
 
 export function show(workspace: Workspace, then?: () => void) {
-  void start(workspace).then(() => requestAnimationFrame(() => {
+  const open = () => {
     fit();
     term?.focus();
     then?.();
-  }));
+  };
+  if (shell && isVisible()) open();
+  else void start(workspace).then(() => requestAnimationFrame(open));
 }
 
 export const typeCompileCommand = (workspace: Workspace) => show(workspace, () => shell?.typeCompileCommand());

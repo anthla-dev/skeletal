@@ -94,6 +94,20 @@ test('types the command that runs the program on in1, once there is an in1, and 
   await expect(button).toBeDisabled();
 });
 
+test('takes the keyboard as soon as a button types a command, so that Enter runs it', async ({ page }) => {
+  await openProblem(page, { source: 'int main() {}\n', files: { in1: '' }, tests: [{ input: '' }] });
+  await expect(page.locator('.xterm-rows')).toContainText('$');
+  for (const name of ['Type your g++ command', 'Test in1']) {
+    const button = page.getByRole('button', { name });
+    await button.focus();
+    expect(await button.evaluate((b: HTMLElement) => {
+      b.click();
+      return document.activeElement?.className;
+    })).toBe('xterm-helper-textarea');
+  }
+  await expect(page.locator('.xterm-rows')).toContainText('-o main && ./main < in1');
+});
+
 test('keeps a program that queries the terminal from typing at the prompt', async ({ page }) => {
   await fakeExplorer(page, '\x1b]10;?\x07\x1b]4;1;?\x07\x1bP$qm\x1b\\printed');
   await compileAndRun(page);
