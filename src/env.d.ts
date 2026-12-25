@@ -2,3 +2,4 @@ declare const __CLANG_VERSION__: string;
 declare const __CLANGD_VERSION__: string;
 declare const __PCH__: { files: Record<string, string>; runtime: string };
 declare const __HEADERS__: Record<string, string>;
+declare const __BITSET_H__: string;

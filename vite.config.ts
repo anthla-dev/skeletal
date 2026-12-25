@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { playwright } from '@vitest/browser-playwright';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { bitsetHeader } from './scripts/bitset';
 import { siteHeaders } from './scripts/site-headers';
 
 const clangVersion = JSON.parse(readFileSync('node_modules/@yowasp/clang/package.json', 'utf8')).version;
@@ -41,7 +42,13 @@ const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-E
 export default defineConfig({
   plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react()],
   optimizeDeps: { include: ['react', 'react-dom/client', '@bjorn3/browser_wasi_shim'], rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
-  define: { __CLANG_VERSION__: JSON.stringify(clangVersion), __CLANGD_VERSION__: JSON.stringify(clangdVersion), __PCH__: JSON.stringify(pch), __HEADERS__: JSON.stringify(headers) },
+  define: {
+    __CLANG_VERSION__: JSON.stringify(clangVersion),
+    __CLANGD_VERSION__: JSON.stringify(clangdVersion),
+    __PCH__: JSON.stringify(pch),
+    __HEADERS__: JSON.stringify(headers),
+    __BITSET_H__: JSON.stringify(bitsetHeader()),
+  },
   worker: { format: 'es' },
   server: { port: 5173, headers: isolation },
   preview: { headers: siteHeaders() },

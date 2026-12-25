@@ -69,7 +69,7 @@ async function boot() {
     printErr: () => {},
     preRun: [(module: { FS: FileSystem }) => {
       module.FS.init(() => null, output, () => {});
-      writeAll(module.FS, [...headers, [`${CLANGD_DIR}/bits/stdc++.h`, STDCXX_H]]);
+      writeAll(module.FS, [...headers, ['/usr/include/c++/v1/bitset', __BITSET_H__], [`${CLANGD_DIR}/bits/stdc++.h`, STDCXX_H]]);
       disk = module.FS;
       writeIncluded();
     }],

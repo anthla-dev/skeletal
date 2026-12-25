@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { bitsetHeader } from './bitset.ts';
 
 const pkg = join('node_modules', '@yowasp', 'clang');
 const version = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8')).version;
@@ -28,8 +29,9 @@ for (const f of ['llvm.core.wasm', 'llvm.core2.wasm', 'llvm.core3.wasm', 'llvm.c
 const STANDARDS = ['c++20', 'c++23'];
 const PCH_FLAGS = ['-O2', '-fno-exceptions', '-I.', '-fpch-instantiate-templates', '-Xclang', '-fno-pch-timestamp'];
 const header = readFileSync(join('src', 'workers', 'stdc++.h'), 'utf8');
+const bitset = bitsetHeader();
 const pchName = (std) => {
-  const hash = createHash('sha256').update([version, std, ...PCH_FLAGS, header].join('\0')).digest('hex').slice(0, 16);
+  const hash = createHash('sha256').update([version, std, ...PCH_FLAGS, header, bitset].join('\0')).digest('hex').slice(0, 16);
   return `stdc++-${std}-${hash}.pch`;
 };
 const files = Object.fromEntries(STANDARDS.map((std) => [std, pchName(std)]));
@@ -52,7 +54,7 @@ if (!fresh) {
     try {
       built = await runClang(
         ['clang++', '-x', 'c++-header', 'bits/stdc++.h', '-o', 'out.pch', `-std=${std}`, ...PCH_FLAGS],
-        { bits: { 'stdc++.h': header } },
+        { bits: { 'stdc++.h': header }, bitset },
         { stdout: sink, stderr: sink },
       );
     } catch (err) {
