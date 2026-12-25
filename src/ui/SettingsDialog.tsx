@@ -167,7 +167,7 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
 
         <section className="settings-group" aria-labelledby="settings-editor">
           <GroupHead id="settings-editor" title="Editor" isDefault={samePrefs(prefs, DEFAULT_PREFS)} onReset={resetEditor} what="editor settings" />
-          <p className="settings-note">The defaults are VS Code’s.</p>
+          <p className="settings-note">The defaults are VS Code’s, except for the tab size.</p>
           <label className="check">
             <input type="checkbox" checked={prefs.autocomplete}
               onChange={(e) => onPrefsChange({ autocomplete: e.target.checked })} />
