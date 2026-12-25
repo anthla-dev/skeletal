@@ -3,6 +3,7 @@ import type { Workspace } from '../services/workspace';
 import { REPOSITORY } from './docs/repository';
 import { useEventListener } from './hooks/useEventListener';
 import { Icon } from './Icon';
+import { downloadProblem } from './problem-actions';
 
 const STACK_LINES = 8;
 
@@ -26,21 +27,23 @@ function RecoveryScreen({ workspace, error, onRetry }: { workspace: Workspace; e
   useEventListener(window, 'keydown', (e) => {
     if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 's') return;
     e.preventDefault();
-    workspace.download();
+    if (e.shiftKey) downloadProblem(workspace);
+    else workspace.download();
   });
   return (
     <main className="recovery">
       <div role="alert">
         <h1>Something on this page broke</h1>
-        <p>Your code, cases and files are still here. Download your code first, then try again.</p>
+        <p>Your code, cases and files are still here. Download the problem first, then try again.</p>
       </div>
       <div className="recovery-actions">
-        <button type="button" className="run" autoFocus onClick={workspace.download}><Icon name="desktop-download" />Download .cpp</button>
+        <button type="button" className="run" autoFocus onClick={() => downloadProblem(workspace)}><Icon name="save" />Download problem</button>
+        <button type="button" className="ghost" onClick={workspace.download}>Download .cpp</button>
         <button type="button" className="ghost" onClick={onRetry}>Try again</button>
       </div>
       <p>
         Trying again keeps your work and your settings. It clears the verdicts, closes the extra tabs and puts the panels back where they started.
-        If this screen comes back every time, reload the page, which clears everything.
+        If this screen comes back every time, reload the page, which clears everything, and open the file you downloaded.
       </p>
       <Report error={error} />
     </main>

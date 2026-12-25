@@ -13,6 +13,7 @@ The terminal is the one exception: `g++` and the programs it builds run on Compi
   - `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: same-origin`, so no other site's window or resource shares the page's process.
   - `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a `Permissions-Policy` that turns off the camera, microphone, location, payment and device APIs.
 - **Output in the terminal**, from g++ or a program, can contain escape sequences, as in any terminal. Hyperlinks a program prints (OSC 8) open only if they are `http:` or `https:` links, after a confirmation, in a new tab with no link back to Skeletal. xterm.js is used without its clipboard add-on, so no escape sequence can write to the clipboard, and its window-manipulation reports stay off. What the terminal answers when a program asks for a colour or a setting is dropped, so a program can't type at the prompt.
+- **Problem files are only read.** Someone can send you a problem file, so **Open** checks every field, holds it to the limits below and leaves out the rest. It puts the code in the editor and never runs it.
 - **No HTML from data.** Nothing user-supplied is inserted as HTML. Monaco's bundled DOMPurify is replaced with the npm release (`vite.config.ts`).
 - **Dependencies**, Wrangler included, are locked in `package-lock.json`, and `.npmrc` keeps their install scripts from running. `npm audit` reported no known vulnerabilities on 23 December 2026.
 
@@ -39,6 +40,7 @@ Not covered, and worth knowing:
 | Program output | 64 MB per run with **Run**, and the last 256 KB of standard error; 1 MB in the terminal, which is what Compiler Explorer keeps |
 | A terminal command | 16 KB; longer pastes are refused with a note |
 | Name of a downloaded file | 100 characters |
+| A problem file | 256 MB |
 
 ## Audit of December 2026
 

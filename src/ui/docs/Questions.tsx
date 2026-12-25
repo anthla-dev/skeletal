@@ -49,11 +49,11 @@ export function Questions() {
         <p>GCC 16 took <code>assert</code> out of <code>&lt;bits/stdc++.h&gt;</code>. Add <code>#include &lt;cassert&gt;</code>. <b>Run</b> and Codeforces don’t need it.</p>
       </Question>
       <Question id="saved" title="Is my work saved?">
-        <p>No. It lasts until you close or reload the page, and your browser asks first. <b>Download .cpp</b> keeps the code. Cases and other files you have to copy yourself.</p>
+        <p>No. It lasts until you close or reload the page, and your browser asks first. <b>Download problem</b> keeps all of it in one file, which <a href="#problem-files">Open</a> brings back.</p>
       </Question>
       <Question id="broke" title="What do I do when it says that something broke?">
         <p>
-          Press <b>Download .cpp</b> first, then <b>Try again</b>. That keeps your code, cases, files and settings, and clears the verdicts.
+          Press <b>Download problem</b> first, then <b>Try again</b>. That keeps your code, cases, files and settings, and clears the verdicts.
           The message on that screen says what went wrong, so please <a href="#report">report it</a>.
         </p>
       </Question>

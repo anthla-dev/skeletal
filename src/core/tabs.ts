@@ -2,7 +2,7 @@ import { caseOf } from './case-text';
 import { SOURCE } from './files';
 import { textOf, type Problem } from './problem';
 
-interface EditorTabs {
+export interface EditorTabs {
   open: string[];
   active: string;
 }
