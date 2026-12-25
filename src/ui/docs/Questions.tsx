@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Cpp, Topic } from './parts';
+import { MOD_KEY } from '../../services/platform';
+import { Cpp, Keys, Topic } from './parts';
 import { REPOSITORY } from './repository';
 
 const DEBUG_CODE = `#ifdef LOCAL
@@ -52,7 +53,7 @@ export function Questions() {
         <p>GCC 16 took <code>assert</code> out of <code>&lt;bits/stdc++.h&gt;</code>. Add <code>#include &lt;cassert&gt;</code>. <b>Run</b> and Codeforces don’t need it.</p>
       </Question>
       <Question id="saved" title="Is my work saved?">
-        <p>No. It lasts until you close or reload the page, and your browser asks first. <b>Download problem</b> keeps all of it in one file, which <a href="#problem-files">Open</a> brings back.</p>
+        <p>No. It lasts until you close or reload the page, and your browser asks first. <Keys>{`${MOD_KEY} + Shift + S`}</Keys> keeps all of it <a href="#problem-files">in one file</a>, which <Keys>{`${MOD_KEY} + O`}</Keys> brings back.</p>
       </Question>
       <Question id="broke" title="What do I do when it says that something broke?">
         <p>

@@ -45,7 +45,7 @@ export function Codeforces() {
       </p>
 
       <Topic id="others" title="Other languages and submitting" />
-      <p>Skeletal doesn’t do other languages, and it can’t submit for you: <b>Submit</b> copies the code and opens the page, and you paste it there.</p>
+      <p>Skeletal doesn’t do other languages, and it can’t submit for you. Paste your code on Codeforces, or upload the file from <b>Download .cpp</b>.</p>
     </>
   );
 }

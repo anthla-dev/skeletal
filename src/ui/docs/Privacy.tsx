@@ -7,7 +7,7 @@ export function Privacy() {
     <>
       <p>
         Skeletal saves nothing. Your code, cases, files and settings last until you close or reload the page, and your browser asks before it lets your work go.
-        If something on the page breaks, you get a screen that still lets you download the problem. If the whole tab crashes, nothing asks, so use <a href="#problem-files">Download problem</a> for work you want to keep.
+        If something on the page breaks, you get a screen that still lets you download the problem. If the whole tab crashes, nothing asks, so <a href="#problem-files">download the problem</a> if you want to keep it.
       </p>
       <p>Each tab is separate, so two tabs can hold two problems.</p>
 

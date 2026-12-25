@@ -362,7 +362,7 @@ describe('workspace', () => {
     const w = createWorkspace();
     w.edit({ source: 'mine' });
     const mine = w.problem.get();
-    expect(await w.openProblem(new File(['int main() {}'], 'main.cpp'))).toBe('Skeletal can’t open main.cpp. It isn’t a problem saved with Download problem.');
+    expect(await w.openProblem(new File(['int main() {}'], 'main.cpp'))).toBe('Skeletal can’t open main.cpp. It isn’t a problem downloaded from Skeletal.');
     const huge = new File([], 'huge.json');
     Object.defineProperty(huge, 'size', { value: 300 * 1024 * 1024 });
     expect(await w.openProblem(huge)).toContain('It has 300 MB, and a problem file can hold 256 MB');
@@ -416,11 +416,11 @@ describe('workspace', () => {
   });
 
   it('imports a problem as a new one, or around the code that is already there', () => {
-    const statement = { name: 'A. Sum', url: 'https://codeforces.com/contest/1/problem/A', timeLimitMs: 1000, memoryLimitMb: 512, checker: null, eps: null, ioFiles: [], samples: [{ input: '1 2', expected: '3' }] };
+    const statement = { name: 'A. Sum', timeLimitMs: 1000, memoryLimitMb: 512, checker: null, eps: null, ioFiles: [], samples: [{ input: '1 2', expected: '3' }] };
     const w = createWorkspace();
     expect([w.hasCode(), w.hasDetails()]).toEqual([false, false]);
     expect(w.importProblem(statement)).toEqual([]);
-    expect(w.problem.get()).toMatchObject({ name: 'A. Sum', url: statement.url, timeLimitMs: 1000, source: defaultTemplate(4), std: 'c++23', tests: [{ input: '1 2', expected: '3' }] });
+    expect(w.problem.get()).toMatchObject({ name: 'A. Sum', timeLimitMs: 1000, source: defaultTemplate(4), std: 'c++23', tests: [{ input: '1 2', expected: '3' }] });
     expect(w.previous.get()).toBeNull();
     expect([w.hasCode(), w.hasDetails(), w.hasWork()]).toEqual([false, true, true]);
 

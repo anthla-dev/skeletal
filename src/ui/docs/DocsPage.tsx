@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { LIMITS } from '../../core/limits';
+import { MOD_KEY } from '../../services/platform';
 import { useActiveSection } from '../hooks/useActiveSection';
 import { useHashTarget } from '../hooks/useHashTarget';
 import { Checkers } from './Checkers';
@@ -45,7 +46,7 @@ const FACTS: { title: string; text: ReactNode; href: string; more: string }[] = 
   },
   {
     title: 'Nothing is saved',
-    text: 'Your code and cases are gone once you close or reload the page. Download problem keeps them in a file. Only the terminal and Check with GCC send code anywhere.',
+    text: `Your code and cases are gone once you close or reload the page. ${MOD_KEY}+Shift+S keeps them in a file. Only the terminal and Check with GCC send code anywhere.`,
     href: '#privacy',
     more: 'Saving and privacy',
   },

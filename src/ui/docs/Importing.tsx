@@ -23,7 +23,6 @@ export function Importing() {
           <b>{checkerLabel('tokens_ci')}</b>, <b>{checkerLabel('float')}</b> or <b>{checkerLabel('interactive')}</b>, if the statement asks for it.
           If several answers are right, add a <a href="#checkers">checker</a> yourself.
         </Row>
-        <Row name="A link to the statement, and Submit">Only with the bookmark. The text of a page doesn’t say what its address is.</Row>
       </Table>
       <p>
         Pages in English and Russian both work. An interactive problem also needs your own <a href="#interactive">{INTERACTOR}</a>.

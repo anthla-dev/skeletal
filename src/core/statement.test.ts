@@ -77,7 +77,7 @@ const statement = (body: string, samples = 'Example\nInput\n1\nOutput\n2\n') =>
 describe('a statement copied from Codeforces', () => {
   it('gives its name, limits and samples, whatever else is on the page', () => {
     expect(readStatement(WATERMELON)).toEqual({
-      name: 'A. Watermelon', url: null, timeLimitMs: 1000, memoryLimitMb: 64, checker: null, eps: null, ioFiles: [],
+      name: 'A. Watermelon', timeLimitMs: 1000, memoryLimitMb: 64, checker: null, eps: null, ioFiles: [],
       samples: [{ input: '8', expected: 'YES' }, { input: '5 1\n\n  7', expected: 'NO' }],
     });
     expect(readStatement(WATERMELON.replaceAll('\n', '\r\n'))).toEqual(readStatement(WATERMELON));
@@ -120,9 +120,9 @@ describe('a problem made from a statement', () => {
   const make = (patch: object) => toProblem({ ...statement(''), ...patch }, base);
 
   it('takes what the statement says and keeps the rest', () => {
-    const { problem, notes } = make({ checker: 'float', eps: 1e-4, url: 'https://codeforces.com/contest/1/problem/C' });
+    const { problem, notes } = make({ checker: 'float', eps: 1e-4 });
     expect(problem).toEqual({
-      ...base, name: 'C. Test', url: 'https://codeforces.com/contest/1/problem/C', timeLimitMs: 2000, memoryLimitMb: 256, checker: 'float', eps: 1e-4,
+      ...base, name: 'C. Test', timeLimitMs: 2000, memoryLimitMb: 256, checker: 'float', eps: 1e-4,
       tests: [{ id: expect.any(String), input: '1', expected: '2' }],
     });
     expect(notes).toEqual([]);

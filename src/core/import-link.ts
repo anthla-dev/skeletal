@@ -1,11 +1,9 @@
-import { problemUrl } from './codeforces';
 import { isRecord } from './json';
 import { cleanSample, readStatement, type Statement } from './statement';
 
 export const IMPORT_HASH = '#import=';
 
 export interface PageContents {
-  url: string;
   text: string;
   samples: [string, string][];
 }
@@ -26,9 +24,5 @@ export function readImportHash(hash: string): Statement | null {
   const samples = (Array.isArray(page.samples) ? page.samples : [])
     .filter((pair): pair is [string, string] => Array.isArray(pair) && pair.length === 2 && pair.every((text) => typeof text === 'string'))
     .map(([input, expected]) => ({ input: cleanSample(input), expected: cleanSample(expected) }));
-  return {
-    ...statement,
-    url: typeof page.url === 'string' ? problemUrl(page.url, statement.name) : null,
-    samples: samples.length ? samples : statement.samples,
-  };
+  return samples.length ? { ...statement, samples } : statement;
 }

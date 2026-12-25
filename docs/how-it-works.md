@@ -45,18 +45,18 @@ After one visit the site opens without a connection. Two caches in the browser's
 
 ## Problem files and Undo
 
-**Download problem** writes plain JSON, `<name>.skeletal.json`, and **Open** reads it (`core/problem-file.ts`).
+Ctrl+Shift+S writes plain JSON, `<name>.skeletal.json`, and Ctrl+O reads it (`core/problem-file.ts`). Neither has a button, except on the recovery screen.
 
 - **Reading.** A file can be damaged, edited by hand or made to cause harm, so each field is checked and held to the same limits as typing. Whatever doesn't fit is left out, and the page says so. Opening a file never runs it.
 - **Versions.** The file has a `version`. Raise it only for a change that older code would misread, because older code then refuses the file. A new field needs no new version: older code ignores it.
 - **Size.** Chrome's strings end at 512 MB, so a file larger than 256 MB (`problemFileBytes`) isn't written, since it might not open again. The file is written in parts, never as one string.
-- **Undo.** New problem and Open keep what they replace in memory (`previous` in `services/workspace.ts`), so they don't ask first. There is one step of it. An empty problem doesn't take its place, so pressing New problem twice loses nothing, and neither does a file opened by mistake and left unchanged.
+- **Undo.** New problem and opening a file keep what they replace in memory (`previous` in `services/workspace.ts`), so they don't ask first. There is one step of it. An empty problem doesn't take its place, so pressing New problem twice loses nothing, and neither does a file opened by mistake and left unchanged.
 
 ## Importing a problem
 
 Codeforces lets no other site read its pages, so the page has to be brought by the visitor.
 
-- **The bookmark** (`readPage` in `services/bookmark.ts`) runs on Codeforces, as the text of a function, so it can use nothing outside of it. A bookmark can't be updated once someone has it, so it only collects: the address, the statement's text and the samples. It opens `/#import=…`, and `core/import-link.ts` reads that.
+- **The bookmark** (`readPage` in `services/bookmark.ts`) runs on Codeforces, as the text of a function, so it can use nothing outside of it. A bookmark can't be updated once someone has it, so it only collects: the statement's text and the samples. Bookmarks from before 25 December 2026 also send the address, which is ignored. It opens `/#import=…`, and `core/import-link.ts` reads that.
 - **Reading.** `core/statement.ts` finds the name, the limits, the samples and the way to compare in the text, in English or Russian. A pasted page goes through the same function.
 - **Samples.** A sample can have a line of its own that says `Input` or `Note`, which ends it early in the text. So the bookmark also sends each sample by itself.
 - **React** refuses `javascript:` links, so `ui/ImportDialog.tsx` sets the address on the element itself.

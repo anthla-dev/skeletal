@@ -33,19 +33,15 @@ test('a whole problem downloads as one file, and opens again in a page that star
     files: { in1: '7 8' },
   });
   await name(page).fill('A. Sum of Two');
-  const clicked = page.waitForEvent('download');
-  await button(page, 'Download problem').click();
-  const download = await clicked;
+  const pressed = page.waitForEvent('download');
+  await page.keyboard.press('ControlOrMeta+Shift+S');
+  const download = await pressed;
   expect(download.suggestedFilename()).toBe('A_Sum_of_Two.skeletal.json');
   const contents = await readFile(await download.path(), 'utf8');
 
-  const pressed = page.waitForEvent('download');
-  await page.keyboard.press('ControlOrMeta+Shift+S');
-  expect(await readFile(await (await pressed).path(), 'utf8')).toBe(contents);
-
   const other = await context.newPage();
   await openEditor(other);
-  await choose(other, () => button(other, 'Open').click(), 'sum.json', contents);
+  await choose(other, () => other.keyboard.press('ControlOrMeta+O'), 'sum.json', contents);
   await expect(name(other)).toHaveValue('A. Sum of Two');
   await expect(code(other)).toContainText('double a, b');
   await expect(fields(other, 2).nth(1)).toHaveValue('5');
@@ -98,8 +94,8 @@ test('New problem can be undone once, with the verdicts, the tabs and every file
 test('a file that isn’t a problem changes nothing, and Ctrl+O can open one that is', async ({ page }) => {
   const asked = answerDialogs(page, () => true);
   await openProblem(page, { source: SUM, tests: [{ input: '1 2', expected: '3' }] });
-  await choose(page, () => button(page, 'Open').click(), 'notes.json', '{"a": 1}');
-  await expect.poll(() => asked).toEqual(['Skeletal can’t open notes.json. It isn’t a problem saved with Download problem.']);
+  await choose(page, () => page.keyboard.press('ControlOrMeta+O'), 'notes.json', '{"a": 1}');
+  await expect.poll(() => asked).toEqual(['Skeletal can’t open notes.json. It isn’t a problem downloaded from Skeletal.']);
   await expect(code(page)).toContainText('double a, b');
   await expect(button(page, 'Undo')).toHaveCount(0);
 

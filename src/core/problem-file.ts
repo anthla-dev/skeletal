@@ -1,4 +1,3 @@
-import { problemUrl } from './codeforces';
 import { downloadBase, isFileName, type Files } from './files';
 import { formatBytes, normalizeNewlines, plural } from './format';
 import { isRecord } from './json';
@@ -28,7 +27,7 @@ export const tooBigToSave = (bytes: number) => (bytes <= LIMITS.problemFileBytes
 export function writeProblem(p: Problem): string[] {
   const text = JSON.stringify;
   const between = (i: number) => (i ? ',\n    ' : '\n    ');
-  const settings = { name: p.name, url: p.url, std: p.std, timeLimitMs: p.timeLimitMs, memoryLimitMb: p.memoryLimitMb, checker: p.checker, eps: p.eps, source: p.source };
+  const settings = { name: p.name, std: p.std, timeLimitMs: p.timeLimitMs, memoryLimitMb: p.memoryLimitMb, checker: p.checker, eps: p.eps, source: p.source };
   return [
     `{\n  "kind": ${text(KIND)},\n  "version": ${VERSION},\n`,
     ...Object.entries(settings).map(([key, value]) => `  ${text(key)}: ${text(value)},\n`),
@@ -60,7 +59,7 @@ function describe({ cases, files, texts, settings }: Dropped): string | null {
 
 export function readProblem(contents: string, fresh: Problem): Opened {
   const data = parse(contents);
-  if (!isRecord(data) || data.kind !== KIND) return { error: 'It isn’t a problem saved with Download problem.' };
+  if (!isRecord(data) || data.kind !== KIND) return { error: 'It isn’t a problem downloaded from Skeletal.' };
   if (typeof data.version !== 'number') return { error: 'It is damaged: it doesn’t say which version of Skeletal saved it.' };
   if (data.version > VERSION) return { error: 'A newer version of Skeletal saved it. Reload the page to get that version, then open the file again.' };
 
@@ -102,10 +101,8 @@ export function readProblem(contents: string, fresh: Problem): Opened {
     room -= files[name].length;
   }
 
-  const name = cut(setting(data.name, isText, fresh.name), LIMITS.nameChars);
   const problem: Problem = {
-    name,
-    url: isText(data.url) ? problemUrl(data.url, name) : null,
+    name: cut(setting(data.name, isText, fresh.name), LIMITS.nameChars),
     std: setting(data.std, isStandard, fresh.std),
     timeLimitMs: number(data.timeLimitMs, LIMITS.minTimeMs, LIMITS.maxTimeMs, fresh.timeLimitMs),
     memoryLimitMb: number(data.memoryLimitMb, LIMITS.minMemoryMb, LIMITS.maxMemoryMb, fresh.memoryLimitMb),

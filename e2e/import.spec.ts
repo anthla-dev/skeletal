@@ -46,7 +46,6 @@ test('a bookmark brings a problem into a new tab, which forgets the link and run
   await expect(fields(tab, 1).nth(1)).toHaveValue('YES');
   await expect(fields(tab, 2).nth(0)).toHaveValue('3\n\n  a < b\n7');
   await expect(tab.getByRole('region', { name: 'Case 3', exact: true })).toHaveCount(0);
-  await expect(tab.getByRole('link', { name: 'Statement' })).toHaveAttribute('href', `${CONTEST}/problem/A`);
   await expect(tab.locator('.status-bar')).toContainText('Not run yet');
   expect(tab.url()).toBe(page.url());
   await tab.getByRole('button', { name: 'Settings' }).click();
@@ -59,7 +58,6 @@ test('a bookmark brings a problem into a new tab, which forgets the link and run
   await all.evaluate(() => scrollTo(0, document.body.scrollHeight));
   const second = await clickBookmark(all, address);
   await expect(name(second)).toHaveValue('B. Second', { timeout: 60_000 });
-  await expect(second.getByRole('link', { name: 'Statement' })).toHaveAttribute('href', `${CONTEST}/problem/B`);
 });
 
 test('a copied page is imported as it is pasted, and Undo brings back what was there', async ({ page, context }) => {
@@ -102,42 +100,13 @@ test('a copied page is imported as it is pasted, and Undo brings back what was t
   await expect(code(page)).toContainText('return 42');
 });
 
-test('Submit copies the code and opens the submit page, after a warning about files of your own', async ({ page, context }) => {
-  const link = `/#import=${encodeURIComponent(JSON.stringify({ url: `${CONTEST}/problem/A`, text: 'A. Sum\ntime limit per test\n1 second\nExample\nInput\n1\nOutput\n1\n', samples: [] }))}`;
-  await page.goto(link);
+test('a bookmark from before still works, although it also sends the address', async ({ page }) => {
+  const contents = { url: `${CONTEST}/problem/A`, text: 'A. Sum\ntime limit per test\n1 second\nExample\nInput\n1\nOutput\n1\n', samples: [['1 2', '3']] };
+  await page.goto(`/#import=${encodeURIComponent(JSON.stringify(contents))}`);
   await expect(name(page)).toHaveValue('A. Sum', { timeout: 60_000 });
-  const asked: string[] = [];
-  page.on('dialog', (question) => {
-    asked.push(question.message());
-    void (asked.length === 1 ? question.dismiss() : question.accept());
-  });
-  const submit = page.locator('.titlebar').getByRole('button', { name: 'Submit' });
-
-  await pasteCode(page, '#include "in1"\nint main() { return 7; }');
-  await page.getByRole('button', { name: 'New file' }).click();
-  await submit.click();
-  expect(asked).toEqual([expect.stringContaining('main.cpp includes in1')]);
-  expect(context.pages()).toHaveLength(1);
-
-  const opened = context.waitForEvent('page');
-  await submit.click();
-  expect(asked).toHaveLength(2);
-  await expect(await opened).toHaveURL(`${CONTEST}/submit/A`);
-  await page.bringToFront();
-  await fields(page, 1).nth(1).fill('');
-  await fields(page, 1).nth(1).press('ControlOrMeta+V');
-  await expect(fields(page, 1).nth(1)).toHaveValue('#include "in1"\nint main() { return 7; }');
-
-  await page.evaluate(() => {
-    Object.defineProperty(navigator.clipboard, 'writeText', { value: () => Promise.reject(new Error('denied')) });
-    window.open = () => {
-      document.title = 'opened a page';
-      return null;
-    };
-  });
-  await submit.click();
-  await expect.poll(() => asked.at(-1)).toContain(`${CONTEST}/submit/A`);
-  await expect(page).not.toHaveTitle('opened a page');
+  await expect(fields(page, 1).nth(0)).toHaveValue('1 2');
+  await expect(fields(page, 1).nth(1)).toHaveValue('3');
+  expect(new URL(page.url()).hash).toBe('');
 });
 
 test('a link that holds no problem says so and changes nothing', async ({ page }) => {
