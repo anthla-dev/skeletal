@@ -1,14 +1,13 @@
 import { SOURCE } from '../core/files';
 import type { Problem } from '../core/problem';
 import { clangArgs } from '../core/toolchain';
-import { compile, isLoaded } from './compiler';
+import { compile, filesFor, isLoaded } from './compiler';
 
-const FOLDER = `${import.meta.env.BASE_URL}clang/${__CLANG_VERSION__}/`;
 const LONGEST_WAIT_MS = 2000;
 
 async function isCached(file: string): Promise<boolean> {
   try {
-    const res = await fetch(FOLDER + file, { cache: 'only-if-cached', mode: 'same-origin' });
+    const res = await fetch(file, { cache: 'only-if-cached', mode: 'same-origin' });
     await res.body?.cancel();
     return res.ok;
   } catch {
@@ -39,8 +38,7 @@ const idle = () => new Promise<void>((resolve) => {
 export async function startEarly(current: () => Problem) {
   await seen();
   await idle();
-  const headers = __PCH__.files[current().std];
-  if (!headers || !(await areCached(['llvm.core.wasm.bin', 'llvm-resources.tar.bin', `${headers}.bin`])) || isLoaded()) return;
+  if (!(await areCached(filesFor(current().std))) || isLoaded()) return;
   const { source, files, std, memoryLimitMb } = current();
   await compile(source, clangArgs(memoryLimitMb, std), SOURCE, files).result;
 }

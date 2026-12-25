@@ -6,6 +6,7 @@ const fake = vi.hoisted(() => ({ compiled: [] as string[], loaded: false }));
 
 vi.mock('./compiler', () => ({
   isLoaded: () => fake.loaded,
+  filesFor: (std: string) => ['compiler.bin', 'resources.bin', `${std}.bin`],
   compile: (source: string) => {
     fake.compiled.push(source);
     return { result: Promise.resolve(null), cancel: () => {} };
@@ -39,7 +40,7 @@ describe('starting the compiler early', () => {
   it('builds the code that is open, if the browser already has the compiler', async () => {
     await startEarly(() => problem);
     expect(fake.compiled).toEqual([problem.source]);
-    expect(asked).toHaveLength(3);
+    expect(asked.map(([file]) => file)).toEqual(['compiler.bin', 'resources.bin', `${problem.std}.bin`]);
   });
 
   it('downloads nothing, and stops asking at the first file that is missing', async () => {
