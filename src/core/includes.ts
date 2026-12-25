@@ -29,6 +29,12 @@ export function sameFiles(a: Files, b: Files): boolean {
   return names.length === Object.keys(b).length && names.every((name) => a[name] === fileText(b, name));
 }
 
+const TESTLIB = /^[ \t]*#[ \t]*include[ \t]*[<"](?:\.\/)?testlib\.h[>"]/m;
+
+export const includesTestlib = (source: string, files: Files) => [source, ...Object.values(files)].some((text) => TESTLIB.test(text));
+
+export const needsTestlib = (source: string, files: Files) => fileText(files, 'testlib.h') === undefined && includesTestlib(source, files);
+
 export const codeOf = ({ source, std, files }: Problem): Code => ({ source, std, files: includedFiles(source, files) });
 
 export const sameCode = (a: Code | null, b: Code | null) =>

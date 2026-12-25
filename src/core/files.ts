@@ -6,6 +6,8 @@ export const SOURCE = 'main.cpp';
 
 export const INTERACTOR = 'interactor.cpp';
 
+export const CHECKER = 'checker.cpp';
+
 export const GENERATOR = 'gen.cpp';
 
 export const BRUTE = 'brute.cpp';

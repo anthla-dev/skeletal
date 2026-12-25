@@ -15,6 +15,7 @@ const COMPARISONS: Record<Checker, ReactNode> = {
   float: <>Numbers may be off by the tolerance, as an absolute or a relative error. It starts at {DEFAULT_SETTINGS.eps.toFixed(6)}. Everything else must match.</>,
   lines: 'Every line matches, apart from spaces at the end of a line and empty lines at the end.',
   exact: 'The output is identical, down to the last space and newline.',
+  custom: <>Your own checker accepts it. Use this when a problem has many right answers. See <a href="#checkers">Checkers</a>.</>,
   interactive: <>Your own interactor accepts it. See <a href="#interactive">Interactive problems</a>.</>,
 };
 
@@ -67,7 +68,7 @@ export function Verdicts() {
       <figure className="docs-specimen">
         <div inert>
           <CaseCard ref={null} index={0} test={{ id: 'example', input: INPUT, expected: EXPECTED }} state={wrongAnswer()} canRemove={false}
-            interactive={false} onChange={ignore} onOpen={ignore} onRemove={ignore} onRun={ignore} onUseOutput={ignore} />
+            checker="tokens" onChange={ignore} onOpen={ignore} onRemove={ignore} onRun={ignore} onUseOutput={ignore} />
         </div>
         <figcaption>A wrong answer. The sentence names the first difference, and the table shows the lines around it.</figcaption>
       </figure>

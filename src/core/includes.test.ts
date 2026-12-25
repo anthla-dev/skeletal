@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { codeOf, includedFiles, sameCode, sameFiles } from './includes';
+import { codeOf, includedFiles, sameCode, sameFiles, needsTestlib } from './includes';
 import { freshProblem } from './problem';
 
 describe('the files a program includes', () => {
@@ -11,6 +11,14 @@ describe('the files a program includes', () => {
 
   it('never include a name that only objects have', () => {
     expect(includedFiles('#include "constructor"\n#include "toString"\n', {})).toEqual({});
+  });
+
+  it('can call for testlib.h, in any of them, unless the problem has its own', () => {
+    expect(needsTestlib('#include "testlib.h"\n', {})).toBe(true);
+    expect(needsTestlib('  # include <testlib.h>\n', {})).toBe(true);
+    expect(needsTestlib('#include "a.h"\n', { 'a.h': '#include "./testlib.h"\n' })).toBe(true);
+    expect(needsTestlib('#include "testlib.h"\n', { 'testlib.h': '' })).toBe(false);
+    expect(needsTestlib('// #include "testlib.h"\n#include "mytestlib.h"\n', {})).toBe(false);
   });
 
   it('are the same only with the same names and text, in any order', () => {

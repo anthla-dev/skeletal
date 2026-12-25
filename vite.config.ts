@@ -19,6 +19,8 @@ const inChromium = {
 const clangdVersion = JSON.parse(readFileSync('node_modules/@decompme/clangd-wasm-core/package.json', 'utf8')).version;
 const pchManifest = join('public', 'clang', clangVersion, 'pch.json');
 const pch = existsSync(pchManifest) ? JSON.parse(readFileSync(pchManifest, 'utf8')) : { files: {}, runtime: '' };
+const headersManifest = join('public', 'clang', clangVersion, 'headers.json');
+const headers = existsSync(headersManifest) ? JSON.parse(readFileSync(headersManifest, 'utf8')) : {};
 
 const npmDomPurify = resolve('node_modules/dompurify/dist/purify.es.mjs');
 const useNpmDomPurify = {
@@ -39,7 +41,7 @@ const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-E
 export default defineConfig({
   plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react()],
   optimizeDeps: { include: ['react', 'react-dom/client'], rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
-  define: { __CLANG_VERSION__: JSON.stringify(clangVersion), __CLANGD_VERSION__: JSON.stringify(clangdVersion), __PCH__: JSON.stringify(pch) },
+  define: { __CLANG_VERSION__: JSON.stringify(clangVersion), __CLANGD_VERSION__: JSON.stringify(clangdVersion), __PCH__: JSON.stringify(pch), __HEADERS__: JSON.stringify(headers) },
   worker: { format: 'es' },
   server: { port: 5173, headers: isolation },
   preview: { headers: siteHeaders() },

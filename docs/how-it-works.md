@@ -66,6 +66,14 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
 - **Recursion depth.** Where the browser has JSPI (`WebAssembly.promising`), the program runs on a stack of its own. That raised the limit from about 7,000 simple calls to about 13,000.
 - **Buffering.** Standard output looks like a file to the program, so the C library buffers it as it would under a judge.
 
+## Checkers and testlib.h
+
+After each case, `checker.cpp` runs in a worker of its own on `input.txt`, `output.txt` and `answer.txt`, and `core/decision.ts` reads its exit code as `testlib.h` means it. An interactor gets the same files and arguments, and can write `output.txt`, which `registerInteraction` insists on. The checker gets 1 GB of memory and 30 s, whatever the problem's limits are, because it isn't the program being judged.
+
+`scripts/prepare-headers.mjs` downloads `testlib.h` from one fixed commit when the site is built, checks its SHA-256 and changes four places in it: two `try` blocks and one `throw`, since exceptions are off, and `PC_BASE_EXIT_CODE`, so that part of the points can't look like another result. If a new version has nothing to change there, the build fails. The compiler gets the file only when code includes it, and a file named `testlib.h` in the problem comes first.
+
+`testlib.h` is slow to compile: a checker took 17 s without a precompiled header, and 10 s with one. Code that starts with `testlib.h` uses the precompiled `<bits/stdc++.h>`, which has all the headers it includes. It also skips Clang's own optimization passes (`quickBuild` in `core/toolchain.ts`), because the linker runs them again on the parts that are used. That takes 6 s, and the program is kept for later runs.
+
 ## Interactive problems
 
 `main.cpp` and the interactor run at the same time, joined by two 64 KB ring buffers in shared memory (`core/pipe.ts`). A program that reads from an empty pipe or writes to a full one sleeps in `Atomics.wait`. Every 100 ms the page checks whether both are asleep and nothing has moved; if so, the case gets Idleness limit exceeded.

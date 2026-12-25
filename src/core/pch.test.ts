@@ -1,42 +1,48 @@
 import { describe, expect, it } from 'vitest';
-import { isPchError, pchStandard, startsWithBitsInclude, withPch } from './pch';
+import { isPchError, pchStandard, startsWithStandardHeaders, withPch } from './pch';
 import { checkArgs, clangArgs } from './toolchain';
 
 const STANDARDS = new Set(['c++20', 'c++23']);
 const SOLUTION = '#include <bits/stdc++.h>\nusing namespace std;\nint main() {}\n';
 
-describe('startsWithBitsInclude', () => {
+describe('startsWithStandardHeaders', () => {
   it('accepts the include after blank lines, comments and a byte order mark', () => {
-    expect(startsWithBitsInclude(SOLUTION)).toBe(true);
-    expect(startsWithBitsInclude('\uFEFF\n\n  // A. Watermelon\n/* author */\n#  include<bits/stdc++.h>\n')).toBe(true);
-    expect(startsWithBitsInclude('#include <bits/stdc++.h> // everything\n')).toBe(true);
+    expect(startsWithStandardHeaders(SOLUTION)).toBe(true);
+    expect(startsWithStandardHeaders('\uFEFF\n\n  // A. Watermelon\n/* author */\n#  include<bits/stdc++.h>\n')).toBe(true);
+    expect(startsWithStandardHeaders('#include <bits/stdc++.h> // everything\n')).toBe(true);
+  });
+
+  it('accepts testlib.h, which includes the same headers itself', () => {
+    expect(startsWithStandardHeaders('#include "testlib.h"\nusing namespace std;\n')).toBe(true);
+    expect(startsWithStandardHeaders('// checker\n#include <testlib.h>\n')).toBe(true);
+    expect(startsWithStandardHeaders('#include "mytestlib.h"\n')).toBe(false);
   });
 
   it('refuses anything that could change what the header means', () => {
-    expect(startsWithBitsInclude('#define _GLIBCXX_DEBUG\n#include <bits/stdc++.h>\n')).toBe(false);
-    expect(startsWithBitsInclude('#pragma GCC optimize("O3")\n#include <bits/stdc++.h>\n')).toBe(false);
-    expect(startsWithBitsInclude('#include <iostream>\n#include <bits/stdc++.h>\n')).toBe(false);
-    expect(startsWithBitsInclude('#include "bits/stdc++.h"\n')).toBe(false);
-    expect(startsWithBitsInclude('int x;\n')).toBe(false);
-    expect(startsWithBitsInclude('')).toBe(false);
+    expect(startsWithStandardHeaders('#define _GLIBCXX_DEBUG\n#include <bits/stdc++.h>\n')).toBe(false);
+    expect(startsWithStandardHeaders('#pragma GCC optimize("O3")\n#include <bits/stdc++.h>\n')).toBe(false);
+    expect(startsWithStandardHeaders('#include <iostream>\n#include <bits/stdc++.h>\n')).toBe(false);
+    expect(startsWithStandardHeaders('#include "bits/stdc++.h"\n')).toBe(false);
+    expect(startsWithStandardHeaders('int x;\n')).toBe(false);
+    expect(startsWithStandardHeaders('')).toBe(false);
   });
 
   it('knows that a backslash at the end of a line comment hides the next line', () => {
-    expect(startsWithBitsInclude('// note \\\n#include <bits/stdc++.h>\n')).toBe(false);
-    expect(startsWithBitsInclude('// note \\  \r\n#include <bits/stdc++.h>\n')).toBe(false);
-    expect(startsWithBitsInclude('/* a \\\n b */\n#include <bits/stdc++.h>\n')).toBe(true);
+    expect(startsWithStandardHeaders('// note \\\n#include <bits/stdc++.h>\n')).toBe(false);
+    expect(startsWithStandardHeaders('// note \\  \r\n#include <bits/stdc++.h>\n')).toBe(false);
+    expect(startsWithStandardHeaders('/* a \\\n b */\n#include <bits/stdc++.h>\n')).toBe(true);
   });
 
   it('refuses an unfinished block comment', () => {
-    expect(startsWithBitsInclude('/* #include <bits/stdc++.h>\n')).toBe(false);
+    expect(startsWithStandardHeaders('/* #include <bits/stdc++.h>\n')).toBe(false);
   });
 
   it('stays fast on hostile input', () => {
     const started = performance.now();
-    startsWithBitsInclude(`${'/* x */ '.repeat(200_000)}int`);
-    startsWithBitsInclude(`${'//'.repeat(500_000)}\n`);
-    startsWithBitsInclude(`/*${'*'.repeat(1_000_000)}`);
-    startsWithBitsInclude(' '.repeat(2_000_000));
+    startsWithStandardHeaders(`${'/* x */ '.repeat(200_000)}int`);
+    startsWithStandardHeaders(`${'//'.repeat(500_000)}\n`);
+    startsWithStandardHeaders(`/*${'*'.repeat(1_000_000)}`);
+    startsWithStandardHeaders(' '.repeat(2_000_000));
     expect(performance.now() - started).toBeLessThan(1500);
   });
 });

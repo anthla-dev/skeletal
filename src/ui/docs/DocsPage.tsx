@@ -2,6 +2,7 @@ import type { MouseEvent, ReactNode } from 'react';
 import { LIMITS } from '../../core/limits';
 import { useActiveSection } from '../hooks/useActiveSection';
 import { useHashTarget } from '../hooks/useHashTarget';
+import { Checkers } from './Checkers';
 import { Codeforces } from './Codeforces';
 import { Editing } from './Editing';
 import { Interactive } from './Interactive';
@@ -21,6 +22,7 @@ const SECTIONS = [
   { id: 'speed', tab: 'Speed', title: 'Speed', Body: Speed },
   { id: 'limits', tab: 'Limits', title: 'Limits', Body: Limits },
   { id: 'stress', tab: 'Stress tests', title: 'Stress tests', Body: Stress },
+  { id: 'checkers', tab: 'Checkers', title: 'Checkers', Body: Checkers },
   { id: 'interactive', tab: 'Interactive', title: 'Interactive problems', Body: Interactive },
   { id: 'terminal', tab: 'Terminal', title: 'The terminal', Body: Terminal },
   { id: 'editor', tab: 'Editor', title: 'The editor', Body: Editing },

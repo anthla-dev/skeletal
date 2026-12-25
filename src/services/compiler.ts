@@ -1,9 +1,9 @@
 import { SOURCE, type Files } from '../core/files';
-import { includedFiles } from '../core/includes';
+import { includedFiles, includesTestlib } from '../core/includes';
 import { pchStandard } from '../core/pch';
 import type { Problem } from '../core/problem';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
-import { clangArgs } from '../core/toolchain';
+import { clangArgs, quickBuild } from '../core/toolchain';
 import { Stopped, cancel, newControl, type Control } from './control';
 
 interface Compiled {
@@ -126,7 +126,9 @@ export function compile(source: string, args: string[], name = SOURCE, files: Fi
   const control = newControl();
   builds++;
   if (checking?.slow) cancel(checking.control);
-  const result = queue.then(() => compileNow(control, source, includedFiles(source, files), args, name));
+  const included = includedFiles(source, files);
+  const flags = includesTestlib(source, included) ? quickBuild(args) : args;
+  const result = queue.then(() => compileNow(control, source, included, flags, name));
   queue = result.catch(() => undefined);
   return { result, cancel: () => cancel(control) };
 }

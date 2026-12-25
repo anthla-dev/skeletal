@@ -41,6 +41,9 @@ export function Stress() {
         {GENERATOR} gets the round number as <code>argv[1]</code>. Use it as the seed, as above, or every round gets the same input.
         Keep inputs small: a short one is easier to follow by hand, and {formatBytes(LIMITS.stressInputBytes)} is the most it can print.
       </p>
+      <p>
+        If a problem has many right answers, add a <a href="#checkers">checker</a>, or every round that finds another one counts as wrong.
+      </p>
       <p>If there is no room for another case, the input goes in a file named <code>stress-in</code>.</p>
     </>
   );

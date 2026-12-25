@@ -3,7 +3,7 @@ import { SOURCE, fileRoom, fileText, hasFile, nameProblem, type Files } from './
 import { LIMITS } from './limits';
 
 export type Standard = 'c++20' | 'c++23';
-export type Checker = 'tokens' | 'tokens_ci' | 'float' | 'lines' | 'exact' | 'interactive';
+export type Checker = 'tokens' | 'tokens_ci' | 'float' | 'lines' | 'exact' | 'custom' | 'interactive';
 
 export const STANDARDS: readonly { id: Standard; label: string }[] = [
   { id: 'c++23', label: 'C++23' },
@@ -16,6 +16,7 @@ export const CHECKERS: readonly { id: Checker; label: string }[] = [
   { id: 'float', label: 'Numbers with tolerance' },
   { id: 'lines', label: 'Lines, ignore trailing spaces' },
   { id: 'exact', label: 'Exact' },
+  { id: 'custom', label: 'Any right answer, with checker.cpp' },
   { id: 'interactive', label: 'Interactive, with interactor.cpp' },
 ];
 
