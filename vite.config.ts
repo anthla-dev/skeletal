@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { bitsetHeader } from './scripts/bitset';
 import { offlineSite } from './scripts/offline';
 import { siteHeaders } from './scripts/site-headers';
+import { zstdDecoder } from './scripts/zstd';
 
 const clangVersion = JSON.parse(readFileSync('node_modules/@yowasp/clang/package.json', 'utf8')).version;
 const inChromium = {
@@ -49,6 +50,7 @@ export default defineConfig({
     __PCH__: JSON.stringify(pch),
     __HEADERS__: JSON.stringify(headers),
     __BITSET_H__: JSON.stringify(bitsetHeader()),
+    __ZSTD__: JSON.stringify(zstdDecoder()),
   },
   worker: { format: 'es' },
   server: { port: 5173, headers: isolation },

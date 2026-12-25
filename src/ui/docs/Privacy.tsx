@@ -13,7 +13,7 @@ export function Privacy() {
 
       <Topic id="offline" title="What stays in your browser" />
       <p>
-        Only the site’s own files, never anything of yours. They take about 140 MB, and clangd adds 80 MB. That way you don’t download the 47 MB compiler on every visit, and Skeletal opens without a connection.
+        Only the site’s own files, never anything of yours. They take about 140 MB, and clangd adds 80 MB. That way you don’t download the 34 MB compiler on every visit, and Skeletal opens without a connection.
         To remove them, delete the data for this site in your browser’s settings.
       </p>
       <p>

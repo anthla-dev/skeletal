@@ -35,7 +35,7 @@ export function Questions() {
         <p>Not from <b>Run</b>, which works inside your browser. The terminal is different: it sends what you compile to Compiler Explorer. See <a href="#sent">what leaves your computer</a>.</p>
       </Question>
       <Question id="slow-start" title="Why is the first run so slow?">
-        <p>It downloads the C++ compiler, about 47 MB. Your browser keeps it, so later runs start in <a href="#waiting">a second or two</a>.</p>
+        <p>It downloads the C++ compiler, about 34 MB. Your browser keeps it, so later runs start in <a href="#waiting">a second or two</a>.</p>
       </Question>
       <Question id="connection" title="Does it work without internet?">
         <p>Yes, once you’ve run something. Only the terminal needs a connection. See <a href="#offline">what stays in your browser</a>.</p>

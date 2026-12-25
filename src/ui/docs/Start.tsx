@@ -12,7 +12,7 @@ export function Start() {
           <b>Add the samples.</b> <a href="#import">Import</a> brings them from Codeforces. Or paste one into <b>Input</b> and its answer into <b>Expected output</b>,
           and press <b>Add case</b> for the next, up to {LIMITS.maxCases}.
         </li>
-        <li><b>Press Run all cases.</b> The first run also downloads the compiler, about 47 MB. Your browser keeps it for next time.</li>
+        <li><b>Press Run all cases.</b> The first run also downloads the compiler, about 34 MB. Your browser keeps it for next time.</li>
         <li>
           <b>Submit</b> when every case passes. For an <a href="#import">imported problem</a>, <b>Submit</b> copies your code and opens the right page on Codeforces, where you paste it.
           For any other, press <b>Download .cpp</b> and submit that file.

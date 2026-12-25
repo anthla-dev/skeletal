@@ -27,6 +27,8 @@ You need Node.js 22.19 or newer and a free Cloudflare account.
    npm run deploy
    ```
 
+   Outside of GitHub, the compiler is packed quickly instead of tightly. Set `CI=1` for the first build to get the smaller files that GitHub makes.
+
 To try a change online without touching the live site, upload a preview:
 
 ```bash

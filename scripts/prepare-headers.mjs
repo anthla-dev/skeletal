@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { pack } from './pack.ts';
 
 const clang = JSON.parse(readFileSync(join('node_modules', '@yowasp', 'clang', 'package.json'), 'utf8')).version;
 const out = join('public', 'clang', clang);
@@ -58,8 +58,7 @@ for (const [name, { url, sha256: expected, edits }] of Object.entries(HEADERS)) 
       if (!from.test(text)) throw new Error(`${name} has nothing that matches ${from}`);
       text = text.replace(from, to);
     }
-    writeFileSync(`${target}.tmp`, gzipSync(text, { level: 9 }));
-    renameSync(`${target}.tmp`, target);
+    await pack(target, text);
   }
   for (const old of readdirSync(out)) if (old.startsWith(`${base}-`) && old !== `${files[name]}.bin`) rmSync(join(out, old));
 }

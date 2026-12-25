@@ -1,4 +1,5 @@
 import { TOOLS_CACHE } from '../core/kept-files';
+import { unzstd } from './zstd';
 
 const realFetch = globalThis.fetch.bind(globalThis);
 
@@ -15,19 +16,24 @@ async function openTools(): Promise<Cache | null> {
   }
 }
 
+function unpacker(start: Uint8Array): TransformStream<Uint8Array, Uint8Array> {
+  if (start[0] === 0x28 && start[1] === 0xb5 && start[2] === 0x2f && start[3] === 0xfd) return unzstd(__ZSTD__);
+  if (start[0] === 0x1f && start[1] === 0x8b) return new DecompressionStream('gzip') as TransformStream<Uint8Array, Uint8Array>;
+  return new TransformStream();
+}
+
 async function download(url: string, headers: Record<string, string>, init?: RequestInit): Promise<Response> {
   const res = await realFetch(`${url}.bin`, init).catch(() => null);
   if (!res) throw new Error('couldn’t download the compiler. Check your connection, then try again.');
   if (!res.ok || !res.body) throw new Error(`could not download ${url}.bin (HTTP ${res.status})`);
   const reader = res.body.getReader();
   const first = await reader.read();
-  const gz = !first.done && first.value[0] === 0x1f && first.value[1] === 0x8b;
   const raw = new ReadableStream<Uint8Array>({
     start(c) { if (!first.done) c.enqueue(first.value); },
     async pull(c) { const r = await reader.read(); if (r.done) c.close(); else c.enqueue(r.value); },
     cancel: (why) => reader.cancel(why),
   });
-  return new Response(gz ? (raw.pipeThrough(new DecompressionStream('gzip') as never) as ReadableStream) : raw, { headers });
+  return new Response(raw.pipeThrough(unpacker(first.value ?? new Uint8Array(0))) as ReadableStream, { headers });
 }
 
 export async function unpack<T>(url: string, read: (file: Response) => Promise<T>, headers: Record<string, string> = {}, init?: RequestInit): Promise<T> {

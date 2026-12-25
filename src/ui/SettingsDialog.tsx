@@ -186,7 +186,7 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
               onChange={(e) => onPrefsChange({ clangd: e.target.checked })} />
             Code intelligence with clangd: completions, hover and go to definition
           </label>
-          {prefs.clangd && <p className="settings-note">Downloads 22 MB the first time. clangd then takes about 20 s to read the standard headers, and runs are slower until it has settled, about 15 s after that.</p>}
+          {prefs.clangd && <p className="settings-note">Downloads 14 MB the first time. clangd then takes about 20 s to read the standard headers, and runs are slower until it has settled, about 15 s after that.</p>}
           <div className="fields">
             <span className="field-label" id="set-tab-label">Tab size</span>
             <div className="choices" role="radiogroup" aria-labelledby="set-tab-label">
