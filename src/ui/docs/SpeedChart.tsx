@@ -1,5 +1,5 @@
 import { LIMITS } from '../../core/limits';
-import { TIMINGS, ratio, times } from './speed';
+import { TIMINGS, ratio, times } from './timings';
 import { Table } from './parts';
 
 const SCALE = LIMITS.timeAllowance * 1.12;

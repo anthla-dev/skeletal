@@ -20,6 +20,8 @@ export const test = base.extend<{ policyHolds: void }>({
   }, { auto: true }],
 });
 
+export const TO_THE_END = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End';
+
 export const editorTab = (page: Page, name: string) =>
   page.getByRole('tablist', { name: 'Open files' }).getByRole('tab').filter({ has: page.getByText(name, { exact: true }) });
 

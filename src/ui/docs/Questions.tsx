@@ -61,7 +61,10 @@ export function Questions() {
         </p>
       </Question>
       <Question id="browsers" title="Which browsers does it work in?">
-        <p>It is tested in Chrome and Firefox. Safari hasn’t been tested. The editor is made for a computer screen, not a phone.</p>
+        <p>
+          Recent versions of Chrome, Edge, Firefox and Safari. Every change is tested in Chrome, Firefox and WebKit, the engine inside Safari.
+          In a version from before autumn 2026, <a href="#codeforces">recursion can’t go as deep</a>. The editor is made for a computer screen, not a phone.
+        </p>
       </Question>
       <Question id="how" title="How can a browser run C++?">
         <p>
