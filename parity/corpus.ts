@@ -52,6 +52,7 @@ export const CORPUS: Program[] = [
   plain('pb-ds-hash'),
   plain('pb-ds-heaps'),
   plain('pb-ds-trie'),
+  plain('pb-ds-exceptions'),
   plain('mt19937'),
   plain('unordered'),
   plain('language', '6'),

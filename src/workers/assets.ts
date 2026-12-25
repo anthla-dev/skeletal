@@ -68,4 +68,4 @@ export const unpackBytes = (url: string, init?: RequestInit) => unpack(url, read
 
 export type Folder = { [name: string]: Folder | string };
 
-export const pbdsHeaders = () => unpack(`${CLANG_FILES}${__HEADERS__.pb_ds}`, (file): Promise<Folder> => file.json());
+export const pbdsHeaders = () => unpack(`${CLANG_FILES}${__HEADERS__['pb_ds.json']}`, (file): Promise<Folder> => file.json());

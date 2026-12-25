@@ -83,13 +83,13 @@ for (const [name, { url, sha256: expected, edits }] of Object.entries(HEADERS)) 
 }
 
 const standIns = readFolder(STAND_INS);
-files.pb_ds = `pb_ds-${sha256(JSON.stringify([GCC_14_2, standIns])).slice(0, 16)}.json`;
-const bundle = join(out, `${files.pb_ds}.bin`);
+files['pb_ds.json'] = `pb_ds-${sha256(JSON.stringify([GCC_14_2, standIns])).slice(0, 16)}.json`;
+const bundle = join(out, `${files['pb_ds.json']}.bin`);
 if (!existsSync(bundle)) {
   const { ext, licenses } = await downloadPbds();
   await pack(bundle, JSON.stringify({ ...standIns, ext: { ...ext, ...standIns.ext }, ...licenses }));
 }
-dropOlder('pb_ds', files.pb_ds);
+dropOlder('pb_ds', files['pb_ds.json']);
 
 writeFileSync(join(out, 'headers.json'), JSON.stringify(files));
 console.log(`headers ready in ${out}: ${Object.keys(files).join(', ')}`);

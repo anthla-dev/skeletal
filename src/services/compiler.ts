@@ -1,6 +1,6 @@
 import { runsExceptions, usesExceptions } from '../core/exceptions';
 import { SOURCE, type Files } from '../core/files';
-import { includedFiles, includesTestlib, type Code } from '../core/includes';
+import { includedFiles, includesPbds, includesTestlib, type Code } from '../core/includes';
 import { headersFor, precompiledFor } from '../core/pch';
 import type { Problem } from '../core/problem';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
@@ -45,7 +45,11 @@ export const isLoaded = () => worker !== null;
 
 export function filesFor({ source, std, files }: Code): string[] {
   const exceptions = usesExceptions(source, files);
-  const needed = ['llvm.core.wasm', 'llvm-resources.tar', __PCH__.files[headersFor(std, exceptions)], ...Object.values(__LIBRARIES__[exceptions ? 'exceptions' : 'plain'])];
+  const needed = [
+    'llvm.core.wasm', 'llvm-resources.tar', __PCH__.files[headersFor(std, exceptions)],
+    ...Object.values(__LIBRARIES__[exceptions ? 'exceptions' : 'plain']),
+    ...(includesPbds(source, files) ? [__HEADERS__['pb_ds.json']] : []),
+  ];
   return needed.flatMap((file) => (file ? [`${import.meta.env.BASE_URL}clang/${__CLANG_VERSION__}/${file}`] : []));
 }
 

@@ -214,6 +214,15 @@
       }
     ]
   },
+  "pb-ds-exceptions c++23": {
+    "gcc": "14.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "join_error 10 10\n5 5\n10 0 6\ntree: no more copies, 0 left behind\ntree: no more copies, 0 left behind\ntree: no more copies, 0 left behind\ntree 40 40\ncc_hash_table: no more copies, 0 left behind\ncc_hash_table: no more copies, 0 left behind\ncc_hash_table: no more copies, 0 left behind\ncc_hash_table 40 40\npairing heap: no more copies, 0 left behind\npairing heap: no more copies, 0 left behind\npairing heap: no more copies, 0 left behind\npairing heap 40 40\nbinary heap: no more copies, 0 left behind\nbinary heap: no more copies, 0 left behind\nbinary heap: no more copies, 0 left behind\nbinary heap 40 40\n0 alive\n"
+      }
+    ]
+  },
   "mt19937 c++23": {
     "gcc": "14.2.0",
     "runs": [

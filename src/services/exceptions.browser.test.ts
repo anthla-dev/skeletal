@@ -110,12 +110,14 @@ describe('programs with exceptions, in this browser', () => {
   it('start early only once the browser has the files that they need', async () => {
     const plain = '#include <bits/stdc++.h>\nint main() {}\n';
     const throws = '#include <bits/stdc++.h>\nint main() { try { std::stoi("x"); } catch (...) {} }\n';
+    const pbds = '#include <bits/extc++.h>\nint main() {}\n';
     const names = (source: string) => filesFor({ source, std: 'c++23', files: {} }).map((file) => file.split('/').at(-1)?.replace(/-[\da-f]{16}/, '')).sort();
     const shared = ['libc++.a', 'libc++abi.a', 'llvm-resources.tar', 'llvm.core.wasm'];
     expect(names(plain)).toEqual([...shared, 'stdc++-c++23.pch']);
     expect(names(throws)).toEqual([...shared, 'exceptions.o', 'libunwind.a', 'stdc++-c++23-with-exceptions.pch'].sort());
+    expect(names(pbds)).toEqual([...shared, 'pb_ds.json', 'stdc++-c++23.pch']);
     const kept = await caches.open(TOOLS_CACHE);
-    for (const source of [plain, throws]) {
+    for (const source of [plain, throws, pbds]) {
       expect((await compile(source, clangArgs(256, 'c++23')).result).ok).toBe(true);
       const needed = filesFor({ source, std: 'c++23', files: {} });
       await expect.poll(async () => (await Promise.all(needed.map((file) => kept.match(file)))).filter((file) => !file)).toEqual([]);
