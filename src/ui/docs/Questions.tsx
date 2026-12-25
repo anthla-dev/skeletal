@@ -27,7 +27,7 @@ export function Questions() {
       </Question>
       <Question id="fails-here" title="Why does my code fail here but pass on Codeforces?">
         <p>
-          Usually because of one of <a href="#codeforces">these differences</a>: <code>size_t</code> overflowing at 32 bits, <code>try</code> and <code>catch</code>, or a header that only GCC has.
+          Usually because of one of <a href="#codeforces">these differences</a>: <code>size_t</code> overflowing at 32 bits, or a header that only GCC has.
           The terminal has GCC, so try the same input there.
         </p>
       </Question>
@@ -35,7 +35,10 @@ export function Questions() {
         <p>Not from <b>Run</b>, which works inside your browser. The terminal is different: it sends what you compile to Compiler Explorer. See <a href="#sent">what leaves your computer</a>.</p>
       </Question>
       <Question id="slow-start" title="Why is the first run so slow?">
-        <p>It downloads the C++ compiler, about 47 MB. Your browser keeps it, so later runs start in <a href="#waiting">a second or two</a>.</p>
+        <p>It downloads the C++ compiler, about 34 MB. Your browser keeps it, so later runs start in <a href="#waiting">a second or two</a>.</p>
+      </Question>
+      <Question id="connection" title="Does it work without internet?">
+        <p>Yes, once you’ve run something. Only the terminal needs a connection. See <a href="#offline">what stays in your browser</a>.</p>
       </Question>
       <Question id="times" title="Are the times the same as on Codeforces?">
         <p>No. They are what your program took as WebAssembly on your own computer. <a href="#speed">The chart</a> shows how that compares with native code.</p>
@@ -58,7 +61,10 @@ export function Questions() {
         </p>
       </Question>
       <Question id="browsers" title="Which browsers does it work in?">
-        <p>It is tested in Chrome and Firefox. Safari hasn’t been tested. The editor is made for a computer screen, not a phone.</p>
+        <p>
+          Recent versions of Chrome, Edge, Firefox and Safari. Every change is tested in Chrome, Firefox and WebKit, the engine inside Safari.
+          In a version from before autumn 2026, <a href="#codeforces">recursion can’t go as deep</a>. The editor is made for a computer screen, not a phone.
+        </p>
       </Question>
       <Question id="how" title="How can a browser run C++?">
         <p>

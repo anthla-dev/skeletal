@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { openEditor, openProblem, runAll, test, verdicts } from './support';
 
 const SUM = `#include <bits/stdc++.h>
@@ -34,6 +34,31 @@ int main() { int ms; std::cin >> ms; auto end = std::chrono::steady_clock::now()
   await expect(page.getByRole('heading', { name: 'Accepted, but slow' })).toBeVisible();
   await expect(page.locator('.strip')).toContainText(/2 of 2 accepted.*over the time\slimit/);
   await expect(page.locator('.status-slow')).toHaveText(/2\/2 accepted, but slow/);
+});
+
+test('names each kind of crash, in every browser’s words', async ({ page }) => {
+  await openProblem(page, {
+    source: `#include <bits/stdc++.h>
+using namespace std;
+char *volatile sink;
+int deep(int d) { char big[65536]; sink = big; big[0] = (char)d; return deep(d + 1) + sink[1]; }
+int main() {
+  int kind;
+  cin >> kind;
+  volatile int zero = 0, lowest = INT_MIN;
+  if (kind == 0) cout << 7 / zero;
+  if (kind == 1) cout << lowest / (zero - 1);
+  if (kind == 2) cout << *((volatile int*)-8);
+  if (kind == 3) assert(zero);
+  if (kind == 4) cout << deep(0);
+  if (kind == 5) return 3;
+}`,
+    tests: ['0', '1', '2', '3', '4', '5'].map((input) => ({ input })),
+  });
+  await runAll(page);
+  for (const [i, reason] of ['SIGFPE', 'SIGFPE', 'SIGSEGV', 'SIGABRT', 'stack overflow', 'exit code 3'].entries()) {
+    await expect(page.getByRole('region', { name: `Case ${i + 1}`, exact: true }).locator('.reason')).toContainText(reason);
+  }
 });
 
 test('marks a compile error in the editor and shows the compiler’s message', async ({ page }) => {
@@ -123,7 +148,50 @@ int main() {
     tests: [{ input: '1000', expected: '498501' }, { input: '1000000', expected: '499998500001' }],
   });
   await runAll(page);
-  expect(await verdicts(page)).toEqual(['Accepted', 'Accepted']);
+  const switchesStacks = await page.evaluate(() => 'promising' in WebAssembly);
+  expect(await verdicts(page)).toEqual(['Accepted', switchesStacks ? 'Accepted' : 'Runtime error']);
+  if (!switchesStacks) await expect(page.getByRole('region', { name: 'Case 2' })).toContainText('the recursion is too deep for this browser');
+});
+
+test('runs a program with exceptions, and names the one that nothing catches', async ({ page }) => {
+  await openProblem(page, {
+    source: `#include <bits/stdc++.h>
+using namespace std;
+int seek(const vector<int>& v, int at) { return at < 1000 ? seek(v, at + 1) + v.at(at) : v.at(at); }
+int main() {
+  int catches;
+  cin >> catches;
+  try {
+    cout << seek({}, 0);
+  } catch (const out_of_range&) {
+    if (!catches) throw runtime_error("too far");
+    cout << "caught" << endl;
+  }
+}`,
+    tests: [{ input: '1', expected: 'caught' }, { input: '0', expected: 'caught' }],
+  });
+  await runAll(page);
+  expect(await verdicts(page)).toEqual(['Accepted', 'Runtime error']);
+  await expect(page.getByRole('region', { name: 'Case 2' })).toContainText('uncaught exception of type std::runtime_error: too far');
+  await expect(page.getByRole('button', { name: /^0 errors, 0 warnings/ })).toBeVisible();
+});
+
+test('starts the compiler with the page once the browser has it, and downloads nothing before that', async ({ page, context }) => {
+  const compilers = (p: Page) => p.workers().filter((worker) => worker.url().includes('compile.worker')).length;
+  const fetched: string[] = [];
+  context.on('requestfinished', (request) => {
+    if (request.url().includes('/clang/')) fetched.push(request.url());
+  });
+  await openEditor(page);
+  await page.waitForTimeout(3000);
+  expect([compilers(page), fetched]).toEqual([0, []]);
+  await runAll(page);
+
+  const later = await context.newPage();
+  await openEditor(later);
+  await expect.poll(() => compilers(later)).toBe(1);
+  await runAll(later);
+  expect(await verdicts(later)).toEqual(['Ran without a check']);
 });
 
 test('stops a run that never ends', async ({ page }) => {

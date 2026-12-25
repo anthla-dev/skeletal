@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
+import { hasFile } from '../core/files';
 import { VIEWS, allEnabled, defaultLayout, sameLayout, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
 import { DEFAULT_COMPILE_COMMAND, FONT_SIZE, TAB_SIZES, samePrefs } from '../core/prefs';
 import { CHECKERS, isChecker, settingsAreDefault } from '../core/problem';
+import { helperOf } from '../core/templates';
 import { DEFAULT_FONT_SIZE, MOD_KEY } from '../services/platform';
 import { DEFAULT_PREFS, type Workspace } from '../services/workspace';
 import { useModal } from './hooks/useModal';
@@ -74,7 +76,7 @@ function GroupHead({ id, title, isDefault, onReset, what }: { id: string; title:
         onClick={onReset}
         disabled={isDefault}
         title={isDefault ? `The ${what} are already the defaults` : `Put the ${what} back to the defaults`}
-        aria-label={`Reset the ${what} to the defaults`}
+        aria-label={`Reset to defaults: the ${what}`}
       >
         Reset to defaults
       </button>
@@ -90,6 +92,7 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
   const views = useStore(workspace.views);
   useModal(ref, open);
 
+  const helper = helperOf(problem.checker);
   const onProblemChange = workspace.edit;
   const onPrefsChange = workspace.updatePrefs;
   const resetEditor = () => {
@@ -130,6 +133,21 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
               onChange={(e) => isChecker(e.target.value) && onProblemChange({ checker: e.target.value })}>
               {CHECKERS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
+            {helper && !hasFile(problem.files, helper) && (
+              <>
+                <span />
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    if (workspace.makeFiles([helper])) onClose();
+                    else alert(`A problem can have at most ${LIMITS.maxFiles} files. Delete one first.`);
+                  }}
+                >
+                  Make {helper} from an example
+                </button>
+              </>
+            )}
             {problem.checker === 'float' && (
               <>
                 <label htmlFor="set-eps">Tolerance</label>
@@ -168,7 +186,7 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
               onChange={(e) => onPrefsChange({ clangd: e.target.checked })} />
             Code intelligence with clangd: completions, hover and go to definition
           </label>
-          {prefs.clangd && <p className="settings-note">Downloads 22 MB the first time. clangd then takes about 20 s to read the standard headers, and runs are slower until it has settled, about 15 s after that.</p>}
+          {prefs.clangd && <p className="settings-note">Downloads 14 MB the first time. clangd then takes about 20 s to read the standard headers, and runs are slower until it has settled, about 15 s after that.</p>}
           <div className="fields">
             <span className="field-label" id="set-tab-label">Tab size</span>
             <div className="choices" role="radiogroup" aria-labelledby="set-tab-label">

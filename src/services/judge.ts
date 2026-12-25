@@ -3,6 +3,7 @@ import { classify, slowness } from '../core/classify';
 import { decisionOf } from '../core/decision';
 import { parseDiagnostics } from '../core/diagnostics';
 import { CHECKER, INTERACTOR, SOURCE, fileText } from '../core/files';
+import { asFile, judgeFiles } from '../core/judge-files';
 import { LIMITS, MB, clamp, killAfterMs, programMemoryKb, stackMb } from '../core/limits';
 import type { Problem, TestCase } from '../core/problem';
 import type { ProgramJob } from '../core/protocol';
@@ -30,14 +31,6 @@ const WARM_MODULES = 8;
 
 const warmModules = new Map<string, WebAssembly.Module>();
 
-const asFile = (contents: string) => {
-  const text = contents.replace(/\r\n/g, '\n');
-  return new TextEncoder().encode(text && !text.endsWith('\n') ? `${text}\n` : text);
-};
-
-const judgeFiles = (test: Pick<TestCase, 'input' | 'expected'>, output: Uint8Array = new Uint8Array(0)) =>
-  ({ 'input.txt': asFile(test.input), 'output.txt': output, 'answer.txt': asFile(test.expected ?? '') });
-
 const caseJob = (request: RunRequest, test: TestCase) => ({
   input: asFile(test.input),
   outputLimit: LIMITS.outputBytes,
@@ -52,7 +45,7 @@ const caseTiming = (request: RunRequest) => ({ killAfterMs: killAfterMs(request.
 const helperJob = (request: Pick<RunRequest, 'checker' | 'eps'>) =>
   ({ input: new Uint8Array(0), outputLimit: LIMITS.outputBytes, keepStdout: SEND_STDOUT, expected: null, checker: request.checker, eps: request.eps });
 
-export function runChecker(control: Control, checker: Executable, request: Pick<RunRequest, 'checker' | 'eps'>, test: Pick<TestCase, 'input' | 'expected'>, output: Uint8Array): Promise<ProgramRun> {
+function runChecker(control: Control, checker: Executable, request: Pick<RunRequest, 'checker' | 'eps'>, test: Pick<TestCase, 'input' | 'expected'>, output: Uint8Array): Promise<ProgramRun> {
   const files = judgeFiles(test, output);
   return run(control, checker, { ...helperJob(request), args: Object.keys(files), files }, { killAfterMs: killAfterMs(LIMITS.maxTimeMs), stopAfterMs: null });
 }
@@ -129,15 +122,15 @@ interface Helpers {
 }
 
 async function judgeCase(control: Control, program: Executable, { interactor, checker }: Helpers, request: RunRequest, test: TestCase): Promise<CaseResult> {
-  const { program: raw, interactor: judge } = interactor
+  const { program: raw, interactor: judge, transcript } = interactor
     ? await interact(control, { program, interactor }, helperJob(request), judgeFiles(test), caseTiming(request))
-    : { program: await run(control, program, caseJob(request, test), caseTiming(request)), interactor: null };
+    : { program: await run(control, program, caseJob(request, test), caseTiming(request)), interactor: null, transcript: null };
   const decoder = new TextDecoder();
   const stdout = decoder.decode(raw.stdout.subarray(0, SEND_STDOUT));
   const stderr = decoder.decode(raw.stderr);
   const memoryKb = programMemoryKb(raw.memoryBytes, request.memoryLimitMb);
   const failed = classify({ ...raw, memoryKb, stderr }, request.timeLimitMs, request.memoryLimitMb);
-  const slow = slowness(raw.wallMs, request.timeLimitMs);
+  const slow = slowness(raw.wallMs, request.timeLimitMs, request.checker);
   const { verdict, reason, checkMessage, diff } = judge ? interactiveVerdict(raw, judge, failed, slow)
     : checker && !failed ? judgeVerdict('checker', await runChecker(control, checker, request, test, raw.stdout), slow)
       : checkedVerdict(raw, failed, slow, test);
@@ -155,6 +148,7 @@ async function judgeCase(control: Control, program: Executable, { interactor, ch
     stderr: shownStderr,
     stderrTruncated,
     diff,
+    transcript,
   };
 }
 
@@ -163,7 +157,7 @@ type HelperRequest = Pick<Problem, 'std' | 'source' | 'files' | 'memoryLimitMb' 
 export async function compileHelpers(control: Control, request: HelperRequest): Promise<Helpers> {
   const helper = async (name: string, what: string, problem: HelperRequest) => {
     const source = fileText(request.files, name);
-    if (source === undefined) throw new Error(`${what} needs a file named ${name}; make it with + beside the editor tabs`);
+    if (source === undefined) throw new Error(`${what} needs a file named ${name}; Settings can make one, below Compare output`);
     return compileFile(control, name, source, problem);
   };
   return {

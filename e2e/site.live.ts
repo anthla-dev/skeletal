@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import { siteHeaders } from '../scripts/site-headers';
-import { openProblem, runAll, test, verdicts } from './support';
+import { openEditor, openProblem, runAll, test, verdicts } from './support';
 
 const PROPAGATION_MS = 240_000;
 
@@ -9,6 +9,7 @@ const assetsOf = (html: string) => (html.match(/\/assets\/[\w.-]+/g) ?? []).sort
 const [version = ''] = readdirSync('dist/clang');
 
 test.describe.configure({ mode: 'serial' });
+test.use({ serviceWorkers: 'allow' });
 
 test('the site serves the build that was just uploaded', async ({ request }) => {
   for (const page of ['index', 'docs']) {
@@ -32,16 +33,27 @@ test('compiler files are kept for good, and a missing one is an error instead of
   expect((await request.get(`/clang/${version}/missing.wasm.bin`)).status()).toBe(404);
 });
 
-test('a program compiles, runs and is accepted', async ({ page }) => {
-  await openProblem(page, {
-    source: '#include <bits/stdc++.h>\nint main() { long long a, b; std::cin >> a >> b; std::cout << a + b << "\\n"; }\n',
-    tests: [{ input: '3000000000 4', expected: '3000000004' }],
+const SUM = '#include <bits/stdc++.h>\nint main() { long long a, b; std::cin >> a >> b; std::cout << a + b << "\\n"; }\n';
+const THROWS = '#include <bits/stdc++.h>\nint main() { std::string a; std::cin >> a; try { std::cout << std::stoi(a); } catch (const std::exception&) { std::cout << 3000000004; } }\n';
+
+for (const [what, source] of [['a program', SUM], ['a program with exceptions', THROWS]] as const) {
+  test(`${what} compiles, runs and is accepted`, async ({ page }) => {
+    await openProblem(page, { source, tests: [{ input: '3000000000 4', expected: '3000000004' }] });
+    await runAll(page);
+    expect(await verdicts(page)).toEqual(['Accepted']);
   });
-  await runAll(page);
-  expect(await verdicts(page)).toEqual(['Accepted']);
-});
+}
 
 test('the documentation opens', async ({ page }) => {
   await page.goto('/docs');
   await expect(page.getByRole('heading', { name: 'Skeletal documentation' })).toBeVisible();
+});
+
+test('the site opens without a connection after one visit', async ({ page, context }) => {
+  await openEditor(page);
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state)).toBe('activated');
+  await context.setOffline(true);
+  const later = await context.newPage();
+  await openEditor(later);
+  expect(await later.evaluate(() => fetch('/missing').then(() => 'online', () => 'offline'))).toBe('offline');
 });

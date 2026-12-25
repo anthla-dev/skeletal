@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test as base, type Page } from '@playwright/test';
 import type { Checker } from '../src/core/problem';
 
@@ -9,6 +10,12 @@ interface TestProblem {
   files?: Record<string, string>;
 }
 
+interface Axe {
+  run: () => Promise<{ violations: { id: string; help: string; nodes: { target: string[]; failureSummary: string }[] }[] }>;
+}
+
+const AXE = readFileSync('node_modules/axe-core/axe.min.js', 'utf8');
+
 export const test = base.extend<{ policyHolds: void }>({
   policyHolds: [async ({ page }, runTest) => {
     const blocked: string[] = [];
@@ -19,6 +26,8 @@ export const test = base.extend<{ policyHolds: void }>({
     expect(blocked, 'the page broke its own Content-Security-Policy').toEqual([]);
   }, { auto: true }],
 });
+
+export const TO_THE_END = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End';
 
 export const editorTab = (page: Page, name: string) =>
   page.getByRole('tablist', { name: 'Open files' }).getByRole('tab').filter({ has: page.getByText(name, { exact: true }) });
@@ -44,12 +53,12 @@ export async function pasteCode(page: Page, code: string) {
   await page.keyboard.press('Delete');
   await expect(page.locator('.editor .view-lines')).toHaveText('');
   await page.keyboard.press('ControlOrMeta+V');
-  await expect(page.locator('.editor .view-lines')).toContainText(code.trim().split('\n')[0] ?? '');
+  await expect(page.locator('.editor .view-lines')).toContainText(code.trim().split('\n').at(-1) ?? '');
 }
 
 async function addFile(page: Page, name: string, text: string) {
   const tabs = page.getByRole('tablist', { name: 'Open files' });
-  await tabs.getByRole('button', { name: 'New file' }).click();
+  await page.locator('.editor-tabs').getByRole('button', { name: 'New file' }).click();
   await pasteCode(page, text);
   const made = tabs.getByRole('tab', { selected: true });
   if ((await made.locator('.tab-name').textContent()) === name) return;
@@ -75,8 +84,8 @@ export async function openProblem(page: Page, problem: TestProblem) {
   for (const [i, { input, expected = '' }] of problem.tests.entries()) {
     if (i) await page.getByRole('button', { name: 'Add case' }).click();
     const fields = page.getByRole('region', { name: `Case ${i + 1}`, exact: true }).getByRole('textbox');
-    await fields.nth(0).fill(input);
     await fields.nth(1).fill(expected);
+    await fields.nth(0).fill(input);
   }
   for (const [name, text] of Object.entries(problem.files ?? {})) await addFile(page, name, text);
   await editorTab(page, 'main.cpp').click();
@@ -94,4 +103,13 @@ export async function caseTimes(page: Page): Promise<number[]> {
 
 export async function verdicts(page: Page): Promise<string[]> {
   return page.$$eval('.case .badge', (badges) => badges.map((b) => (b.textContent ?? '').trim()));
+}
+
+export async function expectNoProblems(page: Page, state: string) {
+  await page.evaluate(AXE);
+  const problems = await page.evaluate(async () => {
+    const { violations } = await (window as unknown as { axe: Axe }).axe.run();
+    return violations.flatMap(({ id, help, nodes }) => nodes.map(({ target, failureSummary }) => `${id}: ${help}\n${target.join(' ')}\n${failureSummary}`));
+  });
+  expect(problems, state).toEqual([]);
 }

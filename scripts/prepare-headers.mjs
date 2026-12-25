@@ -1,13 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { download, retry } from './download.ts';
+import { pack } from './pack.ts';
 
 const clang = JSON.parse(readFileSync(join('node_modules', '@yowasp', 'clang', 'package.json'), 'utf8')).version;
 const out = join('public', 'clang', clang);
-const ATTEMPTS = 3;
 
 const WITHOUT_EXCEPTIONS = [
   [
@@ -46,23 +46,6 @@ function readFolder(folder) {
   }));
 }
 
-async function retry(what, action) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await action();
-    } catch (err) {
-      if (attempt === ATTEMPTS) throw new Error(`could not download ${what}`, { cause: err });
-      await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
-    }
-  }
-}
-
-const download = (url) => retry(url, async () => {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return Buffer.from(await res.arrayBuffer());
-});
-
 const downloadPbds = () => retry(GCC, () => {
   const folder = mkdtempSync(join(tmpdir(), 'pb_ds-'));
   const git = (...args) => execFileSync('git', ['-C', folder, '-c', 'core.autocrlf=false', '-c', 'gc.auto=0', ...args], { stdio: ['ignore', 'ignore', 'inherit'] });
@@ -78,11 +61,6 @@ const downloadPbds = () => retry(GCC, () => {
   }
 });
 
-function save(target, text) {
-  writeFileSync(`${target}.tmp`, gzipSync(text, { level: 9 }));
-  renameSync(`${target}.tmp`, target);
-}
-
 const dropOlder = (base, name) => {
   for (const old of readdirSync(out)) if (old.startsWith(`${base}-`) && old !== `${name}.bin`) rmSync(join(out, old));
 };
@@ -94,14 +72,12 @@ for (const [name, { url, sha256: expected, edits }] of Object.entries(HEADERS)) 
   files[name] = `${base}-${sha256(JSON.stringify([expected, edits.map(([from, to]) => [String(from), to])])).slice(0, 16)}.${extension}`;
   const target = join(out, `${files[name]}.bin`);
   if (!existsSync(target)) {
-    const original = await download(url);
-    if (sha256(original) !== expected) throw new Error(`${url} is not the file this build expects`);
-    let text = original.toString('utf8');
+    let text = (await download(url, expected)).toString('utf8');
     for (const [from, to] of edits) {
       if (!from.test(text)) throw new Error(`${name} has nothing that matches ${from}`);
       text = text.replace(from, to);
     }
-    save(target, text);
+    await pack(target, text);
   }
   dropOlder(base, files[name]);
 }
@@ -111,7 +87,7 @@ files.pb_ds = `pb_ds-${sha256(JSON.stringify([GCC_14_2, standIns])).slice(0, 16)
 const bundle = join(out, `${files.pb_ds}.bin`);
 if (!existsSync(bundle)) {
   const { ext, licenses } = await downloadPbds();
-  save(bundle, JSON.stringify({ ...standIns, ext: { ...ext, ...standIns.ext }, ...licenses }));
+  await pack(bundle, JSON.stringify({ ...standIns, ext: { ...ext, ...standIns.ext }, ...licenses }));
 }
 dropOlder('pb_ds', files.pb_ds);
 

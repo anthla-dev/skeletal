@@ -2,6 +2,7 @@ import type { ObservedRun } from '../core/classify';
 import { closeReader, closeWriter, createPipe, pipeState, stuck } from '../core/pipe';
 import type { ProgramJob, RunJob, RunnerMessage } from '../core/protocol';
 import type { CaseResult } from '../core/run';
+import { createTranscript, readTranscript, type Transcript } from '../core/transcript';
 import type { Control } from './control';
 import type { Executable } from './executable';
 
@@ -32,7 +33,7 @@ const IDLE_POLL_MS = 100;
 
 const empty = new Uint8Array(0);
 
-const blank: ProgramRun = {
+export const blankRun: ProgramRun = {
   exit: 0, trap: null, wallMs: 0, memoryBytes: 0, timedOut: false, error: null,
   stdout: empty, stderr: empty, stdoutBytes: 0, check: null, diff: null, stuck: false, endedAt: 0,
 };
@@ -52,7 +53,7 @@ function startProgram(job: RunJob, timing: Timing): Program {
       if (job.stdout) closeWriter(job.stdout);
       if (job.stdin) closeReader(job.stdin);
       const cut = (r.timedOut || r.stuck) && startedAt ? { wallMs: Math.round(performance.now() - startedAt) } : {};
-      resolve({ ...blank, ...cut, ...r, endedAt: endedAt || performance.now() });
+      resolve({ ...blankRun, ...cut, ...r, endedAt: endedAt || performance.now() });
     };
     stop = finish;
     let timer = setTimeout(() => finish({ error: `the program did not start within ${START_TIMEOUT_MS / 1000} s` }), START_TIMEOUT_MS);
@@ -81,7 +82,7 @@ function startProgram(job: RunJob, timing: Timing): Program {
 const overflowed = (ran: ProgramRun) => ran.trap?.kind === 'STACK';
 
 export async function runOnce(control: Control, module: WebAssembly.Module, job: ProgramJob, timing: Timing): Promise<ProgramRun> {
-  const program = startProgram({ args: [], stdin: null, stdout: null, files: {}, ...job, module }, timing);
+  const program = startProgram({ args: [], stdin: null, stdout: null, transcript: null, files: {}, ...job, module }, timing);
   control.abort = () => program.stop({ error: 'cancelled' });
   const ran = await program.done;
   control.abort = null;
@@ -101,11 +102,14 @@ interface Interaction<T> {
   interactor: T;
 }
 
-async function interactOnce(control: Control, modules: Interaction<WebAssembly.Module>, job: ProgramJob, files: RunJob['files'], timing: Timing): Promise<Interaction<ProgramRun>> {
+type Talk = Interaction<ProgramRun> & { transcript: Transcript };
+
+async function interactOnce(control: Control, modules: Interaction<WebAssembly.Module>, job: ProgramJob, files: RunJob['files'], timing: Timing): Promise<Talk> {
   const toInteractor = createPipe();
   const toProgram = createPipe();
-  const p = startProgram({ args: [], files: {}, ...job, module: modules.program, stdin: toProgram, stdout: toInteractor }, timing);
-  const i = startProgram({ ...job, args: Object.keys(files), files, module: modules.interactor, stdin: toInteractor, stdout: toProgram }, timing);
+  const log = createTranscript();
+  const p = startProgram({ args: [], files: {}, ...job, module: modules.program, stdin: toProgram, stdout: toInteractor, transcript: { log, side: 'program' } }, timing);
+  const i = startProgram({ ...job, args: Object.keys(files), files, module: modules.interactor, stdin: toInteractor, stdout: toProgram, transcript: { log, side: 'interactor' } }, timing);
   const stopBoth = (why: Partial<ProgramRun>) => {
     p.stop(why);
     i.stop(why);
@@ -120,10 +124,10 @@ async function interactOnce(control: Control, modules: Interaction<WebAssembly.M
   const [program, interactor] = await Promise.all([p.done, i.done]);
   clearInterval(poll);
   control.abort = null;
-  return { program, interactor };
+  return { program, interactor, transcript: readTranscript(log) };
 }
 
-export async function interact(control: Control, programs: Interaction<Executable>, job: ProgramJob, files: RunJob['files'], timing: Timing): Promise<Interaction<ProgramRun>> {
+export async function interact(control: Control, programs: Interaction<Executable>, job: ProgramJob, files: RunJob['files'], timing: Timing): Promise<Talk> {
   let modules = { program: programs.program.module, interactor: programs.interactor.module };
   for (;;) {
     const ran = await interactOnce(control, modules, job, files, timing);

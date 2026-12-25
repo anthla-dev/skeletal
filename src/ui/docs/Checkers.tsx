@@ -1,28 +1,17 @@
 import { CHECKER } from '../../core/files';
 import { CHECKERS } from '../../core/problem';
+import { helperTemplate } from '../../core/templates';
 import { VERDICT_LABELS } from '../../core/verdicts';
 import { Cpp, Table, Topic } from './parts';
-
-const CHECKER_CODE = `#include "testlib.h"
-
-int main(int argc, char* argv[]) {
-    registerTestlibCmd(argc, argv);
-    int n = inf.readInt();
-    int a = ouf.readInt(1, n);
-    int b = ouf.readInt(1, n);
-    if (a + b != n) quitf(_wa, "%d + %d is not %d", a, b, n);
-    quitf(_ok, "%d + %d is %d", a, b, n);
-}
-`;
 
 export function Checkers() {
   return (
     <>
       <p>
         Some problems have many right answers, such as “print any two numbers whose sum is n”. A checker is a program that decides whether yours is one of them.
-        In Settings, set <b>Compare output</b> to <b>{CHECKERS.find((c) => c.id === 'custom')?.label}</b>, and add a file with that name.
+        In Settings, set <b>Compare output</b> to <b>{CHECKERS.find((c) => c.id === 'custom')?.label}</b>, and press <b>Make {CHECKER} from an example</b> below it.
       </p>
-      <Cpp name={CHECKER} code={CHECKER_CODE} />
+      <Cpp name={CHECKER} code={helperTemplate(CHECKER, 4)} />
       <p>
         <code>testlib.h</code> is the library that Codeforces problems use, so a problem’s own checker works here as it is. You don’t have to add the file.
         Interactors and generators can use it too.

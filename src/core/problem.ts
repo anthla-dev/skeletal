@@ -39,6 +39,7 @@ interface ProblemSettings {
 
 export interface Problem extends ProblemSettings {
   name: string;
+  url: string | null;
   std: Standard;
   source: string;
   tests: TestCase[];
@@ -56,6 +57,7 @@ const emptyCase = (id = newCaseId()): TestCase => ({ id, input: '', expected: ''
 
 export const freshProblem = (source: string): Problem => ({
   name: '',
+  url: null,
   ...DEFAULT_SETTINGS,
   std: DEFAULT_STANDARD,
   files: {},
@@ -63,8 +65,11 @@ export const freshProblem = (source: string): Problem => ({
   tests: [emptyCase()],
 });
 
-export const isFresh = (p: Problem, startingCode: string) =>
-  p.source === startingCode && !p.name.trim() && p.tests.every((t) => !t.input && !t.expected) && !Object.keys(p.files).length;
+export const hasCode = (p: Problem, startingCode: string) => p.source !== startingCode || Object.keys(p.files).length > 0;
+
+export const hasDetails = (p: Problem) => p.name.trim() !== '' || p.tests.some((t) => t.input || t.expected);
+
+export const isFresh = (p: Problem, startingCode: string) => !hasCode(p, startingCode) && !hasDetails(p);
 
 export const settingsAreDefault = (p: Problem) => SETTING_KEYS.every((k) => p[k] === DEFAULT_SETTINGS[k]);
 

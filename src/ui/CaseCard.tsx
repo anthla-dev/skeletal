@@ -7,6 +7,7 @@ import type { CaseState } from '../core/run';
 import { VERDICT_LABELS, isFailure, verdictTone } from '../core/verdicts';
 import { CaseText } from './CaseText';
 import { DiffView } from './DiffView';
+import { TranscriptView } from './TranscriptView';
 
 interface Props {
   ref: Ref<HTMLElement>;
@@ -78,7 +79,8 @@ export function CaseCard({ ref, index, test, state, canRemove, checker, onChange
           {result.reason && result.verdict !== 'AC' && <p className="reason">{result.reason}</p>}
           {result.checkMessage && failed && <p className="reason">{result.checkMessage}</p>}
           {result.diff && <DiffView diff={result.diff} />}
-          {result.stdout !== undefined && (
+          {result.transcript && <TranscriptView transcript={result.transcript} open={!!failed} />}
+          {result.stdout !== undefined && !result.transcript && (
             <details open={result.verdict === 'RAN' || (!!failed && !result.diff)}>
               <summary>
                 Your output
@@ -87,7 +89,7 @@ export function CaseCard({ ref, index, test, state, canRemove, checker, onChange
                   {result.stdoutBytes} bytes{result.stdoutTruncated ? `, first ${formatBytes(LIMITS.shownStdoutChars)} shown` : ''}
                 </span>
               </summary>
-              <pre className="output">{result.stdout || <em className="none">nothing printed</em>}</pre>
+              <pre className="output" tabIndex={0}>{result.stdout || <em className="none">nothing printed</em>}</pre>
               {result.verdict === 'RAN' && (
                 <button
                   type="button"
@@ -107,7 +109,7 @@ export function CaseCard({ ref, index, test, state, canRemove, checker, onChange
                 Standard error
                 {result.stderrTruncated && <span className="muted"> last {formatBytes(LIMITS.shownStderrChars)}</span>}
               </summary>
-              <pre className="output stderr">{result.stderr}</pre>
+              <pre className="output stderr" tabIndex={0}>{result.stderr}</pre>
             </details>
           )}
         </div>

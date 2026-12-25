@@ -56,7 +56,7 @@ export function Cpp({ name = 'C++', code }: { name?: string; code: string }) {
   return (
     <figure className="docs-code">
       <figcaption>{name}<CopyButton text={code} /></figcaption>
-      <pre><code>{cppTokens(code).map(({ text, kind }, i) => (kind ? <span key={i} className={`cpp-${kind}`}>{text}</span> : text))}</code></pre>
+      <pre tabIndex={0}><code>{cppTokens(code).map(({ text, kind }, i) => (kind ? <span key={i} className={`cpp-${kind}`}>{text}</span> : text))}</code></pre>
     </figure>
   );
 }

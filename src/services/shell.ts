@@ -505,7 +505,7 @@ export class Shell {
     this.out(answer.stderr);
     this.lastRun = { ms: answer.ms };
     if (!this.atLineStart && (answer.code !== 0 || answer.truncated)) this.out('\n');
-    if (answer.truncated) return this.fail(dim(`[${EXPLORER_HOST} keeps only 1 MB of a program's output, so it stopped the program there]`));
+    if (answer.truncated) return this.fail(dim(`[${EXPLORER_HOST} keeps only 32 KB of a program's output, so it stopped the program there]`));
     if (answer.timedOut) return 124;
     const signal = signalMessage(answer.code);
     if (signal) return this.fail(red(signal), answer.code);

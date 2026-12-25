@@ -26,9 +26,10 @@ describe('classify', () => {
     expect(judge({ wallMs: 451 }, 150)?.verdict).toBe('TLE');
   });
 
-  it('calls a run slow once it is over the time limit itself', () => {
-    expect(slowness(1000, 1000)).toBeNull();
-    expect(slowness(1001, 1000)).toMatch(/^took 1001 ms, over the time limit of 1000 ms;/);
+  it('calls a run slow once it is over the time limit itself, and says how to time it natively if that’s possible', () => {
+    expect(slowness(1000, 1000, 'tokens')).toBeNull();
+    expect(slowness(1001, 1000, 'tokens')).toBe('took 1001 ms, over the time limit of 1000 ms; native code is usually faster, so time it with g++ -O2 in the terminal to find out');
+    expect(slowness(1001, 1000, 'interactive')).toBe('took 1001 ms, over the time limit of 1000 ms; native code is usually faster');
   });
 
   it('reports too much output', () => {
@@ -45,6 +46,15 @@ describe('classify', () => {
     expect(judge({ stderr, trap: trap('SIGABRT') })).toEqual({ verdict: 'MLE', reason: 'bad_alloc (allocation failed at the memory limit)' });
     expect(judge({ stderr, exit: 1 })?.verdict).toBe('MLE');
     expect(judge({ stderr })).toBeNull();
+  });
+
+  it('names an exception that nothing caught', () => {
+    const ended = (stderr: string) => judge({ trap: trap('SIGABRT'), stderr })?.reason;
+    expect(ended("debugging\nterminate called after throwing an instance of 'std::out_of_range'\n  what():  vector\n")).toBe('uncaught exception of type std::out_of_range: vector');
+    expect(ended("terminate called after throwing an instance of 'int'\n")).toBe('uncaught exception of type int');
+    expect(ended("terminate called after throwing an instance of 'std::runtime_error'\n  what():  \n")).toBe('uncaught exception of type std::runtime_error');
+    expect(ended('terminate called: an exception tried to leave a noexcept function or a destructor\n')).toBe('an exception tried to leave a noexcept function or a destructor');
+    expect(ended('terminate called without an active exception\n')).toBe('trapped with SIGABRT (aborted: failed assert, abort(), or a library check)');
   });
 
   it('treats an abort within 5% of the memory limit as a memory limit', () => {

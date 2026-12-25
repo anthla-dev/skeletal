@@ -81,36 +81,49 @@ interface StackSwitching {
 
 const { promising, Suspending } = WebAssembly as unknown as StackSwitching;
 
-function newStacks(module: WebAssembly.Module, exports: () => WebAssembly.Exports): WebAssembly.ModuleImports {
+type Stop = (why: unknown) => never;
+
+const TRAP = new Uint8Array([
+  0, 0x61, 0x73, 0x6d, 1, 0, 0, 0,
+  1, 4, 1, 0x60, 0, 0,
+  3, 2, 1, 0,
+  7, 8, 1, 4, 0x74, 0x72, 0x61, 0x70, 0, 0,
+  10, 5, 1, 3, 0, 0, 0x0b,
+]);
+
+const trapInWasm = new WebAssembly.Instance(new WebAssembly.Module(TRAP)).exports.trap as () => never;
+
+const stopping = (imports: WebAssembly.ModuleImports, stop: Stop) =>
+  Object.fromEntries(Object.entries(imports).map(([name, call]) => [name, (...args: unknown[]) => {
+    try {
+      return (call as (...args: unknown[]) => unknown)(...args);
+    } catch (why) {
+      return stop(why);
+    }
+  }]));
+
+function newStacks(module: WebAssembly.Module, exports: () => WebAssembly.Exports, stop: Stop): WebAssembly.ModuleImports {
   if (!promising || !Suspending) return {};
   let open = 0;
   const hop = (name: string) => {
     let enter: Entry | null = null;
     return new Suspending(async (...args) => {
-      if (open === MAX_HOPS) throw new TooDeep(`the recursion filled ${MAX_HOPS} stacks`);
+      if (open === MAX_HOPS) stop(new TooDeep(`the recursion filled ${MAX_HOPS} stacks`));
       open++;
-      await Promise.resolve();
-      enter ??= promising(exports()[entryOf(name)]);
-      const result = await enter(...args);
-      open--;
-      return result;
+      try {
+        await Promise.resolve();
+        enter ??= promising(exports()[entryOf(name)]);
+        return await enter(...args);
+      } finally {
+        open--;
+      }
     });
   };
   const hops = WebAssembly.Module.imports(module).filter((i) => i.module === HOPS);
   return Object.fromEntries(hops.map(({ name }) => [name, hop(name)]));
 }
 
-async function start(runtime: WASI, instance: WebAssembly.Instance): Promise<number> {
-  if (!promising) return runtime.start(instance as never);
-  (runtime as unknown as { inst: WebAssembly.Instance }).inst = instance;
-  try {
-    await promising(instance.exports._start)();
-    return 0;
-  } catch (e) {
-    if (e instanceof WASIProcExit) return e.code;
-    throw e;
-  }
-}
+const isException = (err: unknown) => 'Exception' in WebAssembly && err instanceof (WebAssembly.Exception as new () => object);
 
 function trapOf(err: unknown, overflowed: boolean): Trap {
   const message = String((err as Error)?.message ?? err);
@@ -119,29 +132,42 @@ function trapOf(err: unknown, overflowed: boolean): Trap {
   if (overflowed) return { kind: 'STACK_OVERFLOW', message };
   if (/call stack|too much recursion/i.test(message)) return { kind: 'STACK', message };
   if (/out of bounds|memory access/i.test(message)) return { kind: 'SIGSEGV', message };
-  if (/divide by zero|remainder by zero|integer overflow|unrepresentable/i.test(message)) return { kind: 'SIGFPE', message };
+  if (/divi(?:de|sion) by zero|remainder by zero|integer overflow|unrepresentable/i.test(message)) return { kind: 'SIGFPE', message };
   if (/unreachable/i.test(message)) return { kind: 'SIGABRT', message };
+  if (isException(err)) return { kind: 'ERROR', message: 'uncaught exception, thrown outside main' };
   return { kind: 'ERROR', message };
 }
 
 export async function runWasm(module: WebAssembly.Module, fds: Fd[], onStart: () => void, args: string[]): Promise<ProgramExit> {
   let instance: WebAssembly.Instance | null = null;
+  const reasons: unknown[] = [];
   let exit = 0;
   let trap: Trap | null = null;
   let wallMs = 0;
+  const stop: Stop = (why) => {
+    reasons.push(why);
+    return trapInWasm();
+  };
   try {
     const runtime = new WASI(['main', ...args], [], fds);
-    instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: runtime.wasiImport as never, [HOPS]: newStacks(module, () => instance!.exports) });
+    instance = await WebAssembly.instantiate(module, {
+      wasi_snapshot_preview1: stopping(runtime.wasiImport as never, stop),
+      [HOPS]: newStacks(module, () => instance!.exports, stop),
+    });
+    (runtime as unknown as { inst: WebAssembly.Instance }).inst = instance;
+    const main = instance.exports._start as () => void;
     onStart();
     const startedAt = performance.now();
     try {
-      exit = await start(runtime, instance);
+      await (promising ? promising(main)() : main());
     } finally {
       wallMs = Math.round(performance.now() - startedAt);
     }
   } catch (err) {
+    const why = reasons.length ? reasons[0] : err;
     const flag = instance?.exports[OVERFLOW_FLAG] as WebAssembly.Global | undefined;
-    trap = trapOf(err, flag?.value === 1);
+    if (why instanceof WASIProcExit) exit = why.code;
+    else trap = trapOf(why, flag?.value === 1);
   }
   const memory = instance?.exports.memory as WebAssembly.Memory | undefined;
   return { exit, trap, wallMs, memoryBytes: memory?.buffer.byteLength ?? 0 };
