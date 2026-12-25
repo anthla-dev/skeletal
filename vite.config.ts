@@ -61,7 +61,7 @@ export default defineConfig({
     __CLANGD_VERSION__: JSON.stringify(clangdVersion),
     __PCH__: JSON.stringify(manifest('pch.json', { files: {}, runtime: '' })),
     __HEADERS__: JSON.stringify(manifest('headers.json', {})),
-    __LIBRARIES__: JSON.stringify(manifest('libraries.json', { exceptions: {} })),
+    __LIBRARIES__: JSON.stringify(manifest('libraries.json', { plain: {}, exceptions: {} })),
     __BITSET_H__: JSON.stringify(bitsetHeader()),
     __ZSTD__: JSON.stringify(zstdDecoder()),
   },

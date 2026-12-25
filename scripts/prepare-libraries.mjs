@@ -10,6 +10,12 @@ const clang = JSON.parse(readFileSync(join('node_modules', '@yowasp', 'clang', '
 const out = join('public', 'clang', clang);
 
 const SETS = {
+  plain: {
+    url: 'https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-32/wasi-sysroot-32.0.tar.gz',
+    sha256: 'f2537f6e5804f7f24e32dd140e9371e9670a9fd2646b6a813ddb896b29954b12',
+    folder: 'wasi-sysroot-32.0/lib/wasm32-wasip1/',
+    libraries: ['libc++.a', 'libc++abi.a'],
+  },
   exceptions: {
     url: 'https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sysroot-34.0.tar.gz',
     sha256: '9d813544eeebe38b7b8f2244ed591de46b6db812c6dd1a257ff9f0d2a905a2be',

@@ -108,15 +108,18 @@ describe('programs with exceptions, in this browser', () => {
   });
 
   it('start early only once the browser has the files that they need', async () => {
-    const source = '#include <bits/stdc++.h>\nint main() { try { std::stoi("x"); } catch (...) {} }\n';
-    const needed = filesFor({ source, std: 'c++23', files: {} });
-    const extra = needed.filter((file) => !filesFor({ source: '#include <bits/stdc++.h>\n', std: 'c++23', files: {} }).includes(file));
-    expect(extra.map((file) => file.split('/').at(-1)?.replace(/-[\da-f]{16}/, '')).sort()).toEqual(
-      ['exceptions.o', 'libc++.a', 'libc++abi.a', 'libunwind.a', 'stdc++-c++23-with-exceptions.pch'],
-    );
-    expect((await compile(source, clangArgs(256, 'c++23')).result).ok).toBe(true);
+    const plain = '#include <bits/stdc++.h>\nint main() {}\n';
+    const throws = '#include <bits/stdc++.h>\nint main() { try { std::stoi("x"); } catch (...) {} }\n';
+    const names = (source: string) => filesFor({ source, std: 'c++23', files: {} }).map((file) => file.split('/').at(-1)?.replace(/-[\da-f]{16}/, '')).sort();
+    const shared = ['libc++.a', 'libc++abi.a', 'llvm-resources.tar', 'llvm.core.wasm'];
+    expect(names(plain)).toEqual([...shared, 'stdc++-c++23.pch']);
+    expect(names(throws)).toEqual([...shared, 'exceptions.o', 'libunwind.a', 'stdc++-c++23-with-exceptions.pch'].sort());
     const kept = await caches.open(TOOLS_CACHE);
-    await expect.poll(async () => (await Promise.all(needed.map((file) => kept.match(file)))).filter((file) => !file)).toEqual([]);
+    for (const source of [plain, throws]) {
+      expect((await compile(source, clangArgs(256, 'c++23')).result).ok).toBe(true);
+      const needed = filesFor({ source, std: 'c++23', files: {} });
+      await expect.poll(async () => (await Promise.all(needed.map((file) => kept.match(file)))).filter((file) => !file)).toEqual([]);
+    }
   });
 
   it('aren’t built for a browser that is too old, which can still run the rest', async () => {

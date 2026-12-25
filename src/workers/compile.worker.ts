@@ -106,7 +106,7 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
     const [{ runClang }, prepared, libraries] = await Promise.all([
       load(),
       loadFiles({ ...(!check && { [RUNTIME]: __PCH__.runtime }), ...(needsTestlib(source, files) && __HEADERS__) }),
-      loadFiles(!check && hasExceptions(args) ? __LIBRARIES__.exceptions : {}),
+      loadFiles(check ? {} : __LIBRARIES__[hasExceptions(args) ? 'exceptions' : 'plain']),
     ]);
     send({ type: 'compiling', id });
     const headers = { 'stdc++.h': STDCXX_H };

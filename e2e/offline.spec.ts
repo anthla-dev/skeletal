@@ -23,6 +23,10 @@ int main() {
 }
 `;
 
+const TOOLS = [
+  'fast-io.o', 'libc++.a', 'libc++abi.a', 'llvm-resources.tar', 'llvm.core.wasm', 'llvm.core2.wasm', 'llvm.core3.wasm', 'llvm.core4.wasm', 'stdc++-c++23.pch',
+];
+
 const caches = (page: Page) => page.evaluate(async () => {
   const all: Record<string, string[]> = {};
   for (const name of await window.caches.keys()) all[name] = (await (await window.caches.open(name)).keys()).map((request) => new URL(request.url).pathname).sort();
@@ -51,9 +55,7 @@ test('works without a connection after one visit, and keeps nothing of the user'
   await runAll(page);
   expect(await verdicts(page)).toEqual(['Accepted']);
   await takenOver(page);
-  await expect.poll(async () => (await caches(page))['skeletal-tools']?.map((path) => path.replace(/.*\/|-[0-9a-f]{16}/g, ''))).toEqual([
-    'fast-io.o', 'llvm-resources.tar', 'llvm.core.wasm', 'llvm.core2.wasm', 'llvm.core3.wasm', 'llvm.core4.wasm', 'stdc++-c++23.pch',
-  ]);
+  await expect.poll(async () => (await caches(page))['skeletal-tools']?.map((path) => path.replace(/.*\/|-[0-9a-f]{16}/g, ''))).toEqual(TOOLS);
   const mentions = await page.evaluate(async () => {
     const found: string[] = [];
     for (const name of await window.caches.keys()) {
@@ -154,7 +156,7 @@ test('replaces kept files that are damaged', async ({ page, context }) => {
     const tools = await window.caches.open('skeletal-tools');
     return Promise.all((await tools.keys()).map(async (request) => (await (await tools.match(request))!.blob()).size));
   });
-  await expect.poll(async () => (await sizes()).length).toBe(7);
+  await expect.poll(async () => (await sizes()).length).toBe(TOOLS.length);
   const whole = await sizes();
   await page.evaluate(async () => {
     const tools = await window.caches.open('skeletal-tools');

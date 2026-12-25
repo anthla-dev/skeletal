@@ -46,7 +46,7 @@ export async function pasteCode(page: Page, code: string) {
   await page.keyboard.press('Delete');
   await expect(page.locator('.editor .view-lines')).toHaveText('');
   await page.keyboard.press('ControlOrMeta+V');
-  await expect(page.locator('.editor .view-lines')).toContainText(code.trim().split('\n')[0] ?? '');
+  await expect(page.locator('.editor .view-lines')).toContainText(code.trim().split('\n').at(-1) ?? '');
 }
 
 async function addFile(page: Page, name: string, text: string) {
@@ -77,8 +77,8 @@ export async function openProblem(page: Page, problem: TestProblem) {
   for (const [i, { input, expected = '' }] of problem.tests.entries()) {
     if (i) await page.getByRole('button', { name: 'Add case' }).click();
     const fields = page.getByRole('region', { name: `Case ${i + 1}`, exact: true }).getByRole('textbox');
-    await fields.nth(0).fill(input);
     await fields.nth(1).fill(expected);
+    await fields.nth(0).fill(input);
   }
   for (const [name, text] of Object.entries(problem.files ?? {})) await addFile(page, name, text);
   await editorTab(page, 'main.cpp').click();

@@ -45,7 +45,7 @@ export const isLoaded = () => worker !== null;
 
 export function filesFor({ source, std, files }: Code): string[] {
   const exceptions = usesExceptions(source, files);
-  const needed = ['llvm.core.wasm', 'llvm-resources.tar', __PCH__.files[headersFor(std, exceptions)], ...(exceptions ? Object.values(__LIBRARIES__.exceptions) : [])];
+  const needed = ['llvm.core.wasm', 'llvm-resources.tar', __PCH__.files[headersFor(std, exceptions)], ...Object.values(__LIBRARIES__[exceptions ? 'exceptions' : 'plain'])];
   return needed.flatMap((file) => (file ? [`${import.meta.env.BASE_URL}clang/${__CLANG_VERSION__}/${file}`] : []));
 }
 
