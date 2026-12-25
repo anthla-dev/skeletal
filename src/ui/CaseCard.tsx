@@ -1,13 +1,13 @@
 import type { Ref } from 'react';
 import type { CaseField } from '../core/case-text';
-import { formatBytes, formatMemory, formatTime } from '../core/format';
-import { LIMITS } from '../core/limits';
-import type { Checker, TestCase } from '../core/problem';
+import { formatMemory, formatTime } from '../core/format';
+import type { Checker, Standard, TestCase } from '../core/problem';
 import type { CaseState } from '../core/run';
-import { VERDICT_LABELS, isFailure, verdictTone } from '../core/verdicts';
+import { VERDICT_LABELS, verdictTone } from '../core/verdicts';
+import type { GccCheck } from '../services/gcc-check';
+import { CaseOutcome } from './CaseOutcome';
 import { CaseText } from './CaseText';
-import { DiffView } from './DiffView';
-import { TranscriptView } from './TranscriptView';
+import { GccOpinion } from './GccOpinion';
 
 interface Props {
   ref: Ref<HTMLElement>;
@@ -16,19 +16,22 @@ interface Props {
   state?: CaseState;
   canRemove: boolean;
   checker: Checker;
+  std: Standard;
+  gcc?: GccCheck;
   onChange: (patch: Partial<TestCase>) => void;
   onOpen: (field: CaseField) => void;
   onRemove: () => void;
   onRun: () => void;
   onUseOutput: () => void;
+  onAskGcc: () => void;
+  onCancelGcc: () => void;
 }
 
 const JUDGED_BY: Partial<Record<Checker, string>> = { custom: 'checker', interactive: 'interactor' };
 
-export function CaseCard({ ref, index, test, state, canRemove, checker, onChange, onOpen, onRemove, onRun, onUseOutput }: Props) {
+export function CaseCard({ ref, index, test, state, canRemove, checker, std, gcc, onChange, onOpen, onRemove, onRun, onUseOutput, onAskGcc, onCancelGcc }: Props) {
   const result = state?.status === 'done' ? state.result : null;
   const tone = result ? verdictTone(result.verdict) : state ? state.status : 'idle';
-  const failed = result && isFailure(result.verdict);
   const judge = JUDGED_BY[checker];
 
   return (
@@ -76,42 +79,8 @@ export function CaseCard({ ref, index, test, state, canRemove, checker, onChange
 
       {result && (
         <div className="result">
-          {result.reason && result.verdict !== 'AC' && <p className="reason">{result.reason}</p>}
-          {result.checkMessage && failed && <p className="reason">{result.checkMessage}</p>}
-          {result.diff && <DiffView diff={result.diff} />}
-          {result.transcript && <TranscriptView transcript={result.transcript} open={!!failed} />}
-          {result.stdout !== undefined && !result.transcript && (
-            <details open={result.verdict === 'RAN' || (!!failed && !result.diff)}>
-              <summary>
-                Your output
-                <span className="muted">
-                  {' '}
-                  {result.stdoutBytes} bytes{result.stdoutTruncated ? `, first ${formatBytes(LIMITS.shownStdoutChars)} shown` : ''}
-                </span>
-              </summary>
-              <pre className="output" tabIndex={0}>{result.stdout || <em className="none">nothing printed</em>}</pre>
-              {result.verdict === 'RAN' && (
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={onUseOutput}
-                  disabled={result.stdoutTruncated}
-                  title={result.stdoutTruncated ? `Only the first ${formatBytes(LIMITS.shownStdoutChars)} of this output was kept, so it can’t be copied whole` : undefined}
-                >
-                  Use as expected output
-                </button>
-              )}
-            </details>
-          )}
-          {result.stderr && (
-            <details open={result.verdict === 'RE'}>
-              <summary>
-                Standard error
-                {result.stderrTruncated && <span className="muted"> last {formatBytes(LIMITS.shownStderrChars)}</span>}
-              </summary>
-              <pre className="output stderr" tabIndex={0}>{result.stderr}</pre>
-            </details>
-          )}
+          <CaseOutcome result={result} onUseOutput={onUseOutput} />
+          {checker !== 'interactive' && <GccOpinion std={std} check={gcc} onAsk={onAskGcc} onCancel={onCancelGcc} />}
         </div>
       )}
     </section>

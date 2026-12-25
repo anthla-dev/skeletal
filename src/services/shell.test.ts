@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Answer } from '../core/explorer';
+import type { Answer, Build } from '../core/explorer';
 import type { Files } from '../core/files';
 import { LIMITS, MB } from '../core/limits';
 import { MOD_KEY } from './platform';
@@ -19,7 +19,7 @@ interface Request {
 const fake = vi.hoisted(() => ({
   hold: false,
   error: null as string | null,
-  requests: [] as { body: Request; name: string; cancelled: boolean }[],
+  requests: [] as { body: Request; name: string; gcc: string; cancelled: boolean }[],
   waiting: [] as (() => void)[],
   programs: {} as Record<string, (stdin: string) => Partial<Answer>>,
 }));
@@ -39,8 +39,8 @@ function reply(body: Request, name: string): Answer {
 
 vi.mock('./explorer', () => ({
   CANCELLED: 'cancelled',
-  send: (body: Request, name: string) => {
-    const job = { body: structuredClone(body), name, cancelled: false };
+  send: ({ gcc, name }: Build, body: Request) => {
+    const job = { body: structuredClone(body), name, gcc: gcc.version, cancelled: false };
     fake.requests.push(job);
     let cancel = () => {};
     const result = new Promise((resolve) => {
@@ -268,6 +268,13 @@ describe('terminal shell', () => {
     await t.run('cat big > copy');
     expect(t.state.files.copy).toBe(big);
   });
+
+  it('keeps to the GCC version that a command names, for the program too', async () => {
+    const t = await open({ in1: '1' });
+    await t.run('g++-13 main.cpp -o old && ./old < in1 && g++-14 main.cpp -o new && ./new < in1 && c++ main.cpp && ./old < in1');
+    expect(fake.requests.map(({ gcc }) => gcc)).toEqual(['13.2', '13.2', '14.2', '14.2', '16.2', '13.2']);
+  });
+
   it('compiles with g++ on Compiler Explorer, lists the program, and runs it on a file', async () => {
     fake.programs.solve = (stdin) => ({ stdout: `answer ${Number(stdin) * 2}\n` });
     const t = await open({ in1: '21\n' }, '#include <bits/stdc++.h>\nint main() { solve(); }\n');

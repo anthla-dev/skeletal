@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { COMPILE_URL } from '../src/core/explorer';
+import { GCC, compileUrl } from '../src/core/explorer';
 import { siteHeaders } from './site-headers';
 
-const EXPLORER = new URL(COMPILE_URL).origin;
+const EXPLORER = new URL(compileUrl(GCC)).origin;
 
 const headers = siteHeaders();
 

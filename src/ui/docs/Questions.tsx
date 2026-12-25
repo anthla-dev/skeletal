@@ -28,17 +28,17 @@ export function Questions() {
       <Question id="fails-here" title="Why does my code fail here but pass on Codeforces?">
         <p>
           Usually because of one of <a href="#codeforces">these differences</a>: <code>size_t</code> overflowing at 32 bits, or a header that only GCC has.
-          The terminal has GCC, so try the same input there.
+          Press <a href="#gcc">Check with GCC</a> below the case to find out.
         </p>
       </Question>
       <Question id="private" title="Does anyone see my code?">
-        <p>Not from <b>Run</b>, which works inside your browser. The terminal is different: it sends what you compile to Compiler Explorer. See <a href="#sent">what leaves your computer</a>.</p>
+        <p>Not from <b>Run</b>, which works inside your browser. The terminal and <b>Check with GCC</b> are different: they send your code to Compiler Explorer. See <a href="#sent">what leaves your computer</a>.</p>
       </Question>
       <Question id="slow-start" title="Why is the first run so slow?">
         <p>It downloads the C++ compiler, about 34 MB. Your browser keeps it, so later runs start in <a href="#waiting">a second or two</a>.</p>
       </Question>
       <Question id="connection" title="Does it work without internet?">
-        <p>Yes, once you’ve run something. Only the terminal needs a connection. See <a href="#offline">what stays in your browser</a>.</p>
+        <p>Yes, once you’ve run something. Only the terminal and <b>Check with GCC</b> need a connection. See <a href="#offline">what stays in your browser</a>.</p>
       </Question>
       <Question id="times" title="Are the times the same as on Codeforces?">
         <p>No. They are what your program took as WebAssembly on your own computer. <a href="#speed">The chart</a> shows how that compares with native code.</p>

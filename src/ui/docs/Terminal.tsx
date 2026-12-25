@@ -1,4 +1,4 @@
-import { EXPLORER_HOST, GCC } from '../../core/explorer';
+import { CODEFORCES_GCC, EXPLORER_HOST, GCC } from '../../core/explorer';
 import { compileCommand, defaultPrefs } from '../../core/prefs';
 import { DEFAULT_FONT_SIZE, MOD_KEY } from '../../services/platform';
 import { Command, Keys, Row, Table, Topic } from './parts';
@@ -42,6 +42,7 @@ export function Terminal() {
       <Topic id="commands" title="Commands" />
       <Table head={['Command', 'What it does']}>
         <Row name={<code>g++ main.cpp -o main</code>}>Compiles a file. The files it includes go with it.</Row>
+        <Row name={<code>g++-13</code>}>The same with GCC {CODEFORCES_GCC['c++20'].version}, which Codeforces has for C++20. <code>g++-14</code> is its {CODEFORCES_GCC['c++23'].version} for C++23.</Row>
         <Row name={<code>./main &lt; in1</code>}>Runs the program on the file <code>in1</code></Row>
         <Row name={<code>./main &lt; in1 &gt; out1</code>}>Writes what it prints to the file <code>out1</code>. <code>&gt;&gt;</code> adds to the end instead.</Row>
         <Row name={<code>./main</code>}>Asks for the input first. <Keys>Ctrl + D</Keys> sends it, and <Keys>Ctrl + C</Keys> gives up.</Row>

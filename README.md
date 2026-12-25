@@ -9,7 +9,7 @@ A browser IDE for Codeforces-style problems. Write C++ next to your test cases, 
 - **Imports from Codeforces**: a bookmark brings a problem's name, limits and samples, and **Submit** copies the code and opens the submit page.
 - **Stress tests** your solution against a brute force and keeps the first input that breaks it.
 - **Judges with your own checker or interactor**, for problems with many right answers and for interactive ones. `testlib.h` is built in.
-- **Has a terminal with real g++**, through [Compiler Explorer](https://godbolt.org/). It is the only part that sends code anywhere.
+- **Asks real g++ too**, through [Compiler Explorer](https://godbolt.org/): **Check with GCC** runs a case with the version that Codeforces has, and the terminal takes any g++ command. Nothing else sends your code anywhere.
 - **Looks like VS Code, and saves nothing.** Your code, cases and settings last until you close or reload the page. **Download problem** keeps a problem in one file, and **Open** brings it back.
 
 | Keys | Action |

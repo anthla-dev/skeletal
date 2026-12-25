@@ -1,7 +1,5 @@
 import { SOURCE, isCpp, isFileName, withoutDotSlash } from './files';
 
-export const COMPILERS = ['g++', 'c++'];
-
 interface CompilePlan {
   source: string;
   args: string[];

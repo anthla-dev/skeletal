@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { editorTab, expectNoProblems, openEditor, openProblem, runAll, test, verdicts } from './support';
+import { editorTab, expectNoProblems, fakeGcc, openEditor, openProblem, runAll, test, verdicts } from './support';
 
 const sash = (page: Page, name: string) => page.getByRole('separator', { name: `Resize the ${name}` });
 
@@ -19,6 +19,7 @@ int main() {
 test('has nothing that axe objects to, whatever is open', async ({ page, browserName }) => {
   test.skip(browserName === 'firefox', 'Firefox 162 crashes when axe looks at Settings after a change there');
   await page.setViewportSize({ width: 1280, height: 4000 });
+  await fakeGcc(page, (stdin) => (stdin === '5' ? null : { stdout: [{ text: '1' }], stderr: [{ text: 'a note' }] }));
   await openEditor(page);
   await expectNoProblems(page, 'at the start');
 
@@ -34,6 +35,11 @@ test('has nothing that axe objects to, whatever is open', async ({ page, browser
   for (const summary of await page.locator('.result summary').all()) await summary.click();
   await expectNoProblems(page, 'with every kind of result');
   for (const summary of await page.locator('.result summary').all()) await summary.click();
+  const askGcc = page.getByRole('button', { name: 'Check with GCC 14.2' });
+  await askGcc.last().click();
+  await askGcc.first().click();
+  await expect(page.locator('.gcc .badge')).toHaveText(['Wrong answer', 'Running on godbolt.org']);
+  await expectNoProblems(page, 'with an answer from GCC, and while it runs');
   await page.getByRole('tab', { name: 'Output' }).click();
   await page.getByRole('button', { name: 'Show the left side bar' }).click();
   await expectNoProblems(page, 'with the compiler output, the Explorer and several tabs');

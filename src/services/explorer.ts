@@ -1,4 +1,4 @@
-import { COMPILE_URL, EXPLORER_HOST, readAnswer, type Answer } from '../core/explorer';
+import { EXPLORER_HOST, compileUrl, readAnswer, type Answer, type Build } from '../core/explorer';
 
 export const CANCELLED = 'cancelled';
 
@@ -16,13 +16,13 @@ function httpError(status: number, retryAfter: string | null): string {
   return `${EXPLORER_NAME} turned the request down (HTTP ${status})`;
 }
 
-export function send(body: object, name: string): ExplorerJob {
+export function send({ gcc, name }: Pick<Build, 'gcc' | 'name'>, body: object): ExplorerJob {
   const controller = new AbortController();
   const failed = (error: string) => ({ error: controller.signal.aborted ? CANCELLED : error });
   const result = (async () => {
     let res: Response;
     try {
-      res = await fetch(COMPILE_URL, {
+      res = await fetch(compileUrl(gcc), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(body),

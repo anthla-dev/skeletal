@@ -1,13 +1,34 @@
 import type { Files } from './files';
 import { isRecord } from './json';
+import type { Standard } from './problem';
 
 export const EXPLORER_HOST = 'godbolt.org';
 
-export const GCC = { id: 'g162', version: '16.2' };
+export interface Gcc {
+  id: string;
+  version: string;
+}
 
-export const COMPILE_URL = `https://${EXPLORER_HOST}/api/compiler/${GCC.id}/compile`;
+export const GCC: Gcc = { id: 'g162', version: '16.2' };
+
+export const CODEFORCES_GCC: Record<Standard, Gcc> = {
+  'c++20': { id: 'g132', version: '13.2' },
+  'c++23': { id: 'g142', version: '14.2' },
+};
+
+export const GCC_COMMANDS: Record<string, Gcc> = {
+  'g++': GCC,
+  'c++': GCC,
+  'g++-13': CODEFORCES_GCC['c++20'],
+  'g++-14': CODEFORCES_GCC['c++23'],
+};
+
+export const compileUrl = ({ id }: Gcc) => `https://${EXPLORER_HOST}/api/compiler/${id}/compile`;
+
+export const OUTPUT_CUT = `${EXPLORER_HOST} keeps only 32 KB of a program's output, so it stopped the program there`;
 
 export interface Build {
+  gcc: Gcc;
   name: string;
   source: string;
   args: string[];

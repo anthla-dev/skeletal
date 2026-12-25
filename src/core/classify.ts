@@ -23,7 +23,7 @@ const HINTS: Partial<Record<Trap['kind'], string>> = {
 };
 
 export const slowness = (wallMs: number, timeLimitMs: number, checker: Checker) => (wallMs > timeLimitMs
-  ? `took ${wallMs} ms, over the time limit of ${timeLimitMs} ms; native code is usually faster${checker === 'interactive' ? '' : ', so time it with g++ -O2 in the terminal to find out'}`
+  ? `took ${wallMs} ms, over the time limit of ${timeLimitMs} ms; native code is usually faster${checker === 'interactive' ? '' : ', so press Check with GCC to find out'}`
   : null);
 
 export function classify(r: ObservedRun, timeLimitMs: number, memoryLimitMb: number): { verdict: Verdict; reason: string } | null {
