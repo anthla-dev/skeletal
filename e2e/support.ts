@@ -16,6 +16,12 @@ interface Axe {
 
 const AXE = readFileSync('node_modules/axe-core/axe.min.js', 'utf8');
 
+interface GccRequest {
+  source: string;
+  files: { filename: string }[];
+  options: { userArguments: string; executeParameters: { stdin: string } };
+}
+
 export const test = base.extend<{ policyHolds: void }>({
   policyHolds: [async ({ page }, runTest) => {
     const blocked: string[] = [];
@@ -102,7 +108,7 @@ export async function caseTimes(page: Page): Promise<number[]> {
 }
 
 export async function verdicts(page: Page): Promise<string[]> {
-  return page.$$eval('.case .badge', (badges) => badges.map((b) => (b.textContent ?? '').trim()));
+  return page.$$eval('.case-head .badge', (badges) => badges.map((b) => (b.textContent ?? '').trim()));
 }
 
 export async function expectNoProblems(page: Page, state: string) {
@@ -112,4 +118,21 @@ export async function expectNoProblems(page: Page, state: string) {
     return violations.flatMap(({ id, help, nodes }) => nodes.map(({ target, failureSummary }) => `${id}: ${help}\n${target.join(' ')}\n${failureSummary}`));
   });
   expect(problems, state).toEqual([]);
+}
+
+export async function fakeGcc(page: Page, answer: (stdin: string) => object | null) {
+  const asked: { url: string; body: GccRequest }[] = [];
+  await page.route('https://godbolt.org/**', async (route) => {
+    const body = route.request().postDataJSON() as GccRequest;
+    asked.push({ url: route.request().url(), body });
+    const said = answer(body.options.executeParameters.stdin);
+    if (!said) return;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ code: 0, didExecute: true, stdout: [], stderr: [], execTime: '15', buildResult: { code: 0, stdout: [], stderr: [] }, ...said }),
+    });
+  });
+  return asked;
 }

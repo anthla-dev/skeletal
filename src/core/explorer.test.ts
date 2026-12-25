@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { COMPILE_URL, compileRequest, quoteArg, readAnswer, runRequest, signalMessage, type Build } from './explorer';
+import { GCC, GCC_COMMANDS, compileRequest, compileUrl, quoteArg, readAnswer, runRequest, signalMessage, type Build } from './explorer';
 
-const build: Build = { name: 'main.cpp', source: 'int main() {}\n', args: ['-O2', '-DX=a b', "-DY='q'"], files: { 'lib.h': 'int x;\n' } };
+const build: Build = { gcc: GCC, name: 'main.cpp', source: 'int main() {}\n', args: ['-O2', '-DX=a b', "-DY='q'"], files: { 'lib.h': 'int x;\n' } };
 
 describe('Compiler Explorer requests', () => {
   it('compile and link GCC on godbolt.org without running, assembly or keeping the code', () => {
-    expect(COMPILE_URL).toBe('https://godbolt.org/api/compiler/g162/compile');
+    expect(Object.entries(GCC_COMMANDS).map(([name, gcc]) => [name, compileUrl(gcc)])).toEqual([
+      ['g++', 'https://godbolt.org/api/compiler/g162/compile'],
+      ['c++', 'https://godbolt.org/api/compiler/g162/compile'],
+      ['g++-13', 'https://godbolt.org/api/compiler/g132/compile'],
+      ['g++-14', 'https://godbolt.org/api/compiler/g142/compile'],
+    ]);
     expect(compileRequest(build)).toEqual({
       source: 'int main() {}\n',
       options: {

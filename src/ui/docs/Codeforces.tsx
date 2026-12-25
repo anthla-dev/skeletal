@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
+import { EXPLORER_HOST } from '../../core/explorer';
 import { CLANG } from '../../core/toolchain';
-import { Table } from './parts';
+import { Table, Topic } from './parts';
 
 function Difference({ what, here, there }: { what: ReactNode; here: ReactNode; there: ReactNode }) {
   return (
@@ -36,6 +37,14 @@ export function Codeforces() {
         the numbers that <code>rand()</code>, <code>shuffle</code> and <code>uniform_int_distribution</code> pick, and the text of <code>what()</code>. A solution that depends on these isn’t safe on Codeforces either.
       </p>
       <p><code>long</code> has 32 bits on both, but 64 in the terminal, which runs on Linux. <code>long long</code> has 64 everywhere.</p>
+
+      <Topic id="gcc" title="Check with GCC" />
+      <p>
+        Press <b>Check with GCC</b> below a case to see what the version on Codeforces makes of it. It gets the same verdicts as <b>Run</b>, except that the time is of native code, so it has to stay within the limit itself.
+        Your code and the case’s input go to <a href={`https://${EXPLORER_HOST}`}>Compiler Explorer</a> for that, which runs them on Linux. It keeps 32 KB of output, so a case that prints more gets no verdict. It doesn’t say how much memory a program took, and it can’t run interactive problems.
+      </p>
+
+      <Topic id="others" title="Other languages and submitting" />
       <p>Skeletal doesn’t do other languages, and it can’t submit for you: <b>Submit</b> copies the code and opens the page, and you paste it there.</p>
     </>
   );

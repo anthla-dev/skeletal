@@ -625,6 +625,9 @@ textarea { resize: vertical; padding: 4px 8px; font-size: 13px; line-height: 1.4
 
 .result { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .reason { margin: 0; font-size: 13px; }
+.gcc { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
+.gcc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; }
+.gcc-head .ghost { padding: 1px 8px; font-size: 12px; }
 .result details summary { cursor: pointer; font-size: 13px; color: var(--fg); }
 pre.output {
   margin: 6px 0;

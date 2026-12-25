@@ -15,7 +15,7 @@ export function Speed() {
       <SpeedChart />
       <dl className="docs-notes">
         <Note title="What it means">
-          A case that is accepted, but slow, can go either way on Codeforces. Compile with <code>g++ -O2</code> in the terminal and run it with <code>time</code> to see how native code does.
+          A case that is accepted, but slow, can go either way on Codeforces. Press <a href="#gcc">Check with GCC</a> below it to see how native code does.
         </Note>
         <Note title="How to read it">
           A bar that ends at 1× took as long as native code, and one at 2× took twice as long. None of these takes twice as long, and the allowance of {LIMITS.timeAllowance}× leaves room for programs that do worse.

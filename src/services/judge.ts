@@ -3,6 +3,7 @@ import { classify, slowness } from '../core/classify';
 import { decisionOf } from '../core/decision';
 import { parseDiagnostics } from '../core/diagnostics';
 import { CHECKER, INTERACTOR, SOURCE, fileText } from '../core/files';
+import { tail } from '../core/format';
 import { asFile, judgeFiles } from '../core/judge-files';
 import { LIMITS, MB, clamp, killAfterMs, programMemoryKb, stackMb } from '../core/limits';
 import type { Problem, TestCase } from '../core/problem';
@@ -49,8 +50,6 @@ function runChecker(control: Control, checker: Executable, request: Pick<RunRequ
   const files = judgeFiles(test, output);
   return run(control, checker, { ...helperJob(request), args: Object.keys(files), files }, { killAfterMs: killAfterMs(LIMITS.maxTimeMs), stopAfterMs: null });
 }
-
-const tail = (s: string, n: number): [string, boolean] => (s.length <= n ? [s, false] : [`…${s.slice(-n)}`, true]);
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -153,6 +152,12 @@ async function judgeCase(control: Control, program: Executable, { interactor, ch
 }
 
 type HelperRequest = Pick<Problem, 'std' | 'source' | 'files' | 'memoryLimitMb' | 'checker'>;
+
+export async function askChecker(control: Control, problem: Problem, test: TestCase, output: string): Promise<Judged> {
+  const { checker } = await compileHelpers(control, problem);
+  if (!checker) throw new Error('the problem has no checker');
+  return judgeVerdict('checker', await runChecker(control, checker, problem, test, asFile(output)), null);
+}
 
 export async function compileHelpers(control: Control, request: HelperRequest): Promise<Helpers> {
   const helper = async (name: string, what: string, problem: HelperRequest) => {

@@ -22,3 +22,5 @@ export const formatTime = (ms: number | undefined) => (ms === undefined ? '' : `
 export const count = (n: number) => n.toLocaleString('en-US');
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export const tail = (s: string, n: number): [string, boolean] => (s.length <= n ? [s, false] : [`…${s.slice(-n)}`, true]);

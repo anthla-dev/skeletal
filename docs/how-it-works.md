@@ -138,6 +138,12 @@ Each round runs `gen.cpp`, `brute.cpp`, `main.cpp` and the checker, if there is 
 
 `@decompme/clangd-wasm-core` is clangd built with Emscripten. Its worker copies the standard headers out of the compiler's own `llvm-resources.tar` and passes Language Server Protocol messages to `services/clangd.ts`, a small client that ignores diagnostics for anything but the latest version of the code. It assumes that a missing header stays missing, so a change in an included file asks for a full rebuild (`forceRebuild`). That takes as long as starting up when `<bits/stdc++.h>` is involved, so edits in a header wait until you stop typing for 1.5 s. While cases run, edits are held back from it, because it competes for the processor: cases that take 115 ms took 250 to 340 ms while clangd was starting.
 
+## Check with GCC
+
+`services/gcc-check.ts` sends one case to Compiler Explorer, to GCC 13.2 for C++20 or 14.2 for C++23 (`CODEFORCES_GCC` in `core/explorer.ts`), and compares the output here with the same functions as **Run**. A custom checker also runs here. When Codeforces updates its compilers, change the ids there and the table in the documentation, and record the programs in `parity/` again.
+
+An answer belongs to the code, the case and the settings it was made with. `isCurrent` decides that whenever the problem changes: an answer about something else goes away, and a request on its way is cancelled.
+
 ## The terminal
 
 `services/shell.ts` is a small shell drawn with xterm.js. `g++` and the programs it builds are requests to Compiler Explorer, built in `core/explorer.ts`. To use another GCC, change `GCC` there to an id from `https://godbolt.org/api/compilers/c++`. Compiler Explorer calls the source file `<source>`; the terminal puts the real name back in g++'s messages, but leaves what the program prints alone.

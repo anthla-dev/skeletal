@@ -1,9 +1,9 @@
 import { dim, red } from '../core/ansi';
 import { parse, type Command } from '../core/command';
-import { EXPLORER_HOST, GCC, compileRequest, runRequest, signalMessage, type Answer, type Build } from '../core/explorer';
+import { CODEFORCES_GCC, EXPLORER_HOST, GCC, GCC_COMMANDS, OUTPUT_CUT, compileRequest, runRequest, signalMessage, type Answer, type Build, type Gcc } from '../core/explorer';
 import { SOURCE, fileRoom, fileText, hasFile, isFileName, withoutDotSlash, type Files } from '../core/files';
 import { formatBytes } from '../core/format';
-import { COMPILERS, planCompile } from '../core/gpp';
+import { planCompile } from '../core/gpp';
 import { includedFiles } from '../core/includes';
 import { printable, splitKeys } from '../core/keys';
 import { LIMITS, MB } from '../core/limits';
@@ -41,6 +41,7 @@ const help = (compileCommand: string) => [
   `Compile the editor's code (it is ${SOURCE}) with your usual flags. ${MOD_KEY}+Shift+B types this for you, and Settings changes it:`,
   `  ${compileCommand}`,
   `g++ is GCC ${GCC.version} on Compiler Explorer (${EXPLORER_HOST}): your code and its input are sent there to compile and run.`,
+  `Codeforces has other versions: g++-13 is its ${CODEFORCES_GCC['c++20'].version} for C++20, and g++-14 its ${CODEFORCES_GCC['c++23'].version} for C++23.`,
   'Run it, type the input, then press Ctrl+D to send it; Ctrl+C stops waiting:',
   '  ./main',
   `Keep a test in a file: click + beside ${SOURCE} (or type code in1), paste the input there, then run on it:`,
@@ -172,7 +173,7 @@ export class Shell {
 
   private candidates(word: string, first: boolean) {
     if (word.startsWith('./')) return [...this.programs.keys()];
-    return first ? [...COMPILERS, ...BUILTINS, ...this.programs.keys()] : this.names();
+    return first ? [...Object.keys(GCC_COMMANDS), ...BUILTINS, ...this.programs.keys()] : this.names();
   }
 
   private inputKey(k: string) {
@@ -424,7 +425,8 @@ export class Shell {
         return status;
       }
     }
-    if (COMPILERS.includes(name)) return this.compile(name, args);
+    const gcc = Object.hasOwn(GCC_COMMANDS, name) ? GCC_COMMANDS[name] : undefined;
+    if (gcc) return this.compile(gcc, name, args);
     const program = this.findProgram(name);
     if (program) return this.exec(program, stdin, sink);
     const plain = withoutDotSlash(name);
@@ -459,10 +461,10 @@ export class Shell {
     });
   }
 
-  private async ask(status: string, body: object, name: string): Promise<Answer | number> {
+  private async ask(status: string, build: Build, body: object): Promise<Answer | number> {
     this.host.write(dim(status));
     const problem = this.problem;
-    const job = send(body, name);
+    const job = send(build, body);
     this.interrupt = job.cancel;
     const res = await job.result;
     this.interrupt = null;
@@ -473,13 +475,13 @@ export class Shell {
     return res;
   }
 
-  private async compile(name: string, args: string[]): Promise<number> {
+  private async compile(gcc: Gcc, name: string, args: string[]): Promise<number> {
     const files = this.host.files();
     const plan = planCompile(name, args, Object.keys(files));
     if ('error' in plan) return this.fail(plan.error);
     const source = this.readFile(plan.source) ?? '';
-    const build: Build = { name: plan.source, source, args: plan.args, files: includedFiles(source, { ...files, [SOURCE]: this.host.source() }) };
-    const answer = await this.ask(`compiling ${plan.source} on ${EXPLORER_HOST}…`, compileRequest(build), plan.source);
+    const build: Build = { gcc, name: plan.source, source, args: plan.args, files: includedFiles(source, { ...files, [SOURCE]: this.host.source() }) };
+    const answer = await this.ask(`compiling ${plan.source} on ${EXPLORER_HOST}…`, build, compileRequest(build));
     if (typeof answer === 'number') return answer;
     this.out(answer.stdout + answer.stderr);
     if (answer.code !== 0) return 1;
@@ -495,7 +497,7 @@ export class Shell {
       if ((await this.readTyped((t) => { typed += t; })) === 130) return 130;
       stdin = typed;
     }
-    const answer = await this.ask(`running on ${EXPLORER_HOST}…`, runRequest(program, stdin), program.name);
+    const answer = await this.ask(`running on ${EXPLORER_HOST}…`, program, runRequest(program, stdin));
     if (typeof answer === 'number') return answer;
     if (!answer.ran) {
       this.out((answer.build ? answer.build.stdout + answer.build.stderr : '') + answer.stderr);
@@ -505,7 +507,7 @@ export class Shell {
     this.out(answer.stderr);
     this.lastRun = { ms: answer.ms };
     if (!this.atLineStart && (answer.code !== 0 || answer.truncated)) this.out('\n');
-    if (answer.truncated) return this.fail(dim(`[${EXPLORER_HOST} keeps only 32 KB of a program's output, so it stopped the program there]`));
+    if (answer.truncated) return this.fail(dim(`[${OUTPUT_CUT}]`));
     if (answer.timedOut) return 124;
     const signal = signalMessage(answer.code);
     if (signal) return this.fail(red(signal), answer.code);

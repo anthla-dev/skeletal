@@ -15,6 +15,7 @@ import { ONLY_SOURCE, closeTab, openTab, renameTab, visibleTabs, type EditorTabs
 import { helperTemplate, missingForStress, type HelperFile } from '../core/templates';
 import { createCodeHelp } from './code-help';
 import { downloadFile } from './download';
+import { createGccChecks } from './gcc-check';
 import { startRun, type RunHandle } from './judge';
 import { DEFAULT_FONT_SIZE } from './platform';
 import type { ShellHost } from './shell';
@@ -67,6 +68,7 @@ export function createWorkspace() {
 
   const help = createCodeHelp(problem, prefs);
   const stress = createStressTest((input, expected) => keepStressInput(input, expected));
+  const gcc = createGccChecks(problem);
   const holdChecks = () => help.hold(isBusy(run.get()) || isStressing(stress.state.get()));
   run.subscribe(holdChecks);
   stress.state.subscribe(holdChecks);
@@ -188,6 +190,9 @@ export function createWorkspace() {
     run,
     diagnostics: help.diagnostics,
     stress: stress.state,
+    gcc: gcc.checks,
+    askGcc: gcc.ask,
+    cancelGcc: gcc.cancel,
     intelligence: help.intelligence,
     cursor,
     generation,

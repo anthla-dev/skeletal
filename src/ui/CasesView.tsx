@@ -23,6 +23,7 @@ export function CasesView({ workspace, cards, onAdd }: { workspace: Workspace; c
   const problem = useStore(workspace.problem);
   const run = useStore(workspace.run);
   const stress = useStore(workspace.stress);
+  const gcc = useStore(workspace.gcc);
   const full = problem.tests.length >= LIMITS.maxCases;
   const busy = isBusy(run) || isStressing(stress);
   const interactive = problem.checker === 'interactive';
@@ -65,11 +66,15 @@ export function CasesView({ workspace, cards, onAdd }: { workspace: Workspace; c
             state={run.cases[t.id]}
             canRemove={problem.tests.length > 1}
             checker={problem.checker}
+            std={problem.std}
+            gcc={gcc[t.id]}
             onChange={(patch) => workspace.updateCase(t.id, patch)}
             onOpen={(field) => workspace.openFile(caseTab(t.id, field))}
             onRemove={() => workspace.removeCase(t.id)}
             onRun={() => workspace.runCases({ caseId: t.id })}
             onUseOutput={() => workspace.copyOutputToExpected(t.id)}
+            onAskGcc={() => void workspace.askGcc(t.id)}
+            onCancelGcc={() => workspace.cancelGcc(t.id)}
           />
         ))}
         <div className="cases-foot">

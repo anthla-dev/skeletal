@@ -2,7 +2,7 @@
 
 Skeletal is a set of static files. **Run** and the test cases compile and run C++ in the visitor's browser. There is no server of Skeletal's own and no account. Nothing is saved: code, test cases, files and settings exist only while the page is open, and each visit deletes anything that versions before 24 December 2026 stored in the browser.
 
-The terminal is the one exception: `g++` and the programs it builds run on Compiler Explorer (`godbolt.org`), a free public service, so what the terminal compiles and runs leaves the machine. Until a terminal command compiles or runs something, the page makes no request to any site but Skeletal's own.
+The terminal and **Check with GCC** are the exceptions: `g++` and the programs it builds run on Compiler Explorer (`godbolt.org`), a free public service, so what they compile and run leaves the machine. Until a terminal command or that button is used, the page makes no request to any site but Skeletal's own.
 
 ## What protects what
 
@@ -18,17 +18,17 @@ The terminal is the one exception: `g++` and the programs it builds run on Compi
 - **No HTML from data.** Nothing user-supplied is inserted as HTML. Monaco's bundled DOMPurify is replaced with the npm release (`vite.config.ts`).
 - **Dependencies**, Wrangler included, are locked in `package-lock.json`, and `.npmrc` keeps their install scripts from running. `npm audit` reported no known vulnerabilities on 23 December 2026.
 
-## The terminal and Compiler Explorer
+## The terminal, Check with GCC and Compiler Explorer
 
-- **What is sent.** A compile sends the file being compiled, the editor files it `#include`s (found by following `#include "…"` lines), and the flags typed after `g++`. A run sends the same, plus the input: the file after `<`, or what was typed before Ctrl+D. Other files, the test cases and the settings are never sent. Nothing is sent until a command compiles or runs.
-- **How it is sent.** Each compile or run is one HTTPS request to `https://godbolt.org/api/compiler/g162/compile`, without cookies or a referrer, and with `allowStoreCodeDebug` off, which asks Compiler Explorer not to keep the code for debugging. Compiler Explorer may still cache builds and results, and its own privacy policy applies to what it receives, including the visitor's IP address.
+- **What is sent.** A compile sends the file being compiled, the editor files it `#include`s (found by following `#include "…"` lines), and the flags typed after `g++`. A run sends the same, plus the input: the file after `<`, or what was typed before Ctrl+D. **Check with GCC** sends `main.cpp`, the files it `#include`s and the input of the one case it is pressed on. Other files, the other test cases, expected outputs and the settings are never sent. Nothing is sent until a command compiles or runs, or the button is pressed.
+- **How it is sent.** Each compile, run or check is one HTTPS request to `https://godbolt.org/api/compiler/<version>/compile`, where the version is `g162`, `g142` or `g132`, without cookies or a referrer, and with `allowStoreCodeDebug` off, which asks Compiler Explorer not to keep the code for debugging. Compiler Explorer may still cache builds and results, and its own privacy policy applies to what it receives, including the visitor's IP address.
 - **Where it runs.** Compiler Explorer compiles and runs programs in its own sandbox (nsjail), on its machines. A program can do there whatever Compiler Explorer allows any visitor's program to do; nothing it does reaches the visitor's machine except its output.
-- **What comes back** is only text: what g++ and the program printed, the exit code and the run time. The terminal shows it through the same xterm.js protections as above, and writes it to a file only when the command says `> FILE`. An answer that isn't in Compiler Explorer's form is refused.
-- **Failures are shown.** If godbolt.org can't be reached, is busy, or turns a request down, the terminal says so. **Run** and the test cases don't depend on it.
+- **What comes back** is only text: what g++ and the program printed, the exit code and the run time. The terminal shows it through the same xterm.js protections as above, and writes it to a file only when the command says `> FILE`. A case shows it as plain text. An answer that isn't in Compiler Explorer's form is refused.
+- **Failures are shown.** If godbolt.org can't be reached, is busy, or turns a request down, the terminal or the case says so. **Run** doesn't depend on it.
 
 Not covered, and worth knowing:
 
-- Compiler Explorer is a third party, so code compiled in the terminal is only as private as Compiler Explorer keeps it. Code that must not leave the machine belongs in **Run**.
+- Compiler Explorer is a third party, so code compiled there is only as private as Compiler Explorer keeps it. Code that must not leave the machine belongs in **Run**.
 - Compiler Explorer's API is free and has no published limits; it may add rate limits or require authentication later, and the terminal would then report the refusal.
 
 ## Limits
@@ -38,7 +38,7 @@ Not covered, and worth knowing:
 | Time limit, memory limit | 100 ms to 10 s, 16 MB to 1024 MB |
 | Test cases | 20, each input and expected output up to 8 MB |
 | Files | 50, up to 4 MB each and 32 MB in all |
-| Program output | 64 MB per run with **Run**, and the last 256 KB of standard error; 32 KB in the terminal, which is what Compiler Explorer keeps |
+| Program output | 64 MB per run with **Run**, and the last 256 KB of standard error; 32 KB in the terminal and with **Check with GCC**, which is what Compiler Explorer keeps |
 | A terminal command | 16 KB; longer pastes are refused with a note |
 | Name of a downloaded file | 100 characters |
 | A problem file | 256 MB |
