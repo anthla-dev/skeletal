@@ -1,4 +1,5 @@
 import { INTERACTOR } from '../../core/files';
+import { DEFAULT_TAB_SIZE } from '../../core/prefs';
 import { CHECKERS } from '../../core/problem';
 import { helperTemplate } from '../../core/templates';
 import { VERDICT_LABELS } from '../../core/verdicts';
@@ -13,7 +14,7 @@ export function Interactive() {
         In Settings, set <b>Compare output</b> to <b>{CHECKERS.find((c) => c.id === 'interactive')?.label}</b>, and press <b>Make {INTERACTOR} from an example</b> below it.
       </p>
       <InteractionDiagram />
-      <Cpp name={INTERACTOR} code={helperTemplate(INTERACTOR, 4)} />
+      <Cpp name={INTERACTOR} code={helperTemplate(INTERACTOR, DEFAULT_TAB_SIZE)} />
       <p>This one answers a guessing game. The case’s input is the secret number.</p>
       <ul>
         <li>It finds the case’s input in <code>input.txt</code>, and your answer, if you typed one, in <code>answer.txt</code>.</li>

@@ -103,8 +103,8 @@ afterEach(() => {
 describe('workspace', () => {
   it('starts a fresh problem from the template with the cursor on its blank line', () => {
     const w = createWorkspace();
-    expect(w.problem.get().source).toBe(defaultTemplate(4));
-    expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(4)));
+    expect(w.problem.get().source).toBe(defaultTemplate(2));
+    expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(2)));
     expect(w.layout.get()).toEqual(defaultLayout(WIDTH));
     expect(w.views.get()).toEqual({ files: true, cases: true, output: true, terminal: true });
   });
@@ -189,10 +189,10 @@ describe('workspace', () => {
     w.newProblem();
     expect(fake.runs[0]!.cancelled).toBe(true);
     expect(w.run.get().phase).toBe('idle');
-    expect([w.problem.get().name, w.problem.get().source, w.problem.get().files]).toEqual(['', defaultTemplate(4), {}]);
+    expect([w.problem.get().name, w.problem.get().source, w.problem.get().files]).toEqual(['', defaultTemplate(2), {}]);
     expect(w.tabs.get()).toEqual({ open: [], active: 'main.cpp' });
     expect(w.generation.get()).toBe(1);
-    expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(4)));
+    expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(2)));
     fake.runs[0]!.emit(compiled(true));
     expect(w.run.get().compile).toBeNull();
   });
@@ -323,11 +323,11 @@ describe('workspace', () => {
 
   it('follows a new tab size in untouched template code but leaves edited code alone', () => {
     const w = createWorkspace();
-    w.updatePrefs({ tabSize: 2 });
-    expect(w.problem.get().source).toBe(defaultTemplate(2));
-    expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(2)));
-    w.edit({ source: 'mine' });
     w.updatePrefs({ tabSize: 4 });
+    expect(w.problem.get().source).toBe(defaultTemplate(4));
+    expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(4)));
+    w.edit({ source: 'mine' });
+    w.updatePrefs({ tabSize: 2 });
     expect(w.problem.get().source).toBe('mine');
   });
 
@@ -420,7 +420,7 @@ describe('workspace', () => {
     const w = createWorkspace();
     expect([w.hasCode(), w.hasDetails()]).toEqual([false, false]);
     expect(w.importProblem(statement)).toEqual([]);
-    expect(w.problem.get()).toMatchObject({ name: 'A. Sum', timeLimitMs: 1000, source: defaultTemplate(4), std: 'c++23', tests: [{ input: '1 2', expected: '3' }] });
+    expect(w.problem.get()).toMatchObject({ name: 'A. Sum', timeLimitMs: 1000, source: defaultTemplate(2), std: 'c++23', tests: [{ input: '1 2', expected: '3' }] });
     expect(w.previous.get()).toBeNull();
     expect([w.hasCode(), w.hasDetails(), w.hasWork()]).toEqual([false, true, true]);
 
@@ -432,7 +432,7 @@ describe('workspace', () => {
     expect(w.problem.get()).toMatchObject({ name: 'B. Next', timeLimitMs: 2000, source: 'int main() {}', std: 'c++20', checker: 'tokens', files: { in1: '' } });
 
     w.importProblem({ ...statement, samples: [] });
-    expect(w.problem.get()).toMatchObject({ source: defaultTemplate(4), std: 'c++23', files: {}, tests: [{ input: '', expected: '' }] });
+    expect(w.problem.get()).toMatchObject({ source: defaultTemplate(2), std: 'c++23', files: {}, tests: [{ input: '', expected: '' }] });
     w.bringBackPrevious();
     expect(w.problem.get()).toMatchObject({ name: 'B. Next', source: 'int main() {}' });
   });
@@ -640,7 +640,7 @@ describe('workspace', () => {
     const w = createWorkspace();
     w.terminal.setFile('out1', '5\n');
     w.terminal.openFile('out1');
-    expect([w.terminal.source(), w.terminal.files()]).toEqual([defaultTemplate(4), { out1: '5\n' }]);
+    expect([w.terminal.source(), w.terminal.files()]).toEqual([defaultTemplate(2), { out1: '5\n' }]);
     expect(w.tabs.get().active).toBe('out1');
     expect(Object.keys(w.terminal).sort()).toEqual(['compileCommand', 'files', 'openFile', 'setFile', 'source']);
   });
@@ -655,7 +655,7 @@ describe('workspace', () => {
   it('knows when leaving the page would lose work', () => {
     const w = createWorkspace();
     expect(w.hasWork()).toBe(false);
-    w.updatePrefs({ tabSize: 2, template: 'int main() {}\n' });
+    w.updatePrefs({ tabSize: 4, template: 'int main() {}\n' });
     w.addCase();
     w.edit({ timeLimitMs: 1000 });
     expect(w.hasWork()).toBe(false);

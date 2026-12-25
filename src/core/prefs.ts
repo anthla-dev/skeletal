@@ -15,9 +15,11 @@ export interface EditorPrefs {
 }
 
 export const TAB_SIZES: readonly TabSize[] = [2, 4];
+export const DEFAULT_TAB_SIZE: TabSize = 2;
 export const FONT_SIZE = { min: 10, max: 24 };
 
 const BASE_TEMPLATE = `#include <bits/stdc++.h>
+
 using namespace std;
 
 int main() {
@@ -58,7 +60,7 @@ export const defaultPrefs = (fontSize: number): EditorPrefs => ({
   squiggles: true,
   clangd: false,
   fontSize,
-  tabSize: 4,
+  tabSize: DEFAULT_TAB_SIZE,
   template: null,
   compileCommand: null,
 });
