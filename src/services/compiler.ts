@@ -1,4 +1,5 @@
-import { SOURCE } from '../core/files';
+import { SOURCE, type Files } from '../core/files';
+import { includedFiles } from '../core/includes';
 import { pchStandard } from '../core/pch';
 import type { Problem } from '../core/problem';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
@@ -56,7 +57,7 @@ async function sha256(text: string) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function build(w: Worker, control: Control, key: string | null, source: string, args: string[], name: string, syntaxOnly: boolean): Promise<Compiled> {
+function build(w: Worker, control: Control, key: string | null, source: string, files: Files, args: string[], name: string, syntaxOnly: boolean): Promise<Compiled> {
   const id = ++nextId;
   return new Promise<Compiled>((resolve) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -82,17 +83,17 @@ function build(w: Worker, control: Control, key: string | null, source: string, 
     control.abort = () => done(failure('cancelled'));
     w.addEventListener('message', onMessage);
     w.addEventListener('error', onError);
-    send(w, { type: 'compile', id, source, args, name, check: syntaxOnly });
+    send(w, { type: 'compile', id, source, files, args, name, check: syntaxOnly });
   });
 }
 
-async function compileNow(control: Control, source: string, args: string[], name: string): Promise<Compiled> {
+async function compileNow(control: Control, source: string, files: Files, args: string[], name: string): Promise<Compiled> {
   if (control.cancelled) return failure('cancelled');
-  const key = await sha256(`${__CLANG_VERSION__}\0${name}\0${args.join('\0')}\0${source}`);
+  const key = await sha256(JSON.stringify([__CLANG_VERSION__, name, args, source, files]));
   if (control.cancelled) return failure('cancelled');
   const hit = programs.get(key);
   if (hit) return { ok: true, key, ...hit, ms: 0, reason: null, cached: true };
-  const result = await build((worker ??= startWorker()), control, key, source, args, name, false);
+  const result = await build((worker ??= startWorker()), control, key, source, files, args, name, false);
   if (result.ok && result.wasm) {
     programs.set(key, { wasm: result.wasm.slice(), log: result.log });
     if (programs.size > CACHED_PROGRAMS) programs.delete(programs.keys().next().value!);
@@ -100,18 +101,18 @@ async function compileNow(control: Control, source: string, args: string[], name
   return result;
 }
 
-async function checkNow(control: Control, since: number, source: string, args: string[]): Promise<Compiled | null> {
+async function checkNow(control: Control, since: number, source: string, files: Files, args: string[]): Promise<Compiled | null> {
   if (control.cancelled || since !== builds) return null;
   checking = { control, slow: pchStandard(source, args, pchStandards) === null };
-  const result = await build((worker ??= startWorker()), control, null, source, args, SOURCE, true);
+  const result = await build((worker ??= startWorker()), control, null, source, files, args, SOURCE, true);
   checking = null;
   return control.cancelled ? null : result;
 }
 
-export function check(source: string, args: string[]): CheckJob {
+export function check(source: string, args: string[], files: Files = {}): CheckJob {
   const control: Control = { cancelled: false, abort: null };
   const since = builds;
-  const result = queue.then(() => checkNow(control, since, source, args));
+  const result = queue.then(() => checkNow(control, since, source, includedFiles(source, files), args));
   queue = result.catch(() => undefined);
   return {
     result,
@@ -121,17 +122,17 @@ export function check(source: string, args: string[]): CheckJob {
   };
 }
 
-export function compile(source: string, args: string[], name = SOURCE): CompileJob {
+export function compile(source: string, args: string[], name = SOURCE, files: Files = {}): CompileJob {
   const control = newControl();
   builds++;
   if (checking?.slow) cancel(checking.control);
-  const result = queue.then(() => compileNow(control, source, args, name));
+  const result = queue.then(() => compileNow(control, source, includedFiles(source, files), args, name));
   queue = result.catch(() => undefined);
   return { result, cancel: () => cancel(control) };
 }
 
-export async function compileFile(control: Control, name: string, source: string, { memoryLimitMb, std }: Pick<Problem, 'memoryLimitMb' | 'std'>): Promise<WebAssembly.Module> {
-  const job = compile(source, clangArgs(memoryLimitMb, std, name), name);
+export async function compileFile(control: Control, name: string, source: string, problem: Pick<Problem, 'memoryLimitMb' | 'std' | 'source' | 'files'>): Promise<WebAssembly.Module> {
+  const job = compile(source, clangArgs(problem.memoryLimitMb, problem.std, name), name, { ...problem.files, [SOURCE]: problem.source });
   control.abort = job.cancel;
   const built = await job.result;
   control.abort = null;

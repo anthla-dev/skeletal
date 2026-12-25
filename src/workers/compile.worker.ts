@@ -90,7 +90,7 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
     resources = e.data.resources;
     return;
   }
-  const { id, source, args, name, check } = e.data;
+  const { id, source, files, args, name, check } = e.data;
   const t0 = performance.now();
   let dec = new TextDecoder();
   let log = '';
@@ -99,7 +99,7 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
     const [{ runClang }, fastIo] = await Promise.all([load(), check ? null : runtimeObject()]);
     send({ type: 'compiling', id });
     const headers = { 'stdc++.h': STDCXX_H };
-    const inputs = fastIo ? { [name]: source, [RUNTIME]: fastIo } : { [name]: source };
+    const inputs = fastIo ? { ...files, [name]: source, [RUNTIME]: fastIo } : { ...files, [name]: source };
     const pch = await pchFor(pchStandard(source, args, pchStandards), runClang);
     const viaPch = pch && await runClang(withPch(args), { ...inputs, bits: { ...headers, 'stdc++.h.pch': pch } }, { stdout: sink, stderr: sink })
       .catch((err: unknown) => {

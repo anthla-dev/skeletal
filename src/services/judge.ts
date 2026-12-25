@@ -1,6 +1,6 @@
 import { classify, slowness } from '../core/classify';
 import { parseDiagnostics } from '../core/diagnostics';
-import { INTERACTOR, fileText } from '../core/files';
+import { INTERACTOR, SOURCE, fileText } from '../core/files';
 import { LIMITS, MB, clamp, killAfterMs, programMemoryKb, stackMb } from '../core/limits';
 import type { Problem, TestCase } from '../core/problem';
 import type { CaseResult, RunEvent, RunSummary } from '../core/run';
@@ -175,7 +175,7 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
   try {
     if (!request.tests.length) throw new Error('no test cases');
     if (request.tests.length > LIMITS.maxCases) throw new Error(`at most ${LIMITS.maxCases} cases per run`);
-    const job = compile(request.source, clangArgs(request.memoryLimitMb, request.std));
+    const job = compile(request.source, clangArgs(request.memoryLimitMb, request.std), SOURCE, request.files);
     control.abort = job.cancel;
     const compiled = await job.result;
     control.abort = null;
@@ -190,7 +190,7 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
         timeMs: compiled.ms,
         output,
         reason: tooBig ? null : compiled.reason,
-        diagnostics: parseDiagnostics(output),
+        diagnostics: parseDiagnostics(output, request.files),
       },
     });
     if (tooBig) {

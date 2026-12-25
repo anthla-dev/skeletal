@@ -1,9 +1,10 @@
 import { dim, red } from '../core/ansi';
 import { parse, type Command } from '../core/command';
-import { EXPLORER_HOST, GCC, compileRequest, includedFiles, runRequest, signalMessage, type Answer, type Build } from '../core/explorer';
+import { EXPLORER_HOST, GCC, compileRequest, runRequest, signalMessage, type Answer, type Build } from '../core/explorer';
 import { SOURCE, fileRoom, fileText, hasFile, isFileName, withoutDotSlash, type Files } from '../core/files';
 import { formatBytes } from '../core/format';
 import { COMPILERS, planCompile } from '../core/gpp';
+import { includedFiles } from '../core/includes';
 import { printable, splitKeys } from '../core/keys';
 import { LIMITS, MB } from '../core/limits';
 import { CANCELLED, send } from './explorer';
@@ -477,7 +478,7 @@ export class Shell {
     const plan = planCompile(name, args, Object.keys(files));
     if ('error' in plan) return this.fail(plan.error);
     const source = this.readFile(plan.source) ?? '';
-    const build: Build = { name: plan.source, source, args: plan.args, files: includedFiles(source, files) };
+    const build: Build = { name: plan.source, source, args: plan.args, files: includedFiles(source, { ...files, [SOURCE]: this.host.source() }) };
     const answer = await this.ask(`compiling ${plan.source} on ${EXPLORER_HOST}…`, compileRequest(build), plan.source);
     if (typeof answer === 'number') return answer;
     this.out(answer.stdout + answer.stderr);

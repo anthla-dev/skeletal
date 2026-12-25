@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMPILE_URL, compileRequest, includedFiles, quoteArg, readAnswer, runRequest, signalMessage, type Build } from './explorer';
+import { COMPILE_URL, compileRequest, quoteArg, readAnswer, runRequest, signalMessage, type Build } from './explorer';
 
 const build: Build = { name: 'main.cpp', source: 'int main() {}\n', args: ['-O2', '-DX=a b', "-DY='q'"], files: { 'lib.h': 'int x;\n' } };
 
@@ -33,12 +33,6 @@ describe('Compiler Explorer requests', () => {
     expect(['-O2', '-std=c++20', '-fsanitize=address,undefined', '-Wl,-z,stack-size=268435456', '-DMAX=1e5+7'].map(quoteArg))
       .toEqual(['-O2', '-std=c++20', '-fsanitize=address,undefined', '-Wl,-z,stack-size=268435456', '-DMAX=1e5+7']);
     expect(['', 'a b', '$HOME', 'it\'s', '-D"x"'].map(quoteArg)).toEqual(["''", "'a b'", "'$HOME'", "'it'\\''s'", '\'-D"x"\'']);
-  });
-
-  it('send the editor files the code includes, through other headers too, and nothing else', () => {
-    const files = { 'a.h': '#include "b.h"\n#include <vector>\n', 'b.h': '  #  include "./a.h"\n', 'c.h': '', in1: '#include "c.h"' };
-    expect(includedFiles('#include "a.h"\n#include "missing.h"\n// #include "c.h"\n', files)).toEqual({ 'a.h': files['a.h'], 'b.h': files['b.h'] });
-    expect(includedFiles('int main() {}', files)).toEqual({});
   });
 });
 

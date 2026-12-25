@@ -54,6 +54,7 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
 - **Toolchain.** The compiler is `@yowasp/clang`: Clang and LLD built as WebAssembly. Its main file is 74 MB and Cloudflare Pages takes at most 25 MiB, so `scripts/prepare-clang.mjs` gzips each file and the browser unpacks it. The files end in `.bin` because some servers add a compression header to `.gz` files.
 - **Precompiled header.** Reading the standard headers took most of each compile, so the build precompiles `src/workers/stdc++.h` for C++20 and C++23. Code that starts with `#include <bits/stdc++.h>` uses it, and compiles in about 1 s instead of 4. If Clang turns the header down, the code is compiled from source.
 - **ThinLTO.** Without link-time optimization, a zero-filled 38 MiB global array took 37 s to build. Full LTO fixed that but cut the deepest recursion by a quarter, so builds use `-flto=thin`.
+- **Included files.** `includedFiles` in `core/includes.ts` follows `#include "…"` lines, and only the files it finds go to the compiler, so changing a test input doesn't cause a new build. The terminal, the checks and clangd use the same function. Files named like the build's own, such as `main.wasm`, can't replace them.
 - **One queue.** Builds and the checks made as you type share a worker (`services/compiler.ts`). A build skips the checks queued before it. If a check is running, the build waits when the precompiled header applies, which takes at most about 0.2 s. Otherwise it stops the worker, since a restart costs 0.6 s and the check could take 3 s. The loaded compiler is handed to the next worker, so it isn't downloaded again.
 
 ## Running
@@ -73,7 +74,7 @@ Shared memory needs the cross-origin isolation headers in `public/_headers`. cla
 
 ## clangd
 
-`@decompme/clangd-wasm-core` is clangd built with Emscripten. Its worker copies the standard headers out of the compiler's own `llvm-resources.tar` and passes Language Server Protocol messages to `services/clangd.ts`, a small client that ignores diagnostics for anything but the latest version of the code. While cases run, edits are held back from it, because it competes for the processor: cases that take 115 ms took 250 to 340 ms while clangd was starting.
+`@decompme/clangd-wasm-core` is clangd built with Emscripten. Its worker copies the standard headers out of the compiler's own `llvm-resources.tar` and passes Language Server Protocol messages to `services/clangd.ts`, a small client that ignores diagnostics for anything but the latest version of the code. It assumes that a missing header stays missing, so a change in an included file asks for a full rebuild (`forceRebuild`). That takes as long as starting up when `<bits/stdc++.h>` is involved, so edits in a header wait until you stop typing for 1.5 s. While cases run, edits are held back from it, because it competes for the processor: cases that take 115 ms took 250 to 340 ms while clangd was starting.
 
 ## The terminal
 

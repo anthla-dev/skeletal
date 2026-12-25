@@ -1,11 +1,11 @@
-import { countDiagnostics } from '../core/diagnostics';
+import { countDiagnostics, placeOf } from '../core/diagnostics';
 import { plural } from '../core/format';
 import type { CompileResult } from '../core/run';
 
 interface Props {
   compile: CompileResult | null;
   canRun: boolean;
-  onJump: (line: number) => void;
+  onJump: (line: number, file?: string) => void;
 }
 
 export function OutputView({ compile, canRun, onJump }: Props) {
@@ -29,7 +29,7 @@ export function OutputView({ compile, canRun, onJump }: Props) {
         <ul className="diags">
           {compile.diagnostics.map((d, i) => (
             <li key={i} className={d.severity}>
-              <button type="button" onClick={() => onJump(d.line)}>Line {d.line}</button>
+              <button type="button" onClick={() => onJump(d.line, d.file)}>{placeOf(d)}</button>
               <span>{d.message}</span>
             </li>
           ))}

@@ -4,6 +4,7 @@ import type * as Monaco from 'monaco-editor';
 import { editor as monacoEditor } from 'monaco-editor';
 import { hasUndrawnText } from '../../core/case-text';
 import type { Diagnostic } from '../../core/diagnostics';
+import { SOURCE } from '../../core/files';
 import type { EditorPrefs } from '../../core/prefs';
 import { enclosingScopes } from '../../core/symbols';
 import type { CursorState, Reveal, Workspace } from '../../services/workspace';
@@ -160,7 +161,7 @@ export function CodeEditor(props: Props) {
     monaco.editor.setModelMarkers(
       model,
       'skeletal',
-      markers.map((d) => ({
+      markers.filter((d) => (d.file ?? SOURCE) === path).map((d) => ({
         startLineNumber: d.line,
         startColumn: d.column,
         endLineNumber: d.endLine ?? d.line,

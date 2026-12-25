@@ -51,6 +51,17 @@ describe('stress testing with the real compiler in this browser', () => {
     expect(events.filter((e) => e.type === 'progress')).toHaveLength(25);
   });
 
+  it('lets the three programs share a file, and brute.cpp include main.cpp', async () => {
+    const shared = '#pragma once\n#include <cstdio>\ninline int read() { int x = 0; return std::scanf("%d", &x) == 1 ? x : 0; }\n';
+    const files = {
+      'read.h': shared,
+      'gen.cpp': '#include "read.h"\n#include <cstdlib>\nint main(int, char** argv) { std::printf("%d\\n", std::atoi(argv[1]) + read()); }',
+      'brute.cpp': '#define main solve\n#include "main.cpp"\n#undef main\nint main() { return solve(); }',
+    };
+    const events = await stress(request('#include "read.h"\nint main() { std::printf("%d", read() * 2); return 0; }', files, 5));
+    expect(events.at(-1)).toMatchObject({ type: 'passed', runs: 5 });
+  });
+
   it('gives gen.cpp the run number as its seed', async () => {
     const files = {
       'gen.cpp': '#include <cstdio>\nint main(int argc, char** argv) { std::puts(argv[1]); }',

@@ -13,12 +13,16 @@ export function Editing() {
       </p>
       <p>Closing a tab deletes its file. If there is something in it, Skeletal asks first. <code>{SOURCE}</code> can’t be closed.</p>
       <p>
+        Code can use the other files too. <code>#include &quot;lib.h&quot;</code> finds <code>lib.h</code> in the Explorer, with <b>Run</b>, in stress tests and in the terminal.
+        Codeforces takes only one file, so paste a header’s code into <code>{SOURCE}</code> before you submit.
+      </p>
+      <p>
         A large test case opens here too, in a tab such as <b>Case 1 input</b>. What you change there changes the case, and closing the tab keeps it.
       </p>
 
       <Topic id="checks" title="Errors as you type" />
       <p>
-        Clang checks <code>{SOURCE}</code> half a second after you stop typing and underlines what it finds. It doesn’t check other files.
+        Clang checks <code>{SOURCE}</code> half a second after you stop typing and underlines what it finds, in the files it includes too. It doesn’t check other files.
         The first check downloads the compiler, if you haven’t run anything yet. Checks wait while cases run, so they don’t affect the times.
       </p>
 

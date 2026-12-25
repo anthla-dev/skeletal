@@ -1,4 +1,4 @@
-import { fileText, withoutDotSlash, type Files } from './files';
+import type { Files } from './files';
 import { isRecord } from './json';
 
 export const EXPLORER_HOST = 'godbolt.org';
@@ -29,24 +29,7 @@ interface Line {
   text: string;
 }
 
-const INCLUDE = /^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"/gm;
-
 const PLAIN_ARG = /^[\w@%+=:,./-]+$/;
-
-export function includedFiles(source: string, files: Files): Files {
-  const found: Files = {};
-  const queue = [source];
-  while (queue.length) {
-    for (const m of queue.pop()!.matchAll(INCLUDE)) {
-      const name = withoutDotSlash(m[1]!);
-      const text = fileText(files, name);
-      if (text === undefined || Object.hasOwn(found, name)) continue;
-      found[name] = text;
-      queue.push(text);
-    }
-  }
-  return found;
-}
 
 export const quoteArg = (arg: string) => (PLAIN_ARG.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`);
 
