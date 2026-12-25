@@ -26,13 +26,6 @@ export interface Reveal {
   column?: number;
 }
 
-export interface CursorState {
-  line: number;
-  column: number;
-  selected: number;
-  scopes: Scope[];
-}
-
 interface EditorRequests {
   reveal: Reveal | null;
   focus: number;
@@ -55,7 +48,7 @@ export function createWorkspace() {
   const tabs = createStore(ONLY_SOURCE);
   const problem = createStore(freshProblem(startingCode(DEFAULT_PREFS)));
   const run = createStore<RunState>(IDLE_RUN);
-  const cursor = createStore<CursorState>({ line: 1, column: 1, selected: 0, scopes: [] });
+  const scopes = createStore<Scope[]>([]);
   const generation = createStore(0);
   const editor = createStore<EditorRequests>({ reveal: startPosition(problem.get().source), focus: 0 });
   const previous = createStore<Previous | null>(null);
@@ -165,7 +158,7 @@ export function createWorkspace() {
     askGcc: gcc.ask,
     cancelGcc: gcc.cancel,
     intelligence: help.intelligence,
-    cursor,
+    scopes,
     generation,
     editor,
     edit,
@@ -326,14 +319,7 @@ export function createWorkspace() {
       problem.update(withDefaultSettings);
     },
 
-    setCursor(next: CursorState) {
-      cursor.update((c) => {
-        const scopes = sameScopes(next.scopes, c.scopes) ? c.scopes : next.scopes;
-        return next.line === c.line && next.column === c.column && next.selected === c.selected && scopes === c.scopes
-          ? c
-          : { ...next, scopes };
-      });
-    },
+    setScopes: (next: Scope[]) => scopes.update((s) => (sameScopes(next, s) ? s : next)),
 
     terminal,
 

@@ -21,11 +21,10 @@ test('underlines a mistake as you type, without pressing Run, and clears it once
   await openProblem(page, { source: CODE, tests: [{ input: '', expected: '0' }] });
   await typeAt(page, 4, ' = ;');
   await expect(errors(page).first()).toBeVisible({ timeout: 120_000 });
-  await expect(page.getByRole('button', { name: /^[1-9]\d* errors, 0 warnings/ })).toBeVisible();
+  await expect(page.locator('.monaco-editor .squiggly-warning')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Case 1' }).locator('.badge')).toHaveCount(0);
   for (let i = 0; i < ' = ;'.length; i++) await page.keyboard.press('Backspace');
   await expect(errors(page)).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.getByRole('button', { name: /^0 errors, 0 warnings/ })).toBeVisible();
 });
 
 test('leaves the code alone when underlining is turned off in Settings', async ({ page }) => {

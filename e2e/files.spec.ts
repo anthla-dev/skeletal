@@ -94,6 +94,6 @@ test('Run finds a header from the Explorer, and an error in it leads to its line
   await expect(page.locator('.strip')).toContainText('lib.h, line 2: expected expression');
   await page.getByRole('button', { name: 'lib.h, line 2' }).click();
   await expect(tab(page, 'lib.h')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('.status-bar')).toContainText('Ln 2');
+  await expect(page.locator('.editor .active-line-number')).toHaveText('2');
   await expect(page.locator('.editor .squiggly-error').first()).toBeVisible();
 });

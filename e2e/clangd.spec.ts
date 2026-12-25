@@ -15,8 +15,10 @@ test('clangd completes members, explains symbols and shows parameter hints once 
   await openProblem(page, { source: CODE, tests: [{ input: '', expected: '2' }] });
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByLabel(/Code intelligence with clangd/).check();
+  const note = page.getByRole('dialog', { name: 'Settings' }).getByRole('status');
+  await expect(note).toContainText('clangd is starting');
+  await expect(note).toHaveText('clangd is ready.', { timeout: 180_000 });
   await page.keyboard.press('Escape');
-  await expect(page.locator('.status-bar [title="clangd is ready"]')).toBeVisible({ timeout: 180_000 });
 
   await page.locator('.monaco-editor .view-line').nth(4).click();
   await page.keyboard.press('End');
@@ -33,4 +35,19 @@ test('clangd completes members, explains symbols and shows parameter hints once 
   const call = page.locator('.monaco-editor .view-line').nth(2).getByText('twice');
   await call.hover();
   await expect(page.locator('.monaco-hover').filter({ hasText: 'int twice(int x)' }).first()).toBeVisible({ timeout: 30_000 });
+});
+
+test('Settings says why clangd stopped, and turning it off and on starts it again', async ({ page }) => {
+  await page.route('**/clangd/**', (route) => route.abort());
+  await openProblem(page, { source: CODE, tests: [{ input: '' }] });
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const clangd = page.getByLabel(/Code intelligence with clangd/);
+  const note = page.getByRole('dialog', { name: 'Settings' }).getByRole('status');
+  await clangd.check();
+  await expect(note).toHaveText('clangd stopped. Turn it off and on again to restart it. What went wrong: couldn’t download the compiler. Check your connection, then try again.');
+  await page.unroute('**/clangd/**');
+  await clangd.uncheck();
+  await expect(note).toHaveCount(0);
+  await clangd.check();
+  await expect(note).toContainText('clangd is starting');
 });

@@ -6,8 +6,8 @@ import { hasUndrawnText } from '../../core/case-text';
 import type { Diagnostic } from '../../core/diagnostics';
 import { SOURCE } from '../../core/files';
 import type { EditorPrefs } from '../../core/prefs';
-import { enclosingScopes } from '../../core/symbols';
-import type { CursorState, Reveal, Workspace } from '../../services/workspace';
+import { enclosingScopes, type Scope } from '../../core/symbols';
+import type { Reveal, Workspace } from '../../services/workspace';
 import { useLatest } from '../hooks/useLatest';
 import { CPP, EDITOR_THEME } from './editor-theme';
 import { registerIntelligence } from './intelligence';
@@ -27,7 +27,7 @@ interface Props {
   onChange: (value: string) => string;
   onRun: (scope: 'all' | 'failing') => void;
   onDownload: () => void;
-  onCursor: (cursor: CursorState) => void;
+  onScopes: (scopes: Scope[]) => void;
 }
 
 const SIZE_WAIT_MS = 1000;
@@ -73,7 +73,7 @@ function cutTo(editor: CodeEditorInstance | null, length: number) {
   editor?.executeEdits('', [{ range: model.getFullModelRange().setStartPosition(from.lineNumber, from.column), text: '' }]);
 }
 
-function trackCursor(editor: CodeEditorInstance, report: (cursor: CursorState) => void) {
+function trackScopes(editor: CodeEditorInstance, report: (scopes: Scope[]) => void) {
   let frame = 0;
   const update = () => {
     cancelAnimationFrame(frame);
@@ -81,9 +81,7 @@ function trackCursor(editor: CodeEditorInstance, report: (cursor: CursorState) =
       const model = editor.getModel();
       const pos = editor.getPosition();
       if (!model || !pos) return;
-      const selected = editor.getSelections()?.reduce((n, sel) => n + model.getValueLengthInRange(sel), 0) ?? 0;
-      const scopes = model.getLanguageId() === CPP ? enclosingScopes(model.getValue(), model.getOffsetAt(pos)) : [];
-      report({ line: pos.lineNumber, column: pos.column, selected, scopes });
+      report(model.getLanguageId() === CPP ? enclosingScopes(model.getValue(), model.getOffsetAt(pos)) : []);
     });
   };
   editor.onDidChangeCursorSelection(update);
@@ -112,7 +110,7 @@ export function CodeEditor(props: Props) {
     intelligence.current = registerIntelligence(monaco, () => latest.current.lsp);
     setupModel(editor, latest.current.prefs.tabSize);
     showValue(editor, latest.current.value);
-    trackCursor(editor, (cursor) => latest.current.onCursor(cursor));
+    trackScopes(editor, (scopes) => latest.current.onScopes(scopes));
     whenSized(editor, () => {
       const at = latest.current.reveal;
       if (at) revealAt(editor, at, nothingFocused());

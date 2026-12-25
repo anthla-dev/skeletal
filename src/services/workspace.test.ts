@@ -276,21 +276,15 @@ describe('workspace', () => {
     expect(Object.keys(w.problem.get().files)).toHaveLength(50);
   });
 
-  it('keeps the cursor state, and its scopes, the same object while nothing changes', () => {
+  it('keeps the scopes around the cursor the same object while nothing changes', () => {
     const w = createWorkspace();
     const scope = { kind: 'function' as const, name: 'main' };
-    w.setCursor({ line: 3, column: 5, selected: 0, scopes: [scope] });
-    const first = w.cursor.get();
-    w.setCursor({ line: 3, column: 5, selected: 0, scopes: [{ ...scope }] });
-    expect(w.cursor.get()).toBe(first);
-    for (const patch of [{ line: 4 }, { column: 6 }, { selected: 2 }]) {
-      w.setCursor({ ...first, ...patch, scopes: [{ ...scope }] });
-      expect(w.cursor.get()).toMatchObject(patch);
-      expect(w.cursor.get().scopes).toBe(first.scopes);
-      w.setCursor(first);
-    }
-    w.setCursor({ ...first, scopes: [{ kind: 'type', name: 'Seg' }] });
-    expect(w.cursor.get().scopes).toEqual([{ kind: 'type', name: 'Seg' }]);
+    w.setScopes([scope]);
+    const first = w.scopes.get();
+    w.setScopes([{ ...scope }]);
+    expect(w.scopes.get()).toBe(first);
+    w.setScopes([{ kind: 'type', name: 'Seg' }]);
+    expect(w.scopes.get()).toEqual([{ kind: 'type', name: 'Seg' }]);
   });
 
   it('copies a case’s output into its expected output only once it has run', () => {

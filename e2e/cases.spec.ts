@@ -80,7 +80,7 @@ test('a full case can still be edited from the top', async ({ page }) => {
   await paste(page, 1, '6\n'.repeat(4.5 * 1024 * 1024));
   await edit(page, 1);
   await page.keyboard.type('12');
-  await expect(page.locator('.status-bar')).toContainText('Ln 1, Col 3');
+  await expect(page.locator('.editor .active-line-number')).toHaveText('1');
   await expect(field(page, 1, 'Input').locator('pre')).toHaveText(/^126\n6\n/);
   await page.keyboard.press(TO_THE_END);
   await page.keyboard.type('9');

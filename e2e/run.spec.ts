@@ -33,7 +33,6 @@ int main() { int ms; std::cin >> ms; auto end = std::chrono::steady_clock::now()
   await expect(page.getByRole('region', { name: 'Case 2' })).toContainText(/took 7\d\d ms, over the time limit of 500 ms/);
   await expect(page.getByRole('heading', { name: 'Accepted, but slow' })).toBeVisible();
   await expect(page.locator('.strip')).toContainText(/2 of 2 accepted.*over the time\slimit/);
-  await expect(page.locator('.status-slow')).toHaveText(/2\/2 accepted, but slow/);
 });
 
 test('names each kind of crash, in every browser’s words', async ({ page }) => {
@@ -173,7 +172,7 @@ int main() {
   await runAll(page);
   expect(await verdicts(page)).toEqual(['Accepted', 'Runtime error']);
   await expect(page.getByRole('region', { name: 'Case 2' })).toContainText('uncaught exception of type std::runtime_error: too far');
-  await expect(page.getByRole('button', { name: /^0 errors, 0 warnings/ })).toBeVisible();
+  await expect(page.locator('.editor').locator('.squiggly-error, .squiggly-warning')).toHaveCount(0);
 });
 
 test('starts the compiler with the page once the browser has it, and downloads nothing before that', async ({ page, context }) => {
