@@ -1,5 +1,6 @@
 import { placeOf, type Diagnostic } from './diagnostics';
 import type { TestCase } from './problem';
+import type { Transcript } from './transcript';
 import { isAccepted, type Verdict } from './verdicts';
 
 export interface DiffRow {
@@ -30,6 +31,7 @@ export interface CaseResult {
   stderr?: string;
   stderrTruncated?: boolean;
   diff?: DiffWindow | null;
+  transcript?: Transcript | null;
 }
 
 export interface CompileResult {

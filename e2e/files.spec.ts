@@ -18,7 +18,7 @@ test('closing a tab deletes its file, and asks first when there is something in 
   const add = page.locator('.editor-tabs').getByRole('button', { name: 'New file' });
 
   await add.click();
-  await tab(page, 'in1').getByRole('button', { name: 'Delete in1' }).click();
+  await tab(page, 'in1').getByTitle('Delete in1', { exact: true }).click();
   expect(await tabNames(page)).toEqual(['main.cpp']);
   expect(asked).toEqual([]);
 
@@ -26,7 +26,7 @@ test('closing a tab deletes its file, and asks first when there is something in 
   await expect(page.locator('.editor .monaco-editor').first()).toHaveClass(/focused/);
   await page.keyboard.type('secret');
   await expect(code(page)).toHaveText('secret');
-  await tab(page, 'in1').getByRole('button', { name: 'Delete in1' }).click();
+  await tab(page, 'in1').getByTitle('Delete in1', { exact: true }).click();
   expect(asked).toEqual(["Delete in1? It can't be brought back."]);
   expect(await tabNames(page)).toEqual(['main.cpp', 'in1']);
 
@@ -40,7 +40,7 @@ test('closing a tab deletes its file, and asks first when there is something in 
   await expect(code(page)).toHaveText('');
   await page.keyboard.press('ControlOrMeta+Z');
   await expect(code(page)).toHaveText('');
-  await tab(page, 'in1').getByRole('button', { name: 'Delete in1' }).press('Enter');
+  await tab(page, 'in1').press('Delete');
   expect(await tabNames(page)).toEqual(['main.cpp']);
   expect(asked).toHaveLength(2);
 });

@@ -1,5 +1,6 @@
 import { formatBytes } from './format';
 import { LIMITS, judgedTimeMs, stackMb } from './limits';
+import type { Checker } from './problem';
 import type { Trap } from './protocol';
 import type { Verdict } from './verdicts';
 
@@ -13,14 +14,16 @@ export interface ObservedRun {
   error: string | null;
 }
 
+const TERMINATED = /terminate called(?:: (.+)| after throwing an instance of '(.+)'(?:\n +what\(\): +(\S.*))?)/;
+
 const HINTS: Partial<Record<Trap['kind'], string>> = {
   SIGSEGV: 'out-of-bounds memory access, null pointer, or overflowing a fixed-size array',
   SIGFPE: 'arithmetic error, e.g. integer division by zero',
   SIGABRT: 'aborted: failed assert, abort(), or a library check',
 };
 
-export const slowness = (wallMs: number, timeLimitMs: number) => (wallMs > timeLimitMs
-  ? `took ${wallMs} ms, over the time limit of ${timeLimitMs} ms; native code is usually faster, so time it with g++ -O2 in the terminal to find out`
+export const slowness = (wallMs: number, timeLimitMs: number, checker: Checker) => (wallMs > timeLimitMs
+  ? `took ${wallMs} ms, over the time limit of ${timeLimitMs} ms; native code is usually faster${checker === 'interactive' ? '' : ', so time it with g++ -O2 in the terminal to find out'}`
   : null);
 
 export function classify(r: ObservedRun, timeLimitMs: number, memoryLimitMb: number): { verdict: Verdict; reason: string } | null {
@@ -50,6 +53,9 @@ export function classify(r: ObservedRun, timeLimitMs: number, memoryLimitMb: num
   }
   if (r.trap?.kind === 'ERROR') return fail('RE', r.trap.message);
   if (r.trap) {
+    const [, why, type, what] = TERMINATED.exec(r.stderr) ?? [];
+    if (why) return fail('RE', why);
+    if (type) return fail('RE', `uncaught exception of type ${type}${what ? `: ${what.slice(0, 200)}` : ''}`);
     const hint = HINTS[r.trap.kind];
     return fail('RE', `trapped with ${r.trap.kind}${hint ? ` (${hint})` : ''}`);
   }

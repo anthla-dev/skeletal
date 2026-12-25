@@ -7,13 +7,14 @@ The terminal is the one exception: `g++` and the programs it builds run on Compi
 ## What protects what
 
 - **Programs run in a sandbox inside the sandbox.** For **Run**, compiled C++ is WebAssembly run in a Web Worker through a WASI shim that offers only standard input, output and error: no network, no page, no files. The memory limit is set in the program itself (`--max-memory` at link time, plus the stack). A run that passes its time limit has its worker terminated, and output stops at 64 MB.
-- **The compiler is sandboxed the same way.** Clang runs as WebAssembly in a worker with a virtual file system that holds only the source, the files it includes, `testlib.h` if it asks for it, the `bits/stdc++.h` stand-in and its precompiled form, which the build makes with the same compiler.
+- **The compiler is sandboxed the same way.** Clang runs as WebAssembly in a worker with a virtual file system that holds only the source, the files it includes, `testlib.h` and `pb_ds` if it asks for them, the `bits/stdc++.h` stand-in and its precompiled form, which the build makes with the same compiler.
 - **Security headers** (`public/_headers`, also served by `vite preview`):
   - `Content-Security-Policy`: nothing is allowed unless listed. Scripts, workers and fonts load only from Skeletal itself, and requests go only to Skeletal and `https://godbolt.org`; `'wasm-unsafe-eval'` allows WebAssembly, but there is no `eval` and there are no inline scripts; `frame-ancestors 'none'` keeps other sites from framing the page. Inline styles are allowed because Monaco needs them. `scripts/headers.test.ts` fails if the policy changes at all, and every end-to-end test fails if the page breaks it.
   - `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: same-origin`, so no other site's window or resource shares the page's process.
   - `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a `Permissions-Policy` that turns off the camera, microphone, location, payment and device APIs.
 - **Output in the terminal**, from g++ or a program, can contain escape sequences, as in any terminal. Hyperlinks a program prints (OSC 8) open only if they are `http:` or `https:` links, after a confirmation, in a new tab with no link back to Skeletal. xterm.js is used without its clipboard add-on, so no escape sequence can write to the clipboard, and its window-manipulation reports stay off. What the terminal answers when a program asks for a colour or a setting is dropped, so a program can't type at the prompt.
 - **Problem files are only read.** Someone can send you a problem file, so **Open** checks every field, holds it to the limits below and leaves out the rest. It puts the code in the editor and never runs it.
+- **A link can bring a problem, but never code.** Anyone can make a `#import=…` link, which is what the bookmark opens. Skeletal takes only text from it: the name, the limits and the samples, held to the limits below. It keeps the problem's address only if it is on `https://codeforces.com` or a subdomain of it, and it doesn't run anything. The part after `#` never reaches a server, and Skeletal removes it from the address right away. The bookmark itself reads one problem's text on the page where it is clicked, and opens that link.
 - **No HTML from data.** Nothing user-supplied is inserted as HTML. Monaco's bundled DOMPurify is replaced with the npm release (`vite.config.ts`).
 - **Dependencies**, Wrangler included, are locked in `package-lock.json`, and `.npmrc` keeps their install scripts from running. `npm audit` reported no known vulnerabilities on 23 December 2026.
 
@@ -37,7 +38,7 @@ Not covered, and worth knowing:
 | Time limit, memory limit | 100 ms to 10 s, 16 MB to 1024 MB |
 | Test cases | 20, each input and expected output up to 8 MB |
 | Files | 50, up to 4 MB each and 32 MB in all |
-| Program output | 64 MB per run with **Run**, and the last 256 KB of standard error; 1 MB in the terminal, which is what Compiler Explorer keeps |
+| Program output | 64 MB per run with **Run**, and the last 256 KB of standard error; 32 KB in the terminal, which is what Compiler Explorer keeps |
 | A terminal command | 16 KB; longer pastes are refused with a note |
 | Name of a downloaded file | 100 characters |
 | A problem file | 256 MB |

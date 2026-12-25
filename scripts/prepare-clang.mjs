@@ -1,40 +1,40 @@
 import { createHash } from 'node:crypto';
-import { gzipSync } from 'node:zlib';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bitsetHeader } from './bitset.ts';
+import { pack } from './pack.ts';
 
 const pkg = join('node_modules', '@yowasp', 'clang');
 const version = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8')).version;
 const root = join('public', 'clang');
 const out = join(root, version);
-const LIMIT = 25 * 1024 * 1024;
+const packing = [];
 
 if (existsSync(root)) {
   for (const old of readdirSync(root)) if (old !== version) rmSync(join(root, old), { recursive: true, force: true });
 }
 mkdirSync(out, { recursive: true });
 copyFileSync(join(pkg, 'gen', 'bundle.js'), join(out, 'bundle.js'));
+copyFileSync(join('node_modules', 'zstddec', 'LICENSE'), join(out, 'ZSTD-LICENSE.txt'));
 for (const f of ['llvm.core.wasm', 'llvm.core2.wasm', 'llvm.core3.wasm', 'llvm.core4.wasm', 'llvm-resources.tar']) {
   const dst = join(out, `${f}.bin`);
-  if (!existsSync(dst)) {
-    const tmp = `${dst}.tmp`;
-    writeFileSync(tmp, gzipSync(readFileSync(join(pkg, 'gen', f)), { level: 9 }));
-    renameSync(tmp, dst);
-  }
-  const size = statSync(dst).size;
-  if (size >= LIMIT) throw new Error(`${dst} is ${(size / 2 ** 20).toFixed(1)} MiB; Cloudflare Pages allows < 25 MiB per file`);
+  if (!existsSync(dst)) packing.push(pack(dst, readFileSync(join(pkg, 'gen', f))));
 }
 
 const STANDARDS = ['c++20', 'c++23'];
-const PCH_FLAGS = ['-O2', '-fno-exceptions', '-I.', '-fpch-instantiate-templates', '-Xclang', '-fno-pch-timestamp'];
+const EXCEPTION_FLAGS = JSON.parse(readFileSync(join('src', 'core', 'exceptions.flags.json'), 'utf8'));
+const pchFlags = (exceptions) => ['-O2', ...exceptions, '-I.', '-fpch-instantiate-templates', '-Xclang', '-fno-pch-timestamp'];
+const HEADERS = STANDARDS.flatMap((std) => [
+  { key: std, std, flags: pchFlags(['-fno-exceptions']) },
+  { key: `${std} with exceptions`, std, flags: pchFlags(EXCEPTION_FLAGS) },
+]);
 const header = readFileSync(join('src', 'workers', 'stdc++.h'), 'utf8');
 const bitset = bitsetHeader();
-const pchName = (std) => {
-  const hash = createHash('sha256').update([version, std, ...PCH_FLAGS, header, bitset].join('\0')).digest('hex').slice(0, 16);
-  return `stdc++-${std}-${hash}.pch`;
+const pchName = ({ key, std, flags }) => {
+  const hash = createHash('sha256').update([version, std, ...flags, header, bitset].join('\0')).digest('hex').slice(0, 16);
+  return `stdc++-${key.replaceAll(' ', '-')}-${hash}.pch`;
 };
-const files = Object.fromEntries(STANDARDS.map((std) => [std, pchName(std)]));
+const files = Object.fromEntries(HEADERS.map((made) => [made.key, pchName(made)]));
 const RUNTIME_FLAGS = JSON.parse(readFileSync(join('src', 'workers', 'fast-io.flags.json'), 'utf8'));
 const runtimeSource = readFileSync(join('src', 'workers', 'fast-io.cpp'), 'utf8');
 const runtimeName = `fast-io-${createHash('sha256').update([version, ...RUNTIME_FLAGS, runtimeSource].join('\0')).digest('hex').slice(0, 16)}.o`;
@@ -46,25 +46,23 @@ const fresh = JSON.stringify(manifest?.files) === JSON.stringify(files)
 
 if (!fresh) {
   const { runClang } = await import('@yowasp/clang');
-  for (const std of STANDARDS) {
+  for (const { key, std, flags } of HEADERS) {
+    if (existsSync(join(out, `${files[key]}.bin`))) continue;
     const started = Date.now();
     let log = '';
     const sink = (bytes) => { if (bytes) log += Buffer.from(bytes).toString(); };
     let built;
     try {
       built = await runClang(
-        ['clang++', '-x', 'c++-header', 'bits/stdc++.h', '-o', 'out.pch', `-std=${std}`, ...PCH_FLAGS],
+        ['clang++', '-x', 'c++-header', 'bits/stdc++.h', '-o', 'out.pch', `-std=${std}`, ...flags],
         { bits: { 'stdc++.h': header }, bitset },
         { stdout: sink, stderr: sink },
       );
     } catch (err) {
-      throw new Error(`precompiling bits/stdc++.h for ${std} failed: ${err}\n${log}`, { cause: err });
+      throw new Error(`precompiling bits/stdc++.h for ${key} failed: ${err}\n${log}`, { cause: err });
     }
-    const dst = join(out, `${files[std]}.bin`);
-    writeFileSync(`${dst}.tmp`, gzipSync(built['out.pch'], { level: 9 }));
-    renameSync(`${dst}.tmp`, dst);
-    if (statSync(dst).size >= LIMIT) throw new Error(`${dst} is too big for Cloudflare Pages`);
-    console.log(`precompiled bits/stdc++.h for ${std} in ${((Date.now() - started) / 1000).toFixed(0)} s`);
+    packing.push(pack(join(out, `${files[key]}.bin`), built['out.pch']));
+    console.log(`precompiled bits/stdc++.h for ${key} in ${((Date.now() - started) / 1000).toFixed(0)} s`);
   }
   let log = '';
   const sink = (bytes) => { if (bytes) log += Buffer.from(bytes).toString(); };
@@ -75,9 +73,11 @@ if (!fresh) {
     throw new Error(`compiling src/workers/fast-io.cpp failed: ${err}\n${log}`, { cause: err });
   }
   if (log.trim()) throw new Error(`compiling src/workers/fast-io.cpp printed:\n${log}`);
-  writeFileSync(join(out, `${runtimeName}.bin`), gzipSync(built['fast-io.o'], { level: 9 }));
+  packing.push(pack(join(out, `${runtimeName}.bin`), built['fast-io.o']));
+  await Promise.all(packing);
   const keep = new Set([...Object.values(files), runtimeName].map((f) => `${f}.bin`));
   for (const old of readdirSync(out)) if (/^(stdc\+\+-.*\.pch|fast-io-.*\.o)\.bin$/.test(old) && !keep.has(old)) rmSync(join(out, old));
   writeFileSync(manifestPath, JSON.stringify({ files, runtime: runtimeName }));
 }
+await Promise.all(packing);
 console.log(`clang ${version} ready in ${out}`);

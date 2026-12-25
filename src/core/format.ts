@@ -19,4 +19,6 @@ export function formatMemory(kb: number | undefined): string {
 
 export const formatTime = (ms: number | undefined) => (ms === undefined ? '' : `${ms} ms`);
 
+export const count = (n: number) => n.toLocaleString('en-US');
+
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;

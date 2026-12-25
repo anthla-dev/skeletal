@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { copyText, editorTab, openEditor, openProblem, runAll, test, verdicts } from './support';
+import { TO_THE_END, copyText, editorTab, openEditor, openProblem, runAll, test, verdicts } from './support';
 
 const COUNT = `#include <cstdio>
 int main() {
@@ -39,7 +39,7 @@ test('a case of 2 million lines can be pasted, run, edited in the editor and cle
   await expect(editorTab(page, 'Case 1 input')).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.type('45');
   await expect(field(page, 1, 'Input').locator('pre')).toContainText('45123');
-  await editorTab(page, 'Case 1 input').getByRole('button', { name: 'Close Case 1 input' }).click();
+  await editorTab(page, 'Case 1 input').getByTitle('Close Case 1 input', { exact: true }).click();
   expect(await tabNames(page)).toEqual(['main.cpp']);
   await runAll(page);
   await expect(page.getByRole('region', { name: 'Case 1' })).toContainText('8000002');
@@ -82,7 +82,7 @@ test('a full case can still be edited from the top', async ({ page }) => {
   await page.keyboard.type('12');
   await expect(page.locator('.status-bar')).toContainText('Ln 1, Col 3');
   await expect(field(page, 1, 'Input').locator('pre')).toHaveText(/^126\n6\n/);
-  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press(TO_THE_END);
   await page.keyboard.type('9');
   await expect(page.locator('.editor .view-lines')).not.toContainText('9');
 });
@@ -128,7 +128,7 @@ test('the editor shows all of a very long line', async ({ page }) => {
   await openEditor(page);
   await paste(page, 1, `3\n${'5 '.repeat(100_000)}done\n9`);
   await edit(page, 1);
-  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press(TO_THE_END);
   await expect(page.locator('.editor .view-lines')).toContainText('5 done');
 });
 
@@ -148,7 +148,7 @@ test.describe('on Windows', () => {
 
   test('lines typed in the editor end in a plain newline', async ({ page }) => {
     await openEditor(page);
-    await page.getByRole('tablist', { name: 'Open files' }).getByRole('button', { name: 'New file' }).click();
+    await page.locator('.editor-tabs').getByRole('button', { name: 'New file' }).click();
     await expect(page.locator('.editor .monaco-editor').first()).toHaveClass(/focused/);
     for (const key of ['1', 'Enter', '2', 'Enter']) await page.keyboard.press(key);
     await page.getByRole('button', { name: 'Show the left side bar' }).click();

@@ -20,11 +20,10 @@ export function Codeforces() {
       </p>
       <Table head={['What', 'Run', 'Codeforces']}>
         <Difference what="Compiler" here={`${CLANG}, with LLVM’s libc++`} there="GCC 13.2 for C++20 and 14.2 for C++23, in December 2026" />
-        <Difference what={<><code>try</code> and <code>catch</code></>} here="Don’t compile" there="Work" />
-        <Difference what={<code>&lt;ext/pb_ds&gt;</code>} here="Missing" there="Works" />
+        <Difference what={<code>&lt;ext/rope&gt;</code>} here={<>Missing. <code>&lt;ext/pb_ds&gt;</code> works.</>} there="Works" />
         <Difference what={<code>size_t</code>} here={<>32 bits, so <code>v.size() * v.size()</code> can overflow</>} there="64 bits" />
         <Difference what="AVX instructions" here={<><code>&lt;immintrin.h&gt;</code> doesn’t compile. The pragmas are ignored.</>} there="Work" />
-        <Difference what="Recursion" here="Over a million simple calls, but only about 10,000 in a browser from before mid-2026" there="256 MB of stack" />
+        <Difference what="Recursion" here="Over a million simple calls, but only 10,000 to 30,000 in a browser from before autumn 2026" there="256 MB of stack" />
         <Difference what="Writing through a null pointer" here="Goes unnoticed" there="Crashes" />
         <Difference
           what="Newer parts of C++23"
@@ -34,10 +33,10 @@ export function Codeforces() {
       </Table>
       <p>
         The output can also differ where the C++ standard leaves a choice: the order of an <code>unordered_map</code>, the order of equal elements after <code>sort</code>,
-        and the numbers that <code>rand()</code>, <code>shuffle</code> and <code>uniform_int_distribution</code> pick. A solution that depends on these isn’t safe on Codeforces either.
+        the numbers that <code>rand()</code>, <code>shuffle</code> and <code>uniform_int_distribution</code> pick, and the text of <code>what()</code>. A solution that depends on these isn’t safe on Codeforces either.
       </p>
       <p><code>long</code> has 32 bits on both, but 64 in the terminal, which runs on Linux. <code>long long</code> has 64 everywhere.</p>
-      <p>Skeletal doesn’t do other languages, importing problems or submitting.</p>
+      <p>Skeletal doesn’t do other languages, and it can’t submit for you: <b>Submit</b> copies the code and opens the page, and you paste it there.</p>
     </>
   );
 }

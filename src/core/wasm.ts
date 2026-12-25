@@ -1,13 +1,8 @@
 export class Reader {
   constructor(readonly b: Uint8Array, public p = 0) {}
-  peek(): number {
-    const b = this.b[this.p];
-    if (b === undefined) throw new Error('unexpected end of module');
-    return b;
-  }
   byte(): number {
-    const b = this.peek();
-    this.p++;
+    const b = this.b[this.p++];
+    if (b === undefined) throw new Error('unexpected end of module');
     return b;
   }
   u32(): number {
@@ -48,25 +43,28 @@ export function sleb(n: number): number[] {
   }
 }
 
-function skipBlockType(r: Reader): void {
-  const t = r.peek();
-  if (t === 0x40 || (t >= 0x6f && t <= 0x7f)) r.p++;
-  else r.skipLeb();
-}
-
 function skipMemarg(r: Reader): void {
   const align = r.u32();
   if (align & 0x40) r.skipLeb();
   r.skipLeb();
 }
 
+export function readCatches(r: Reader): number[] {
+  return Array.from({ length: r.u32() }, () => {
+    const everything = r.byte() >= 0x02;
+    if (!everything) r.skipLeb();
+    return r.u32();
+  });
+}
+
 export function skipImmediates(r: Reader, op: number): void {
-  if (op <= 0x01 || op === 0x05 || op === 0x0b || op === 0x0f || op === 0x1a || op === 0x1b) return;
-  if (op >= 0x02 && op <= 0x04) return skipBlockType(r);
-  if (op === 0x0c || op === 0x0d || op === 0x10 || op === 0x12 || op === 0xd2) return r.skipLeb();
+  if (op <= 0x01 || op === 0x05 || op === 0x0a || op === 0x0b || op === 0x0f || op === 0x1a || op === 0x1b) return;
+  if (op >= 0x02 && op <= 0x04) return r.skipLeb();
+  if (op === 0x08 || op === 0x0c || op === 0x0d || op === 0x10 || op === 0x12 || op === 0xd2) return r.skipLeb();
   if (op === 0x0e) { const n = r.u32(); for (let i = 0; i <= n; i++) r.skipLeb(); return; }
   if (op === 0x11 || op === 0x13) { r.skipLeb(); r.skipLeb(); return; }
   if (op === 0x1c) { const n = r.u32(); r.skip(n); return; }
+  if (op === 0x1f) { r.skipLeb(); readCatches(r); return; }
   if (op >= 0x20 && op <= 0x26) return r.skipLeb();
   if (op >= 0x28 && op <= 0x3e) return skipMemarg(r);
   if (op === 0x3f || op === 0x40) return r.skipLeb();

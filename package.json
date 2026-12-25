@@ -11,7 +11,7 @@
     "build": "npm run prepare-files && npm run typecheck && vite build",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "lint": "oxlint --deny-warnings",
-    "prepare-files": "node scripts/prepare-clang.mjs && node scripts/prepare-headers.mjs && node scripts/prepare-clangd.mjs",
+    "prepare-files": "node scripts/prepare-clang.mjs && node scripts/prepare-headers.mjs && node scripts/prepare-libraries.mjs && node scripts/prepare-clangd.mjs",
     "test": "vitest run --project node",
     "test:compile": "vitest run --project compile",
     "test:browser": "npm run prepare-files && vitest run --project browser && vitest run --project clangd",
@@ -40,13 +40,15 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "@vitest/browser-playwright": "^5.1.2",
+    "axe-core": "^4.14.1",
     "oxc-parser": "^0.163.0",
     "oxlint": "^1.98.0",
     "playwright": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",
-    "wrangler": "^4.177.0"
+    "wrangler": "^4.177.0",
+    "zstddec": "^0.3.4"
   },
   "overrides": {
     "dompurify": "3.5.1"

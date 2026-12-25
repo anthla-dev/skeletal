@@ -302,6 +302,26 @@ int main() {
       expect(results(events)[0]?.verdict).toBe('RE');
     });
 
+    const said = (result: CaseResult | undefined) => result?.transcript?.turns.map(({ from, text }) => `${from} ${text}`);
+
+    it('keeps what both programs printed, in order', async () => {
+      const [found, missed] = results(await judge(interactive(guesser('endl'), cases(['250 10', null], ['42 1', null]))));
+      expect(found?.verdict).toBe('AC');
+      expect(said(found)).toEqual(['program ? 500\n', 'interactor <\n', 'program ? 250\n', 'interactor =\n', 'program ! 250\n']);
+      expect(missed?.verdict).toBe('WA');
+      expect(said(missed)?.slice(0, 3)).toEqual(['program ? 500\n', 'interactor <\n', expect.stringContaining('program ? 250\n')]);
+    });
+
+    it('keeps it for a program that had to be stopped, and shows what never left it', async () => {
+      const loops = '#include <bits/stdc++.h>\nint main() { std::string s; std::cout << "? 1" << std::endl; std::cin >> s; std::cout << "? 2\\n"; for (volatile int i = 0;; i++); }';
+      const [endless] = results(await judge({ ...interactive(loops, cases(['42 10', null])), timeLimitMs: 100 }));
+      expect(endless?.verdict).toBe('TLE');
+      expect(said(endless)).toEqual(['program ? 1\n', 'interactor >\n']);
+      const [idle] = results(await judge(interactive(guesser("'\\n'", 'ios::sync_with_stdio(false); cin.tie(nullptr);'), cases(['42 10', null]))));
+      expect(idle?.verdict).toBe('ILE');
+      expect(idle?.transcript).toEqual({ turns: [], earlier: 0 });
+    });
+
     it('says a run stopped while the interactor compiles was stopped', async () => {
       const files = { 'interactor.cpp': `${INTERACTOR}\nint unusedHere;\n` };
       const events = await judge(interactive(guesser('endl'), cases(['42 10', null]), files), (event, cancel) => {

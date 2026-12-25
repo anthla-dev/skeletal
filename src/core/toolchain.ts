@@ -1,3 +1,4 @@
+import EXCEPTION_FLAGS from './exceptions.flags.json';
 import { SOURCE } from './files';
 import { MB, maxMemoryBytes, stackMb } from './limits';
 import { standardLabel, type Standard } from './problem';
@@ -22,9 +23,18 @@ export const FAST_IO_SYMBOLS = [
 
 const RUNTIME_LINK_FLAGS = [RUNTIME, ...FAST_IO_SYMBOLS.map((symbol) => `-Wl,--wrap=${symbol}`)];
 
-const HEADER_FLAGS = ['-fno-exceptions', '-I.'];
+const NO_EXCEPTIONS = '-fno-exceptions';
 
-const LIBRARY_FLAGS = [...HEADER_FLAGS, '-lc-printscan-long-double'];
+export const LIBRARIES = 'lib';
+
+const EXCEPTION_LINK_FLAGS = [
+  `${LIBRARIES}/exceptions.o`, '-Wl,--wrap=__main_void', '-lunwind',
+  '-Wl,-mllvm,-exception-model=wasm', '-Wl,-mllvm,-wasm-enable-eh', '-Wl,-mllvm,-wasm-use-legacy-eh=false',
+];
+
+const HEADER_FLAGS = [NO_EXCEPTIONS, '-I.'];
+
+const LIBRARY_FLAGS = [...HEADER_FLAGS, `-L${LIBRARIES}`, '-lc-printscan-long-double'];
 
 const WARNING_FLAGS = ['-Wall', '-Wextra', '-Wno-vla-cxx-extension', '-DONLINE_JUDGE'];
 
@@ -39,11 +49,22 @@ export const clangArgs = (memoryMb: number, std: Standard, file = SOURCE) => [
   ...RUNTIME_LINK_FLAGS, ...memoryFlags(memoryMb),
 ];
 
+export const withExceptions = (args: string[]) => [
+  ...args.flatMap((arg) => (arg === NO_EXCEPTIONS ? EXCEPTION_FLAGS : [arg])),
+  ...(args.includes(RUNTIME) ? EXCEPTION_LINK_FLAGS : []),
+];
+
+export const hasExceptions = (args: string[]) => !args.includes(NO_EXCEPTIONS);
+
+export const GCC_HEADERS = 'gcc';
+
+export const withGccHeaders = (args: string[]) => [...args, '-isystem', GCC_HEADERS];
+
 export const quickBuild = (args: string[]) => [...args, '-Xclang', '-disable-llvm-passes'];
 
 export const clangdArgs = (std: Standard, file: string, dir: string) => [
-  'clang++', '--target=wasm32-wasip1', `-std=${std}`, '-O2', ...WARNING_FLAGS, '-fno-exceptions', `-I${dir}`,
-  '-nostdinc', '-isystem', '/usr/include/c++/v1', '-isystem', '/usr/include', '-isystem', '/usr/include/wasm32-wasip1', '-c', file,
+  'clang++', '--target=wasm32-wasip1', `-std=${std}`, '-O2', ...WARNING_FLAGS, ...EXCEPTION_FLAGS, `-I${dir}`,
+  '-nostdinc', '-isystem', `${dir}/${GCC_HEADERS}`, '-isystem', '/usr/include/c++/v1', '-isystem', '/usr/include', '-isystem', '/usr/include/wasm32-wasip1', '-c', file,
 ];
 
 export const checkArgs = (std: Standard) => ['clang++', SOURCE, '-fsyntax-only', `-std=${std}`, '-O2', ...WARNING_FLAGS, ...HEADER_FLAGS];

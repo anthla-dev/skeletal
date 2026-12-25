@@ -4,6 +4,8 @@
 
 .docs a { color: var(--link); text-decoration: none; }
 .docs a:hover { text-decoration: underline; }
+.docs-body :is(p, li, td, dd) a { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent); text-underline-offset: 3px; }
+.docs-body :is(p, li, td, dd) a:hover { text-decoration-color: currentColor; }
 .docs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 .docs b { color: var(--fg-strong); font-weight: 600; }
 

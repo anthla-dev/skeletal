@@ -1,4 +1,4 @@
-import { Reader, countImports, joinBytes, leb, readSections, replaceSections, skipImmediates, sleb } from './wasm';
+import { Reader, countImports, joinBytes, leb, readCatches, readSections, replaceSections, skipImmediates, sleb } from './wasm';
 
 export const HOPS = 'deep';
 export const MAX_HOPS = 1024;
@@ -23,6 +23,7 @@ interface Body {
   bytes: Uint8Array;
   locals: number;
   calls: number[];
+  landings: Set<number>;
 }
 
 interface Elements {
@@ -41,6 +42,10 @@ const text = (s: string) => sized(new TextEncoder().encode(s));
 const isCall = (op: number) => op === 0x10 || op === 0x12;
 const isIndirectCall = (op: number) => op === 0x11 || op === 0x13;
 const isFunctionReference = (op: number) => op === 0xd2;
+const isLoop = (op: number) => op === 0x03;
+const isTry = (op: number) => op === 0x1f;
+const opensBlock = (op: number) => (op >= 0x02 && op <= 0x04) || isTry(op);
+const closesBlock = (op: number) => op === 0x0b;
 
 function readTypes(r: Reader): FunctionType[] {
   const valueType = () => {
@@ -87,22 +92,41 @@ function readBody(bytes: Uint8Array, params: number, inTable: (type: number) => 
   const r = new Reader(bytes);
   const locals = params + skipLocals(r);
   const calls = new Set<number>();
+  const landings = new Set<number>();
+  const open: { loops: boolean; catches: boolean }[] = [];
   eachInstruction(r, (op, operands) => {
-    if (isCall(op)) calls.add(new Reader(bytes, operands).u32());
-    else if (isIndirectCall(op)) for (const f of inTable(new Reader(bytes, operands).u32())) calls.add(f);
+    const at = new Reader(bytes, operands);
+    if (isCall(op)) calls.add(at.u32());
+    else if (isIndirectCall(op)) for (const f of inTable(at.u32())) calls.add(f);
+    else if (isTry(op)) {
+      at.skipLeb();
+      for (const label of readCatches(at)) {
+        const block = open.at(-1 - label);
+        if (!block || block.loops) throw new Error('unsupported catch');
+        block.catches = true;
+      }
+    } else if (closesBlock(op) && open.pop()?.catches) landings.add(r.p);
+    if (opensBlock(op)) open.push({ loops: isLoop(op), catches: false });
   });
-  return { bytes, locals, calls: [...calls] };
+  return { bytes, locals, calls: [...calls], landings };
 }
 
-function renumber(bytes: Uint8Array, target: (f: number, op: number) => number): Uint8Array {
+function rewriteBody({ bytes, locals, landings }: Body, target: (f: number, op: number) => number, used: number): Uint8Array {
   const r = new Reader(bytes);
-  skipLocals(r);
   const parts: ArrayLike<number>[] = [];
   let copied = 0;
+  const replace = (from: number, to: number, by: ArrayLike<number>) => {
+    parts.push(bytes.subarray(copied, from), by);
+    copied = to;
+  };
+  const groups = r.u32();
+  if (landings.size) replace(0, r.p, leb(groups + 1));
+  r.p = 0;
+  skipLocals(r);
+  if (landings.size) replace(r.p, r.p, [1, I32, 0x23, ...leb(used), 0x21, ...leb(locals)]);
   eachInstruction(r, (op, operands) => {
-    if (!isCall(op) && !isFunctionReference(op)) return;
-    parts.push(bytes.subarray(copied, operands), leb(target(new Reader(bytes, operands).u32(), op)));
-    copied = r.p;
+    if (isCall(op) || isFunctionReference(op)) replace(operands, r.p, leb(target(new Reader(bytes, operands).u32(), op)));
+    if (landings.has(r.p)) replace(r.p, r.p, [0x20, ...leb(locals), 0x24, ...leb(used)]);
   });
   return joinBytes([...parts, bytes.subarray(copied)]);
 }
@@ -235,7 +259,7 @@ function rewrite(wasm: Uint8Array, stackBytes: number): Uint8Array | null {
     7: vector([...exported, ...recursive.map((f, i) => joinBytes([text(entryOf(hops[i]!)), [0], leb(moved(f + imported))]))]),
     9: vector(elements.map(({ offset, functions }) => joinBytes([[0], offset, vector(functions.map((f) => leb(guarded(f))))]))),
     10: vector([
-      ...bodies.map(({ bytes }, from) => sized(renumber(bytes, (f, op) => (isFunctionReference(op) || cycles[f - imported] === cycles[from] ? guarded(f) : moved(f))))),
+      ...bodies.map((body, from) => sized(rewriteBody(body, (f, op) => (isFunctionReference(op) || cycles[f - imported] === cycles[from] ? guarded(f) : moved(f)), used))),
       ...recursive.map((f, i) => sized(guardBody({
         type: types[typeOf[f]!]!,
         cost: frameBytes(bodies[f]!.locals),

@@ -4,8 +4,9 @@ A browser IDE for Codeforces-style problems. Write C++ next to your test cases, 
 
 **Try it: [skeletal.pages.dev](https://skeletal.pages.dev)**
 
-- **Runs in your browser.** Clang, built as WebAssembly, compiles C++20 or C++23, and each case runs in its own worker. There is no server, and your code stays on your machine.
+- **Runs in your browser.** Clang, built as WebAssembly, compiles C++20 or C++23, and each case runs in its own worker. There is no server, and your code stays on your machine. After the first visit it works offline.
 - **Checks code as you type**, with optional clangd for completions, hovers and go to definition.
+- **Imports from Codeforces**: a bookmark brings a problem's name, limits and samples, and **Submit** copies the code and opens the submit page.
 - **Stress tests** your solution against a brute force and keeps the first input that breaks it.
 - **Judges with your own checker or interactor**, for problems with many right answers and for interactive ones. `testlib.h` is built in.
 - **Has a terminal with real g++**, through [Compiler Explorer](https://godbolt.org/). It is the only part that sends code anywhere.
@@ -20,7 +21,7 @@ A browser IDE for Codeforces-style problems. Write C++ next to your test cases, 
 | Ctrl + ` | Show or hide the terminal |
 | Ctrl/⌘ + Shift + B | Type your g++ command in the terminal |
 
-The [documentation](https://skeletal.pages.dev/docs) covers verdicts, speed, limits, stress tests, interactors, the terminal, and how Skeletal differs from Codeforces.
+The [documentation](https://skeletal.pages.dev/docs) covers importing problems, verdicts, speed, limits, stress tests, interactors, the terminal, and how Skeletal differs from Codeforces.
 
 ## Development
 
@@ -66,4 +67,4 @@ Every push to `main` is tested, deployed to Cloudflare Pages and checked there, 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), except for what the build downloads: Clang and clangd (Apache 2.0 with LLVM exceptions), `testlib.h` (MIT), and `pb_ds` from GCC (GPL 3 with the GCC Runtime Library Exception, which lets a program that includes it have any license).

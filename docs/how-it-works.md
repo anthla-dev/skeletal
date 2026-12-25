@@ -29,6 +29,20 @@ The code, the cases and the settings live in memory and end with the page. So no
 - **Errors.** React removes the whole page when a component throws, and the work went with it. `ui/Recovery.tsx` catches that and offers the code for download. **Try again** clears the results, the tabs and the layout (`recover` in `services/workspace.ts`), because the cause may be in one of them. Errors in event handlers and workers don't take the page down, so they don't come here.
 - **Idle tabs.** Chrome unloads idle tabs to free memory, and doesn't ask. It spares a tab once someone has typed into a text box, but it doesn't count `EditContext`, which Monaco uses by default. `ui/widgets/monaco.ts` turns that off, so typing in the editor counts. Code that was only pasted still doesn't. `chrome://discards` shows what protects a tab.
 
+## Working offline
+
+After one visit the site opens without a connection. Two caches in the browser's Cache Storage make that work, and both hold only files of the site (`scripts/architecture.test.ts` checks who may touch them).
+
+- **The site's own files.** `scripts/offline.ts` makes `sw.js` during the build, from `src/workers/offline.sw.ts` and the list of files. This service worker keeps one complete set of them for each version.
+  - Pages come from the network first. The kept copy opens only if the network fails, answers with a server error, or takes over 3 s. So a new version shows at once, and a mistake in the worker can't pin anyone to an old one.
+  - The other files have a hash in their name, so they come from the cache. So **Run** still works in a tab that was open during a deploy, although the server may no longer have the workers it loads.
+  - A new set is thrown away if a page in it needs a file that isn't on the list, which happens while a deploy is spreading. The browser tries again on the next visit.
+  - The old set goes when no tab uses it any more.
+- **The compiler and clangd.** `unpack` in `workers/assets.ts` keeps each file unpacked when it is first used. If a kept file can't be read or compiled, it is downloaded again. If there is no room, everything works as before, from the network.
+- **No navigation preload.** With it, Firefox shows its own error page when there is no connection, although the worker has an answer.
+
+[Deploying](deploying.md#switching-offline-use-off) says how to switch all of this off.
+
 ## Problem files and Undo
 
 **Download problem** writes plain JSON, `<name>.skeletal.json`, and **Open** reads it (`core/problem-file.ts`).
@@ -37,6 +51,15 @@ The code, the cases and the settings live in memory and end with the page. So no
 - **Versions.** The file has a `version`. Raise it only for a change that older code would misread, because older code then refuses the file. A new field needs no new version: older code ignores it.
 - **Size.** Chrome's strings end at 512 MB, so a file larger than 256 MB (`problemFileBytes`) isn't written, since it might not open again. The file is written in parts, never as one string.
 - **Undo.** New problem and Open keep what they replace in memory (`previous` in `services/workspace.ts`), so they don't ask first. There is one step of it. An empty problem doesn't take its place, so pressing New problem twice loses nothing, and neither does a file opened by mistake and left unchanged.
+
+## Importing a problem
+
+Codeforces lets no other site read its pages, so the page has to be brought by the visitor.
+
+- **The bookmark** (`readPage` in `services/bookmark.ts`) runs on Codeforces, as the text of a function, so it can use nothing outside of it. A bookmark can't be updated once someone has it, so it only collects: the address, the statement's text and the samples. It opens `/#import=…`, and `core/import-link.ts` reads that.
+- **Reading.** `core/statement.ts` finds the name, the limits, the samples and the way to compare in the text, in English or Russian. A pasted page goes through the same function.
+- **Samples.** A sample can have a line of its own that says `Input` or `Note`, which ends it early in the text. So the bookmark also sends each sample by itself.
+- **React** refuses `javascript:` links, so `ui/ImportDialog.tsx` sets the address on the element itself.
 
 ## Large test cases
 
@@ -51,10 +74,21 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
 
 ## Compiling
 
-- **Toolchain.** The compiler is `@yowasp/clang`: Clang and LLD built as WebAssembly. Its main file is 74 MB and Cloudflare Pages takes at most 25 MiB, so `scripts/prepare-clang.mjs` gzips each file and the browser unpacks it. The files end in `.bin` because some servers add a compression header to `.gz` files.
-- **Precompiled header.** Reading the standard headers took most of each compile, so the build precompiles `src/workers/stdc++.h` for C++20 and C++23. Code that starts with `#include <bits/stdc++.h>` uses it, and compiles in about 1 s instead of 4. If Clang turns the header down, the code is compiled from source.
+- **Toolchain.** The compiler is `@yowasp/clang`: Clang and LLD built as WebAssembly. Its main file is 74 MB and Cloudflare Pages takes at most 25 MiB, so the build packs each file and the browser unpacks it. The files end in `.bin`, because some servers add a header of their own to files they know as compressed.
+- **zstd.** `scripts/pack.ts` packs with zstd, which makes the download of a first run 34 MB instead of the 47 MB of gzip. Browsers can't unpack it by themselves, so `workers/zstd.ts` runs zstd's own decoder as WebAssembly (59 KB, from the `zstddec` package). A decoder in plain JavaScript took 2.8 s for those files, and this one takes 0.5 s, like the browser's gzip.
+  - CI packs at level 19, which takes about 3 minutes, and keeps the result for the next run. Your machine uses level 9, which takes seconds and makes the files about 14% larger.
+  - `unpack` tells the two formats apart by their first bytes, because browsers may still have the gzip files from before under the same addresses.
+- **Precompiled header.** Reading the standard headers took most of each compile, so the build precompiles `src/workers/stdc++.h` for C++20 and C++23. Code that starts with `#include <bits/stdc++.h>` uses it, and compiles in about 1 s instead of 7. Comments may come first, and so may the pragmas that Clang ignores (`IGNORED_BY_CLANG` in `core/pch.ts`). If Clang turns the header down, the code is compiled from source.
+- **Libraries.** The compiler package's own libc++ is built to be small, and `std::sort` on 3 million numbers took 600 ms with it. The same version from wasi-sdk 32 is built to be fast and takes 130 ms, in Firefox too. Printing 2 million lines went from 117 to 60 ms, and a recursive function from 177 to 99 ms in Chrome, which puts more of its calls inside each other now. `scripts/prepare-libraries.mjs` downloads it, checks the SHA-256 and leaves out the debug information, which makes it 0.3 MB. The linker looks for libraries in `lib/` first, so it finds this one before the package's. The C library stays: `scanf`, `printf`, `malloc` and `qsort` were as fast as in wasi-sdk.
+- **Exceptions.** Code that uses `try`, `catch` or `throw` is built with them (`usesExceptions` in `core/exceptions.ts` looks past comments and strings). Other code is built without, so it still runs in browsers from before mid-2025, which lack the instructions for exceptions.
+  - They need libraries of their own: libc++, libc++abi and libunwind from wasi-sdk 34, 0.4 MB to download.
+  - No wasi-sdk has libraries that are both for exceptions and as old as the compiler's headers, 22.1 against 23.1. Strings, streams, locales and exceptions have the same layout in both. `vector`, `deque` and `mt19937` don't, but no function in the library takes one. Compare them again when either version changes.
+  - The precompiled header has to fit too, so there is a second one for each standard, of 14 to 16 MB. It is only downloaded once some code needs it.
+  - Clang still makes an older kind of these instructions unless told otherwise. `core/exceptions.flags.json` asks for the ones in the WebAssembly standard.
+- **Early start.** Loading the compiler takes over a second. If the browser already has its files, the page builds the open code in the background once it is drawn and in view (`services/early-start.ts`), so the first **Run** is as fast as later ones. It looks for them in the cache first, so it never downloads anything on a first visit.
 - **ThinLTO.** Without link-time optimization, a zero-filled 38 MiB global array took 37 s to build. Full LTO fixed that but cut the deepest recursion by a quarter, so builds use `-flto=thin`.
 - **Included files.** `includedFiles` in `core/includes.ts` follows `#include "…"` lines, and only the files it finds go to the compiler, so changing a test input doesn't cause a new build. The terminal, the checks and clangd use the same function. Files named like the build's own, such as `main.wasm`, can't replace them.
+- **`pb_ds`.** Only GCC has it, so `scripts/prepare-headers.mjs` takes it from the sources of GCC 14.2, at one fixed commit. `scripts/pb_ds/` stands in for the parts of GCC's library that it needs. Code that includes it gets both in a folder of their own (`-isystem gcc`), which adds about half a second to a build. In a program with exceptions it throws its own, such as `join_error`. The headers are under GPL 3 with the GCC Runtime Library Exception, and both texts are delivered with them.
 - **One queue.** Builds and the checks made as you type share a worker (`services/compiler.ts`). A build skips the checks queued before it. If a check is running, the build waits when the precompiled header applies, which takes at most about 0.2 s. Otherwise it stops the worker, since a restart costs 0.6 s and the check could take 3 s. The loaded compiler is handed to the next worker, so it isn't downloaded again.
 
 ## Running
@@ -63,18 +97,23 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
 - **Warm-up.** V8 starts WebAssembly on a quick baseline compiler and never swaps optimized code into a call that is already running. Loops written in `main` therefore ran unoptimized to the end: Floyd–Warshall took 155 ms, against 72 ms with the loops in a helper and 61 ms native. The judge now compiles the program once, runs the first case for 100 ms in a throwaway worker, waits 150 ms for the optimizer, and gives every case the same module. The same loops in `main` now take 65 ms. The last eight modules stay warm.
 - **Fast `cin` and `cout`.** libc++ reads and prints numbers 10 to 70 times slower in WebAssembly than native. `src/workers/fast-io.cpp` replaces `>>` and `<<` for numbers, and the linker swaps them in with `--wrap`. Reading 700,000 integers went from 2.6 s to 35 ms. Anything unusual, such as hex or a width, still goes to libc++, and `core/fast-io.compile.test.ts` checks that the results are the same. A `double` is read the way GCC reads it, because libc++ also takes the letters of hex numbers, so it fails on `1.5apples`, where GCC reads 1.5.
 - **Stack overflow.** The stack grows down towards address 0. An overflow wrapped around to the top of memory and crashed the whole tab, so `core/stackcheck.ts` rewrites each program to check the stack pointer whenever it changes.
-- **Deep recursion.** A browser's stack ends after 7,000 to 13,000 simple calls. When a program gets there, the judge starts the case over with a changed copy of it (`core/deepen.ts`). In the copy, a call between functions that can recurse first adds up how much of the stack they use, and past 500,000 bytes it goes on in a new stack. A DFS along a path of a million nodes takes about 0.2 s.
+- **Deep recursion.** A browser's stack ends after 7,000 to 30,000 simple calls. When a program gets there, the judge starts the case over with a changed copy of it (`core/deepen.ts`). In the copy, a call between functions that can recurse first adds up how much of the stack they use, and past 500,000 bytes it goes on in a new stack. A DFS along a path of a million nodes takes about 0.2 s.
   - The new stacks come from JSPI (`WebAssembly.promising`), which Chrome has had since version 137, Firefox since 153 and Safari since 27. Older browsers stop at their own limit.
   - Only a program that needs the copy gets it, since the counting makes a function that does little else up to 1.7 times slower.
   - 1,024 stacks are the limit (`MAX_HOPS`). Endless recursion gets there in about half a second.
   - Back from a new stack, the old one may fill by 20% more. Otherwise a node with a million children, right where a stack ends, would switch stacks a million times.
+- **Exceptions.**
+  - `exit()`, too much output and too deep a recursion end a program with a JavaScript error. WebAssembly runs a program's destructors for one of those on its way out, and GCC's programs don't. So `workers/wasi.ts` notes the reason and traps instead, which nothing in the program can catch.
+  - If nothing catches an exception, GCC's programs stop at the `throw`. WebAssembly only looks for a `catch` while it leaves each call, so the destructors have run by the time it finds none. `src/workers/exceptions.cpp` then prints what GCC's programs print, and the verdict names the exception.
+  - An exception skips the end of each call it leaves, where the copy for deep recursion takes that call off its count. So in that copy a function with a `catch` notes the count when it starts and puts it back when it catches something. Otherwise its stack would seem emptier than it is, and a deeper recursion would overflow it.
+  - One `throw` takes about 0.3 µs in Chrome and 15 µs in Firefox. Firefox also gets slower with depth: an exception that passes 5,000 calls with something to destroy takes about a second there.
 - **Buffering.** Standard output looks like a file to the program, so the C library buffers it as it would under a judge.
 
 ## Checkers and testlib.h
 
 After each case, `checker.cpp` runs in a worker of its own on `input.txt`, `output.txt` and `answer.txt`, and `core/decision.ts` reads its exit code as `testlib.h` means it. An interactor gets the same files and arguments, and can write `output.txt`, which `registerInteraction` insists on. The checker gets 1 GB of memory and 30 s, whatever the problem's limits are, because it isn't the program being judged.
 
-`scripts/prepare-headers.mjs` downloads `testlib.h` from one fixed commit when the site is built, checks its SHA-256 and changes four places in it: two `try` blocks and one `throw`, since exceptions are off, and `PC_BASE_EXIT_CODE`, so that part of the points can't look like another result. If a new version has nothing to change there, the build fails. The compiler gets the file only when code includes it, and a file named `testlib.h` in the problem comes first.
+`scripts/prepare-headers.mjs` downloads `testlib.h` from one fixed commit when the site is built, checks its SHA-256 and changes four places in it: two `try` blocks and one `throw`, so that checkers can be built without exceptions, and `PC_BASE_EXIT_CODE`, so that part of the points can't look like another result. If a new version has nothing to change there, the build fails. The compiler gets the file only when code includes it, and a file named `testlib.h` in the problem comes first.
 
 `testlib.h` is slow to compile: a checker took 17 s without a precompiled header, and 10 s with one. Code that starts with `testlib.h` uses the precompiled `<bits/stdc++.h>`, which has all the headers it includes. It also skips Clang's own optimization passes (`quickBuild` in `core/toolchain.ts`), because the linker runs them again on the parts that are used. That takes 6 s, and the program is kept for later runs.
 
@@ -82,7 +121,18 @@ After each case, `checker.cpp` runs in a worker of its own on `input.txt`, `outp
 
 `main.cpp` and the interactor run at the same time, joined by two 64 KB ring buffers in shared memory (`core/pipe.ts`). A program that reads from an empty pipe or writes to a full one sleeps in `Atomics.wait`. Every 100 ms the page checks whether both are asleep and nothing has moved; if so, the case gets Idleness limit exceeded.
 
-Shared memory needs the cross-origin isolation headers in `public/_headers`. clangd's threads need them too.
+**The transcript** is a second piece of shared memory (`core/transcript.ts`), so it can be read after a worker was ended. Each side notes what it prints, with a number from a common counter, before it writes to the pipe, so an answer always has a higher number than its question. What a side prints without being interrupted is one message. The last 256 of each side are kept, and the first 1 KB of each. 100,000 round trips take as long as without it, about 1.3 s.
+
+Shared memory needs the cross-origin isolation headers in `public/_headers`. clangd's threads need them too. Safari doesn't start a worker if they are missing from the answer that its file hasn't changed. Cloudflare sends them there, and `headersOnEveryAnswer` in `vite.config.ts` makes the local servers do the same.
+
+## Stress tests
+
+Each round runs `gen.cpp`, `brute.cpp`, `main.cpp` and the checker, if there is one. With a worker for each program, as in **Run**, 29 rounds a second were possible. Now one worker plays them all (`workers/stress.worker.ts`), at about 900 a second in Chrome and 200 in Firefox for small inputs.
+
+- **Watching it.** The worker never stops to answer, so it notes in shared memory which program is running, how many rounds matched, and the current input (`core/stress-progress.ts`). The page looks every 100 ms and ends the worker if a program runs too long.
+- **Keeping the input.** `gen.cpp` may print something else the next time, for example if it uses the clock. So the input that broke a program comes from that round, never from running `gen.cpp` again.
+- **Deep recursion.** If a program fills its stack, the page swaps in the copy that can go deeper and repeats the round with the same input. The rounds after it use that copy too.
+- **Templates.** `core/templates.ts` holds the programs that **Stress test** and **Settings** make. The documentation page shows the same ones.
 
 ## clangd
 
@@ -106,13 +156,22 @@ Both versions are on conda-forge as `gxx_linux-64`. When a difference goes away,
 
 `src/workers/stdc++.h` stands in for GCC's `<bits/stdc++.h>`. It includes what GCC's does, except for threads, the file system, and a few headers that libc++ lacks or contests don't need. It turns on the old names that libc++ hides, such as `random_shuffle`, and defines `__gcd` and `__lg`, which are GCC's own and common in contest code. `scripts/bitset.ts` does the same for `_Find_first` and `_Find_next`: it adds them to libc++'s `<bitset>`, and stops the build if that header has changed too much.
 
+## Keyboard and screen readers
+
+`e2e/accessibility.spec.ts` opens every part of the page and lets [axe](https://github.com/dequelabs/axe-core) look at it, which has to find nothing. Firefox skips that test, because version 162 crashes when axe looks at Settings. What axe can't see is tested with the keyboard alone.
+
+- **Arrow keys.** `stepFocus` in `ui/step-focus.ts` moves the focus between the tabs, files or menu items of a list. It doesn't open anything, so Enter does.
+- **Dividers.** `ui/Sash.tsx` is a separator with a value, which is its panel's size in pixels.
+- **Closing a tab.** The × isn't a button, because a tab may not contain one. The Delete key does the same, and then the focus goes to the tab that is open.
+- **The editor** keeps the Tab key for indenting until Ctrl+M, a switch that comes with Monaco.
+
 ## The documentation page
 
 `/docs` is a page of its own (`docs.html` and `src/docs.tsx`), so it opens without loading Monaco or the compiler. Its sections are in `src/ui/docs/`, which imports the limits, the verdict names, the default g++ command and the test case component from the app. When those change, the page changes too.
 
 Two things on it don't update themselves:
 
-- The times in the chart are in `src/ui/docs/speed.ts`. After a change that affects speed, run `npm run bench` and copy the new ones there.
+- The times in the chart are in `src/ui/docs/timings.ts`. After a change that affects speed, run `npm run bench` and copy the new ones there.
 - The differences from Codeforces are written out in `src/ui/docs/Codeforces.tsx`. Check them after updating `@yowasp/clang`.
 
 `src/ui/docs/docs.test.ts` checks the links, and that every verdict, g++ flag and benchmark program is there. `e2e/docs.spec.ts` runs the example programs in the app.
@@ -127,8 +186,10 @@ Two plugins in `vite.config.ts` change what comes from Monaco:
 ## Testing
 
 - `npm test` takes a few seconds. The tests that compile real programs take about two minutes, so they are named `*.compile.test.ts` and run with `npm run test:compile`. `scripts/architecture.test.ts` checks the names. `npm run test:parity` takes about a minute and a half. Every pull request and every deploy runs all three.
+- GitHub runs everything with Node 26. The types are those of Node 22, the oldest version that is supported, so the type check fails if a script uses something newer. When that version goes up, change `engines` and `@types/node` in `package.json` together. Dependabot leaves them alone.
 - The browser tests run one file at a time, so that the timing tests have the processor to themselves.
 - `e2e/site.live.ts` checks the deployed site itself, because headers and caching come from Cloudflare and no local test sees them. [Deploying](deploying.md) explains it.
+- The end-to-end tests run in Chrome, Firefox and WebKit, the engine inside Safari. For one of them, run `npx playwright test --project=webkit`. Playwright's WebKit says that it runs on a Mac even on Linux, where Monaco would then wait for the Mac's keys, so `playwright.config.ts` corrects it.
 - The end-to-end tests fill in each problem through the page, as a visitor would (`openProblem` in `e2e/support.ts`).
 - On GitHub's shared machines the warm-up isn't always enough: in about half the runs, loops in `main` took 1.3 to 2 times as long as loops in a helper. The cause isn't known yet, so that one test is retried twice.
 - `e2e/look.spec.ts` compares a screenshot only when `VISUAL=1`, because fonts differ between machines. The **visual** job in `ci.yml` uploads the screenshots it records. To start comparing against them, commit the `e2e/look.spec.ts-snapshots` folder from that artifact.

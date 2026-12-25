@@ -16,6 +16,7 @@ import { useAddCase } from './hooks/useAddCase';
 import { useEventListener } from './hooks/useEventListener';
 import { useStore } from './hooks/useStore';
 import { Icon } from './Icon';
+import { ImportDialog } from './ImportDialog';
 import { OutputView } from './OutputView';
 import { downloadProblem, openProblem } from './problem-actions';
 import { SettingsDialog } from './SettingsDialog';
@@ -33,6 +34,7 @@ const NO_MARKERS: Diagnostic[] = [];
 const dialogOpen = () => document.querySelector('dialog[open]') !== null;
 
 export function App({ workspace }: { workspace: Workspace }) {
+  const [importOpen, setImportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const problem = useStore(workspace.problem);
@@ -70,8 +72,10 @@ export function App({ workspace }: { workspace: Workspace }) {
     if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote' && workspace.views.get().terminal && !dialogOpen()) {
       e.preventDefault();
       const l = workspace.layout.get();
-      if (isVisible(l, 'terminal')) workspace.layout.set(setArea(l, areaOf(l, 'terminal'), { open: false }));
-      else showView('terminal');
+      if (isVisible(l, 'terminal')) {
+        workspace.layout.set(setArea(l, areaOf(l, 'terminal'), { open: false }));
+        workspace.focusEditor();
+      } else showView('terminal');
       return;
     }
     if (!(e.metaKey || e.ctrlKey) || dialogOpen()) return;
@@ -139,7 +143,7 @@ export function App({ workspace }: { workspace: Workspace }) {
 
   return (
     <div className="app">
-      <TitleBar workspace={workspace} onSettings={() => setSettingsOpen(true)} />
+      <TitleBar workspace={workspace} onImport={() => setImportOpen(true)} onSettings={() => setSettingsOpen(true)} />
 
       <Workbench
         layout={layout}
@@ -187,6 +191,7 @@ export function App({ workspace }: { workspace: Workspace }) {
 
       <StatusBar workspace={workspace} language={isCpp(active) ? standardLabel(problem.std) : 'Plain Text'} />
 
+      <ImportDialog workspace={workspace} open={importOpen} onClose={() => setImportOpen(false)} />
       <SettingsDialog workspace={workspace} open={settingsOpen} onEditTemplate={() => setTemplateOpen(true)} onClose={() => setSettingsOpen(false)} />
       <TemplateDialog workspace={workspace} open={templateOpen} onClose={() => setTemplateOpen(false)} />
     </div>

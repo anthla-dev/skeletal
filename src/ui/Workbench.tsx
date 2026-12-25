@@ -8,6 +8,8 @@ import { EditorCard } from './EditorCard';
 import { useDismiss } from './hooks/useDismiss';
 import { useEventListener } from './hooks/useEventListener';
 import { useWindowSize } from './hooks/useWindowSize';
+import { Sash, type Range } from './Sash';
+import { stepFocus } from './step-focus';
 
 interface Props {
   layout: Layout;
@@ -65,18 +67,17 @@ export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderV
   const bottomHeight = !bottom.views.length ? 0 : !bottom.open ? HEAD
     : Math.max(PANEL_MIN_HEIGHT, Math.min(bottom.size, centerHeight - GAP - EDITOR_MIN_HEIGHT));
 
+  const rangeOf = (id: AreaId): Range => (id === 'bottom'
+    ? { size: bottomHeight, min: PANEL_MIN_HEIGHT, max: Math.max(PANEL_MIN_HEIGHT, centerHeight - GAP - EDITOR_MIN_HEIGHT) }
+    : { size: widths[id], min: SIDE_MIN, max: Math.max(SIDE_MIN, width - 2 * OUTER - 2 * GAP - EDITOR_MIN_WIDTH - widths[id === 'left' ? 'right' : 'left']) });
+
   const startResize = (id: AreaId) => (e: ReactPointerEvent) => {
-    const area = layout[id];
-    if (!area.open || !area.views.length || e.button !== 0) return;
+    if (e.button !== 0) return;
     e.preventDefault();
     const vertical = id === 'bottom';
     const origin = vertical ? e.clientY : e.clientX;
-    const startSize = vertical ? bottomHeight : widths[id as 'left' | 'right'];
+    const { size: startSize, min, max } = rangeOf(id);
     const sign = id === 'left' ? 1 : -1;
-    const min = vertical ? PANEL_MIN_HEIGHT : SIDE_MIN;
-    const max = vertical
-      ? Math.max(min, centerHeight - GAP - EDITOR_MIN_HEIGHT)
-      : Math.max(min, width - 2 * OUTER - 2 * GAP - EDITOR_MIN_WIDTH - widths[id === 'left' ? 'right' : 'left']);
     document.body.classList.add(vertical ? 'resizing-rows' : 'resizing-cols');
     const move = (ev: PointerEvent) => {
       const raw = startSize + sign * ((vertical ? ev.clientY : ev.clientX) - origin);
@@ -141,18 +142,9 @@ export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderV
     />
   );
 
-  const sash = (id: AreaId) => {
-    const active = layout[id].open && layout[id].views.length > 0;
-    return (
-      <div
-        className={`sash sash-${id}${active ? ' active' : ''}`}
-        onPointerDown={startResize(id)}
-        role={active ? 'separator' : undefined}
-        aria-orientation={id === 'bottom' ? 'horizontal' : 'vertical'}
-        aria-label={active ? `Resize the ${AREA_TITLES[id]}` : undefined}
-      />
-    );
-  };
+  const sash = (id: AreaId) => layout[id].open && layout[id].views.length > 0 && (
+    <Sash id={id} range={rangeOf(id)} onSize={(size) => onLayout((l) => setArea(l, id, { size }))} onPointerDown={startResize(id)} />
+  );
 
   const moveTo = (view: ViewId, to: AreaId) => {
     setMenu(null);
@@ -160,7 +152,7 @@ export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderV
   };
 
   return (
-    <div
+    <main
       className={`workbench${dragging ? ' dragging' : ''}`}
       style={{ gridTemplateColumns: `${widths.left}px ${gaps.left}px minmax(0, 1fr) ${gaps.right}px ${widths.right}px` }}
     >
@@ -182,6 +174,7 @@ export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderV
           role="menu"
           aria-label={`${VIEW_TITLES[menu.view]} view`}
           style={{ left: Math.min(menu.x, width - 240), top: Math.min(menu.y, height - 150) }}
+          onKeyDown={(e) => stepFocus(e, 'menuitem', 'ArrowUp', 'ArrowDown')}
         >
           {AREAS.filter((id) => id !== areaOf(layout, menu.view)).map((id) => (
             <button key={id} type="button" role="menuitem" onClick={() => moveTo(menu.view, id)}>
@@ -192,6 +185,6 @@ export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderV
           <button type="button" role="menuitem" onClick={() => { setMenu(null); onResetLayout(); }}>Reset layout</button>
         </div>
       )}
-    </div>
+    </main>
   );
 }

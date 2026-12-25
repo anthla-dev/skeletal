@@ -6,8 +6,8 @@ export function DiffView({ diff }: { diff: DiffWindow }) {
   return (
     <div className="diff" role="table" aria-label="Expected output beside your output">
       <div className="diff-head" role="row">
-        <span role="columnheader">Expected</span>
-        <span role="columnheader">Your output</span>
+        <span role="columnheader" aria-colspan={2}>Expected</span>
+        <span role="columnheader" aria-colspan={2}>Your output</span>
       </div>
       {rows.map((r, i) => (
         <div
@@ -15,10 +15,10 @@ export function DiffView({ diff }: { diff: DiffWindow }) {
           role="row"
           className={`diff-row${r.differs ? ' differs' : ''}${r.anchor ? ' anchor' : ''}`}
         >
-          <span className="ln">{r.expectedNo ?? ''}</span>
-          <code className="cell">{r.expected ?? <em className="none">no line</em>}</code>
-          <span className="ln">{r.actualNo ?? ''}</span>
-          <code className="cell">{r.actual ?? <em className="none">no line</em>}</code>
+          <span role="cell" className="ln">{r.expectedNo ?? ''}</span>
+          <code role="cell" className="cell">{r.expected ?? <em className="none">no line</em>}</code>
+          <span role="cell" className="ln">{r.actualNo ?? ''}</span>
+          <code role="cell" className="cell">{r.actual ?? <em className="none">no line</em>}</code>
         </div>
       ))}
       <div className="diff-foot">

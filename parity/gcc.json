@@ -169,6 +169,60 @@
       }
     ]
   },
+  "order-statistics c++23": {
+    "gcc": "14.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "3 3 1 10\nset 3: 1 3 5\n3 5 1\n1 4 4\nmany 4: 2 4 4 7\nc 2 3\nleft 2: 1 3\nright 1: 5\njoined 3: 1 3 5\n500 250\n133334 100023641651 66512\n"
+      }
+    ]
+  },
+  "order-statistics c++20": {
+    "gcc": "13.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "3 3 1 10\nset 3: 1 3 5\n3 5 1\n1 4 4\nmany 4: 2 4 4 7\nc 2 3\nleft 2: 1 3\nright 1: 5\njoined 3: 1 3 5\n500 250\n133334 100023641651 66512\n"
+      }
+    ]
+  },
+  "pb-ds-hash c++23": {
+    "gcc": "14.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "gp 49851 21 151348349 1\ncc 49851 21 151348349 1\n9 3 0 10\n0=0 35=7 5=1 40=8 10=2 45=9 15=3 16=0 25=5 30=6 0 -3 -6 7 -9 4 1 -2 -5 8 -8 5 2 -1 -4 -7 6 3 \n1101 1\n4096 1000 961\n221 4\n"
+      }
+    ]
+  },
+  "pb-ds-heaps c++23": {
+    "gcc": "14.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "738013905 738013905 738013905 738013905\n9 3\npairing 9 0: 0 2 3 4 6 6 8 9 \nbinary 9 0: 2 3 4 6 6 8 9 12 \nthin 9 0: 2 3 4 6 6 8 9 12 \nbinomial 9 0: 0 2 3 4 6 6 8 9 \nrc 9 0: 0 2 3 4 6 6 8 9 \n"
+      }
+    ]
+  },
+  "pb-ds-trie c++23": {
+    "gcc": "14.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "sun sunday sung 6\n0 249063 500500\n"
+      }
+    ]
+  },
+  "pb-ds-exceptions c++23": {
+    "gcc": "14.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "join_error 10 10\n5 5\n10 0 6\ntree: no more copies, 0 left behind\ntree: no more copies, 0 left behind\ntree: no more copies, 0 left behind\ntree 40 40\ncc_hash_table: no more copies, 0 left behind\ncc_hash_table: no more copies, 0 left behind\ncc_hash_table: no more copies, 0 left behind\ncc_hash_table 40 40\npairing heap: no more copies, 0 left behind\npairing heap: no more copies, 0 left behind\npairing heap: no more copies, 0 left behind\npairing heap 40 40\nbinary heap: no more copies, 0 left behind\nbinary heap: no more copies, 0 left behind\nbinary heap: no more copies, 0 left behind\nbinary heap 40 40\n0 alive\n"
+      }
+    ]
+  },
   "mt19937 c++23": {
     "gcc": "14.2.0",
     "runs": [
@@ -411,6 +465,153 @@
       }
     ]
   },
+  "exceptions c++23": {
+    "gcc": "14.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "+local0 -local0 returned 1\n+local1 -local1 int 42\n+local2 -local2 string text\n+local3 -local3 Derived derived 7 7\n+local4 -local4 exception base\n+local5 -local5 chars literal\n+local6 -local6 double 2.500000\n+local7 -local7 pair 1x\n+local8 -local8 vector 3\n+local9 -local9 something else\n+4 +3 +2 +1 +0 -0 -1 -2 -3 -4 derived 3 96\n+first +second made -second -first \n+first +second -second -first the constructor\n+part1 tried -part1 \n+part2 -part2 function-try 2 again 2\n12 -1 -2 -5 6 -6\nkept derived 9 kept derived 9 1 0\nouter <- inner\nstopped sorting at 500\n120 negative\n43\n2500050000\n"
+      }
+    ]
+  },
+  "exceptions c++20": {
+    "gcc": "13.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "+local0 -local0 returned 1\n+local1 -local1 int 42\n+local2 -local2 string text\n+local3 -local3 Derived derived 7 7\n+local4 -local4 exception base\n+local5 -local5 chars literal\n+local6 -local6 double 2.500000\n+local7 -local7 pair 1x\n+local8 -local8 vector 3\n+local9 -local9 something else\n+4 +3 +2 +1 +0 -0 -1 -2 -3 -4 derived 3 96\n+first +second made -second -first \n+first +second -second -first the constructor\n+part1 tried -part1 \n+part2 -part2 function-try 2 again 2\n12 -1 -2 -5 6 -6\nkept derived 9 kept derived 9 1 0\nouter <- inner\nstopped sorting at 500\n120 negative\n43\n2500050000\n"
+      }
+    ]
+  },
+  "exceptions-library c++23": {
+    "gcc": "14.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "vector: as expected\nvector, fine: nothing\nstring: as expected\nsubstr: as expected\nsubstr at the end: nothing\nmap: as expected\nunordered_map: as expected\narray: as expected\ndeque: as expected\nbitset: as expected\nbitset text: as expected\nbitset number: as expected\nstoi: as expected\nstoll: as expected\nstod: as expected\noptional: as expected\nvariant: as expected\nany: as expected\nfunction: as expected\ndynamic_cast: as expected\ntypeid: as expected\nweak_ptr: as expected\nreserve: as expected\nregex: as expected\nsystem_error: as expected\ngrowing: as expected\n2 1 2\nfailure after 3 10\n4 10 0\n[word]\n"
+      }
+    ]
+  },
+  "exceptions-library c++20": {
+    "gcc": "13.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "vector: as expected\nvector, fine: nothing\nstring: as expected\nsubstr: as expected\nsubstr at the end: nothing\nmap: as expected\nunordered_map: as expected\narray: as expected\ndeque: as expected\nbitset: as expected\nbitset text: as expected\nbitset number: as expected\nstoi: as expected\nstoll: as expected\nstod: as expected\noptional: as expected\nvariant: as expected\nany: as expected\nfunction: as expected\ndynamic_cast: as expected\ntypeid: as expected\nweak_ptr: as expected\nreserve: as expected\nregex: as expected\nsystem_error: as expected\ngrowing: as expected\n2 1 2\nfailure after 3 10\n2 30 1\n[]\n"
+      }
+    ]
+  },
+  "exceptions-end c++23": {
+    "gcc": "14.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "~act\nback in main\ndone\n~static\nthe end\n"
+      },
+      {
+        "ends": "exit 0",
+        "stdout": "~static\nthe end\n"
+      },
+      {
+        "ends": "exit 3",
+        "stdout": "~static\nthe end\n"
+      },
+      {
+        "ends": "SIGABRT",
+        "stdout": ""
+      },
+      {
+        "ends": "SIGABRT",
+        "stdout": ""
+      },
+      {
+        "ends": "SIGABRT",
+        "stdout": ""
+      },
+      {
+        "ends": "SIGABRT",
+        "stdout": ""
+      },
+      {
+        "ends": "SIGABRT",
+        "stdout": ""
+      },
+      {
+        "ends": "SIGFPE",
+        "stdout": ""
+      },
+      {
+        "ends": "SIGABRT",
+        "stdout": ""
+      },
+      {
+        "ends": "SIGABRT",
+        "stdout": ""
+      }
+    ]
+  },
+  "exceptions-end c++20": {
+    "gcc": "13.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "leaving\n"
+      },
+      {
+        "ends": "SIGABRT",
+        "stdout": ""
+      },
+      {
+        "ends": "SIGSEGV",
+        "stdout": ""
+      },
+      {
+        "ends": "SIGABRT",
+        "stdout": ""
+      },
+      {
+        "ends": "exit 0",
+        "stdout": "atexit\n~static\nthe end\n"
+      },
+      {
+        "ends": "SIGSEGV",
+        "stdout": ""
+      },
+      {
+        "ends": "exit 0",
+        "stdout": "~act\nback in main\n~static\nthe end\n"
+      },
+      {
+        "ends": "exit 0",
+        "stdout": "~act\nback in main\n~static\nthe end\n"
+      },
+      {
+        "ends": "SIGABRT",
+        "stdout": ""
+      },
+      {
+        "ends": "exit 0",
+        "stdout": "caught before main\n~act\nback in main\ndone\n~static\nthe end\n"
+      }
+    ]
+  },
+  "exceptions-deep c++23": {
+    "gcc": "14.2.0",
+    "runs": [
+      {
+        "ends": "exit 0",
+        "stdout": "5000 510645\n1000 500\n499500\n8705\n31075000 510645\n"
+      },
+      {
+        "ends": "exit 0",
+        "stdout": "100000 959843\n20000 10000\n199990000\n670373\n31075000 959843\n"
+      },
+      {
+        "ends": "exit 0",
+        "stdout": "5000000 250000\n1000000 500000\n4999950000\n727643\n31075000 250000\n"
+      }
+    ]
+  },
   "ranges-new c++23": {
     "gcc": "14.2.0",
     "runs": [
@@ -483,21 +684,21 @@
       }
     ]
   },
-  "exceptions c++23": {
+  "exception-texts c++23": {
     "gcc": "14.2.0",
     "runs": [
       {
         "ends": "exit 0",
-        "stdout": "12 invalid stoi \n"
+        "stdout": "stoi\nstoi\n"
       }
     ]
   },
-  "order-statistics c++23": {
+  "terminate-handler c++23": {
     "gcc": "14.2.0",
     "runs": [
       {
         "ends": "exit 0",
-        "stdout": "2 5 4\n49 21\n"
+        "stdout": "nothing catches it\n"
       }
     ]
   },

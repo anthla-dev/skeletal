@@ -1,7 +1,9 @@
 import { caseTab } from '../core/case-text';
-import { BRUTE, GENERATOR, hasFile } from '../core/files';
+import { BRUTE, GENERATOR } from '../core/files';
+import { count } from '../core/format';
 import { LIMITS } from '../core/limits';
 import { isBusy } from '../core/run';
+import { missingForStress } from '../core/templates';
 import { MOD_KEY } from '../services/platform';
 import { isStressing, type StressState } from '../services/stress-test';
 import type { Workspace } from '../services/workspace';
@@ -13,7 +15,7 @@ import { VerdictStrip } from './VerdictStrip';
 
 function stressStatus(stress: StressState): string | null {
   if (stress.phase === 'compiling') return `Stress test: compiling main.cpp, ${BRUTE} and ${GENERATOR}…`;
-  if (stress.phase === 'running') return `Stress test: ${stress.runs} random ${stress.runs === 1 ? 'test' : 'tests'} matched ${BRUTE} so far…`;
+  if (stress.phase === 'running') return `Stress test: ${count(stress.runs)} random ${stress.runs === 1 ? 'test' : 'tests'} matched ${BRUTE} so far…`;
   return stress.message;
 }
 
@@ -23,10 +25,12 @@ export function CasesView({ workspace, cards, onAdd }: { workspace: Workspace; c
   const stress = useStore(workspace.stress);
   const full = problem.tests.length >= LIMITS.maxCases;
   const busy = isBusy(run) || isStressing(stress);
-  const missing = [GENERATOR, BRUTE].filter((name) => !hasFile(problem.files, name));
-  const stressBlocked = problem.checker === 'interactive'
+  const interactive = problem.checker === 'interactive';
+  const missing = missingForStress(problem.files);
+  const stressTitle = interactive
     ? 'Stress tests don’t work with an interactor'
-    : missing.length ? `Add ${missing.join(' and ')} to stress test: ${GENERATOR} prints a random input for the seed in argv[1], ${BRUTE} solves it slowly but surely` : null;
+    : missing.length ? `Make ${missing.join(' and ')} to find an input that breaks main.cpp`
+      : `Run ${GENERATOR}, ${BRUTE} and main.cpp on up to ${count(LIMITS.stressRuns)} random inputs until they disagree`;
   const status = stressStatus(stress);
   return (
     <>
@@ -43,8 +47,8 @@ export function CasesView({ workspace, cards, onAdd }: { workspace: Workspace; c
           type="button"
           className="ghost stress"
           onClick={workspace.stressTest}
-          disabled={busy || stressBlocked !== null}
-          title={stressBlocked ?? `Run ${GENERATOR}, ${BRUTE} and main.cpp on up to ${LIMITS.stressRuns} random inputs until they disagree`}
+          disabled={busy || interactive}
+          title={stressTitle}
         >
           <Icon name="beaker" />Stress test
         </button>

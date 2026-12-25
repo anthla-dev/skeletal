@@ -1,6 +1,6 @@
 import { SOURCE } from './files';
 
-type TabSize = 2 | 4;
+export type TabSize = 2 | 4;
 
 export interface EditorPrefs {
   autocomplete: boolean;
@@ -28,8 +28,9 @@ int main() {
 }
 `;
 
-export const defaultTemplate = (tabSize: TabSize) =>
-  BASE_TEMPLATE.replace(/^(?: {4})+/gm, (indent) => ' '.repeat((indent.length / 4) * tabSize));
+export const indentWith = (code: string, tabSize: TabSize) => code.replace(/^(?: {4})+/gm, (indent) => ' '.repeat((indent.length / 4) * tabSize));
+
+export const defaultTemplate = (tabSize: TabSize) => indentWith(BASE_TEMPLATE, tabSize);
 
 export const startingCode = (prefs: EditorPrefs) => prefs.template ?? defaultTemplate(prefs.tabSize);
 

@@ -5,6 +5,7 @@ import { useHashTarget } from '../hooks/useHashTarget';
 import { Checkers } from './Checkers';
 import { Codeforces } from './Codeforces';
 import { Editing } from './Editing';
+import { Importing } from './Importing';
 import { Interactive } from './Interactive';
 import { Limits } from './Limits';
 import { Privacy } from './Privacy';
@@ -18,6 +19,7 @@ import { Verdicts } from './Verdicts';
 
 const SECTIONS = [
   { id: 'start', tab: 'Start', title: 'Getting started', Body: Start },
+  { id: 'import', tab: 'Import', title: 'Importing a problem', Body: Importing },
   { id: 'verdicts', tab: 'Verdicts', title: 'Verdicts', Body: Verdicts },
   { id: 'speed', tab: 'Speed', title: 'Speed', Body: Speed },
   { id: 'limits', tab: 'Limits', title: 'Limits', Body: Limits },
@@ -37,7 +39,7 @@ const REACHED_AT = 120;
 const FACTS: { title: string; text: ReactNode; href: string; more: string }[] = [
   {
     title: `You get ${LIMITS.timeAllowance} times the time limit`,
-    text: 'Your program runs as WebAssembly, which is usually slower than native code. A case fails on time only past that, and says Accepted, but slow from the limit on.',
+    text: 'Your program runs as WebAssembly, which is often slower than native code. A case fails on time only past that, and says Accepted, but slow from the limit on.',
     href: '#speed',
     more: 'How the speed compares',
   },
@@ -49,7 +51,7 @@ const FACTS: { title: string; text: ReactNode; href: string; more: string }[] = 
   },
   {
     title: 'Run uses Clang, not GCC',
-    text: 'pb_ds and exceptions don’t work there. The terminal has real g++ for a second opinion.',
+    text: 'size_t has 32 bits there, for example. The terminal has real g++ for a second opinion.',
     href: '#codeforces',
     more: 'All the differences',
   },
@@ -78,8 +80,8 @@ export function DocsPage() {
         <a className="docs-open" href="/" onClick={returnToEditor}>Open the editor</a>
       </header>
 
-      <div className="docs-intro">
-        <h1>Skeletal documentation</h1>
+      <section className="docs-intro" aria-labelledby="docs-title">
+        <h1 id="docs-title">Skeletal documentation</h1>
         <p>
           Write C++ beside your test cases, press Run, and get a verdict for each one, as on Codeforces.
           This page explains how verdicts are decided, what each part does, and where Skeletal differs from the real judge.
@@ -93,7 +95,7 @@ export function DocsPage() {
             </li>
           ))}
         </ul>
-      </div>
+      </section>
 
       <nav className="docs-tabs" aria-label="Sections">
         {SECTIONS.map(({ id, tab }) => (

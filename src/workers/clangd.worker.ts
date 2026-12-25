@@ -3,7 +3,8 @@ import { fileText, hasFile, type Files } from '../core/files';
 import { CLANGD_DIR, frameReader, isHeader, type LspMessage } from '../core/lsp';
 import type { ClangdMessage, ClangdRequest } from '../core/protocol';
 import { readTar } from '../core/tar';
-import { CLANGD_FILES, CLANG_FILES, unpackBytes } from './assets';
+import { GCC_HEADERS } from '../core/toolchain';
+import { CLANGD_FILES, CLANG_FILES, pbdsHeaders, unpackBytes, type Folder } from './assets';
 import { post } from './post';
 
 interface FileSystem {
@@ -51,9 +52,13 @@ function writeAll(fs: FileSystem, files: [string, Uint8Array | string][]) {
   }
 }
 
+const inFolder = (path: string, folder: Folder): [string, string][] =>
+  Object.entries(folder).flatMap(([name, entry]) => (typeof entry === 'string' ? [[`${path}/${name}`, entry]] : inFolder(`${path}/${name}`, entry)));
+
 async function boot() {
-  const [tar, wasm, glue] = await Promise.all([
+  const [tar, pbds, wasm, glue] = await Promise.all([
     unpackBytes(`${CLANG_FILES}llvm-resources.tar`),
+    pbdsHeaders(),
     unpackBytes(`${CLANGD_FILES}clangd.wasm`),
     import(`${CLANGD_FILES}clangd.mjs`) as Promise<{ default: Factory }>,
   ]);
@@ -69,7 +74,7 @@ async function boot() {
     printErr: () => {},
     preRun: [(module: { FS: FileSystem }) => {
       module.FS.init(() => null, output, () => {});
-      writeAll(module.FS, [...headers, ['/usr/include/c++/v1/bitset', __BITSET_H__], [`${CLANGD_DIR}/bits/stdc++.h`, STDCXX_H]]);
+      writeAll(module.FS, [...headers, ['/usr/include/c++/v1/bitset', __BITSET_H__], [`${CLANGD_DIR}/bits/stdc++.h`, STDCXX_H], ...inFolder(`${CLANGD_DIR}/${GCC_HEADERS}`, pbds)]);
       disk = module.FS;
       writeIncluded();
     }],
