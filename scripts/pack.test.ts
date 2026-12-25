@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { unzstd } from '../src/workers/zstd';
 import { pack } from './pack';
 import { zstdDecoder } from './zstd';
@@ -60,6 +60,10 @@ describe('packing for the browser', () => {
   });
 
   it('refuses a file that Cloudflare Pages wouldn’t take', async () => {
-    await expect(pack(join(folder, 'large'), randomBytes(26 * 1024 * 1024))).rejects.toThrow('large is 26.0 MiB; Cloudflare Pages allows < 25 MiB per file');
+    vi.stubEnv('CI', '');
+    vi.resetModules();
+    const quick = await import('./pack');
+    vi.unstubAllEnvs();
+    await expect(quick.pack(join(folder, 'large'), randomBytes(26 * 1024 * 1024))).rejects.toThrow('large is 26.0 MiB; Cloudflare Pages allows < 25 MiB per file');
   });
 });
