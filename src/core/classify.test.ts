@@ -26,9 +26,10 @@ describe('classify', () => {
     expect(judge({ wallMs: 451 }, 150)?.verdict).toBe('TLE');
   });
 
-  it('calls a run slow once it is over the time limit itself', () => {
-    expect(slowness(1000, 1000)).toBeNull();
-    expect(slowness(1001, 1000)).toMatch(/^took 1001 ms, over the time limit of 1000 ms;/);
+  it('calls a run slow once it is over the time limit itself, and says how to time it natively if that’s possible', () => {
+    expect(slowness(1000, 1000, 'tokens')).toBeNull();
+    expect(slowness(1001, 1000, 'tokens')).toBe('took 1001 ms, over the time limit of 1000 ms; native code is usually faster, so time it with g++ -O2 in the terminal to find out');
+    expect(slowness(1001, 1000, 'interactive')).toBe('took 1001 ms, over the time limit of 1000 ms; native code is usually faster');
   });
 
   it('reports too much output', () => {

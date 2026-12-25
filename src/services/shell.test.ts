@@ -363,7 +363,7 @@ describe('terminal shell', () => {
     fake.programs.loud = () => ({ stdout: '1 2 3\n', code: -1, truncated: true });
     t.state.source = 'loud';
     await t.run('g++ main.cpp -o loud');
-    expect(await t.run('./loud < in1 > out1 && echo no')).toEqual(["[godbolt.org keeps only 1 MB of a program's output, so it stopped the program there]", '$']);
+    expect(await t.run('./loud < in1 > out1 && echo no')).toEqual(["[godbolt.org keeps only 32 KB of a program's output, so it stopped the program there]", '$']);
     expect(t.state.files.out1).toBe('1 2 3\n');
     t.state.source = 'slow';
     await t.run('g++ main.cpp -o slow');

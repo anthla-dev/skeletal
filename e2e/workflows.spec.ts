@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { editorTab, openProblem, pasteCode, runAll, test, verdicts } from './support';
+import { editorTab, expectNoProblems, openProblem, pasteCode, runAll, test, verdicts } from './support';
 
 const GEN = `#include <bits/stdc++.h>
 int main(int argc, char** argv) {
@@ -96,11 +96,12 @@ test('judges an interactive problem with interactor.cpp, and shows what both pro
   await expect(page.getByRole('region', { name: 'Case 1' })).toContainText('Input, for the interactor as input.txt');
   await runAll(page);
   expect(await verdicts(page)).toEqual(['Accepted', 'Accepted', 'Wrong answer']);
-  const rowsOf = (number: number) => page.getByRole('region', { name: `Case ${number}`, exact: true }).getByRole('region', { name: 'Transcript' }).getByRole('row');
+  const rowsOf = (number: number) => page.getByRole('region', { name: `Case ${number}`, exact: true }).getByRole('group', { name: 'Transcript' }).getByRole('row');
   await expect(rowsOf(3)).toHaveText(['Your programInteractor', '? 50>', '? 75>', '? 88>', '? 94>', '? 97>', '? 99>', '! 100']);
   await expect(rowsOf(1)).toHaveCount(0);
   await page.getByRole('region', { name: 'Case 1' }).getByText('Transcript 5 messages').click();
   await expect(rowsOf(1)).toHaveText(['Your programInteractor', '? 50>', '? 75=', '! 75']);
+  await expectNoProblems(page, 'with two transcripts open');
 });
 
 test('two tabs hold two problems', async ({ page, context }) => {

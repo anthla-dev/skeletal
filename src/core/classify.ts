@@ -1,5 +1,6 @@
 import { formatBytes } from './format';
 import { LIMITS, judgedTimeMs, stackMb } from './limits';
+import type { Checker } from './problem';
 import type { Trap } from './protocol';
 import type { Verdict } from './verdicts';
 
@@ -21,8 +22,8 @@ const HINTS: Partial<Record<Trap['kind'], string>> = {
   SIGABRT: 'aborted: failed assert, abort(), or a library check',
 };
 
-export const slowness = (wallMs: number, timeLimitMs: number) => (wallMs > timeLimitMs
-  ? `took ${wallMs} ms, over the time limit of ${timeLimitMs} ms; native code is usually faster, so time it with g++ -O2 in the terminal to find out`
+export const slowness = (wallMs: number, timeLimitMs: number, checker: Checker) => (wallMs > timeLimitMs
+  ? `took ${wallMs} ms, over the time limit of ${timeLimitMs} ms; native code is usually faster${checker === 'interactive' ? '' : ', so time it with g++ -O2 in the terminal to find out'}`
   : null);
 
 export function classify(r: ObservedRun, timeLimitMs: number, memoryLimitMb: number): { verdict: Verdict; reason: string } | null {

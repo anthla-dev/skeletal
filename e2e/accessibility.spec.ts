@@ -1,21 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
-import { editorTab, openEditor, openProblem, runAll, test, verdicts } from './support';
-
-interface Axe {
-  run: () => Promise<{ violations: { id: string; help: string; nodes: { target: string[]; failureSummary: string }[] }[] }>;
-}
-
-const AXE = readFileSync('node_modules/axe-core/axe.min.js', 'utf8');
-
-async function expectNoProblems(page: Page, state: string) {
-  await page.evaluate(AXE);
-  const problems = await page.evaluate(async () => {
-    const { violations } = await (window as unknown as { axe: Axe }).axe.run();
-    return violations.flatMap(({ id, help, nodes }) => nodes.map(({ target, failureSummary }) => `${id}: ${help}\n${target.join(' ')}\n${failureSummary}`));
-  });
-  expect(problems, state).toEqual([]);
-}
+import { editorTab, expectNoProblems, openEditor, openProblem, runAll, test, verdicts } from './support';
 
 const sash = (page: Page, name: string) => page.getByRole('separator', { name: `Resize the ${name}` });
 
@@ -28,12 +12,13 @@ int main() {
     std::cerr << "a note";
     if (x == 3) std::abort();
     if (x == 4) for (volatile int i = 0;; i++);
-    for (int i = 0; i < 100; i++) std::cout << x << " " << i << "\\n";
+    for (int i = 0; i < (x == 2 ? 1 : 100); i++) std::cout << x << " " << i << "\\n";
 }
 `;
 
 test('has nothing that axe objects to, whatever is open', async ({ page, browserName }) => {
   test.skip(browserName === 'firefox', 'Firefox 162 crashes when axe looks at Settings after a change there');
+  await page.setViewportSize({ width: 1280, height: 4000 });
   await openEditor(page);
   await expectNoProblems(page, 'at the start');
 

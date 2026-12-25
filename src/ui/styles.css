@@ -663,6 +663,7 @@ pre.output.stderr { color: var(--error); white-space: pre-wrap; }
 .diff-row .cell { padding: 1px 8px; white-space: pre; overflow: hidden; text-overflow: ellipsis; background: var(--code); }
 .diff-row.differs .cell { background: #9bb95533; }
 .diff-row.differs .cell:nth-of-type(2) { background: #ff000033; }
+.diff-row.differs .none { color: var(--fg); }
 .diff-row.anchor .cell { border-top: 1px solid #f14c4c66; border-bottom: 1px solid #f14c4c66; }
 .diff-foot { padding: 4px 8px; color: var(--fg-muted); font-size: 12px; background: var(--line); }
 

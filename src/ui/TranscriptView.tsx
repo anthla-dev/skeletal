@@ -15,7 +15,7 @@ export function TranscriptView({ transcript: { turns, earlier }, open }: { trans
         <span className="muted"> {earlier ? `last ${count(turns.length)} of ${count(earlier + turns.length)} messages` : plural(turns.length, 'message')}</span>
       </summary>
       {turns.length > 0 && (
-        <div className="transcript" role="region" aria-label="Transcript" tabIndex={0}>
+        <div className="transcript" role="group" aria-label="Transcript" tabIndex={0}>
           <table>
             <thead>
               <tr>

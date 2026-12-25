@@ -130,7 +130,7 @@ async function judgeCase(control: Control, program: Executable, { interactor, ch
   const stderr = decoder.decode(raw.stderr);
   const memoryKb = programMemoryKb(raw.memoryBytes, request.memoryLimitMb);
   const failed = classify({ ...raw, memoryKb, stderr }, request.timeLimitMs, request.memoryLimitMb);
-  const slow = slowness(raw.wallMs, request.timeLimitMs);
+  const slow = slowness(raw.wallMs, request.timeLimitMs, request.checker);
   const { verdict, reason, checkMessage, diff } = judge ? interactiveVerdict(raw, judge, failed, slow)
     : checker && !failed ? judgeVerdict('checker', await runChecker(control, checker, request, test, raw.stdout), slow)
       : checkedVerdict(raw, failed, slow, test);

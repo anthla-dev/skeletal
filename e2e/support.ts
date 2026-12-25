@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test as base, type Page } from '@playwright/test';
 import type { Checker } from '../src/core/problem';
 
@@ -8,6 +9,12 @@ interface TestProblem {
   checker?: Checker;
   files?: Record<string, string>;
 }
+
+interface Axe {
+  run: () => Promise<{ violations: { id: string; help: string; nodes: { target: string[]; failureSummary: string }[] }[] }>;
+}
+
+const AXE = readFileSync('node_modules/axe-core/axe.min.js', 'utf8');
 
 export const test = base.extend<{ policyHolds: void }>({
   policyHolds: [async ({ page }, runTest) => {
@@ -96,4 +103,13 @@ export async function caseTimes(page: Page): Promise<number[]> {
 
 export async function verdicts(page: Page): Promise<string[]> {
   return page.$$eval('.case .badge', (badges) => badges.map((b) => (b.textContent ?? '').trim()));
+}
+
+export async function expectNoProblems(page: Page, state: string) {
+  await page.evaluate(AXE);
+  const problems = await page.evaluate(async () => {
+    const { violations } = await (window as unknown as { axe: Axe }).axe.run();
+    return violations.flatMap(({ id, help, nodes }) => nodes.map(({ target, failureSummary }) => `${id}: ${help}\n${target.join(' ')}\n${failureSummary}`));
+  });
+  expect(problems, state).toEqual([]);
 }
