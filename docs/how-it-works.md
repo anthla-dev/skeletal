@@ -29,6 +29,20 @@ The code, the cases and the settings live in memory and end with the page. So no
 - **Errors.** React removes the whole page when a component throws, and the work went with it. `ui/Recovery.tsx` catches that and offers the code for download. **Try again** clears the results, the tabs and the layout (`recover` in `services/workspace.ts`), because the cause may be in one of them. Errors in event handlers and workers don't take the page down, so they don't come here.
 - **Idle tabs.** Chrome unloads idle tabs to free memory, and doesn't ask. It spares a tab once someone has typed into a text box, but it doesn't count `EditContext`, which Monaco uses by default. `ui/widgets/monaco.ts` turns that off, so typing in the editor counts. Code that was only pasted still doesn't. `chrome://discards` shows what protects a tab.
 
+## Working offline
+
+After one visit the site opens without a connection. Two caches in the browser's Cache Storage make that work, and both hold only files of the site (`scripts/architecture.test.ts` checks who may touch them).
+
+- **The site's own files.** `scripts/offline.ts` makes `sw.js` during the build, from `src/workers/offline.sw.ts` and the list of files. This service worker keeps one complete set of them for each version.
+  - Pages come from the network first. The kept copy opens only if the network fails, answers with a server error, or takes over 3 s. So a new version shows at once, and a mistake in the worker can't pin anyone to an old one.
+  - The other files have a hash in their name, so they come from the cache. So **Run** still works in a tab that was open during a deploy, although the server may no longer have the workers it loads.
+  - A new set is thrown away if a page in it needs a file that isn't on the list, which happens while a deploy is spreading. The browser tries again on the next visit.
+  - The old set goes when no tab uses it any more.
+- **The compiler and clangd.** `unpack` in `workers/assets.ts` keeps each file unpacked when it is first used. If a kept file can't be read or compiled, it is downloaded again. If there is no room, everything works as before, from the network.
+- **No navigation preload.** With it, Firefox shows its own error page when there is no connection, although the worker has an answer.
+
+[Deploying](deploying.md#switching-offline-use-off) says how to switch all of this off.
+
 ## Problem files and Undo
 
 **Download problem** writes plain JSON, `<name>.skeletal.json`, and **Open** reads it (`core/problem-file.ts`).
@@ -62,7 +76,7 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
 
 - **Toolchain.** The compiler is `@yowasp/clang`: Clang and LLD built as WebAssembly. Its main file is 74 MB and Cloudflare Pages takes at most 25 MiB, so `scripts/prepare-clang.mjs` gzips each file and the browser unpacks it. The files end in `.bin` because some servers add a compression header to `.gz` files.
 - **Precompiled header.** Reading the standard headers took most of each compile, so the build precompiles `src/workers/stdc++.h` for C++20 and C++23. Code that starts with `#include <bits/stdc++.h>` uses it, and compiles in about 1 s instead of 7. Comments may come first, and so may the pragmas that Clang ignores (`IGNORED_BY_CLANG` in `core/pch.ts`). If Clang turns the header down, the code is compiled from source.
-- **Early start.** Loading the compiler takes about 2 s. If the browser already has its files, the page builds the open code in the background once it is drawn and in view (`services/early-start.ts`), so the first **Run** is as fast as later ones. It asks the cache with `only-if-cached`, so it never downloads anything on a first visit.
+- **Early start.** Loading the compiler takes over a second. If the browser already has its files, the page builds the open code in the background once it is drawn and in view (`services/early-start.ts`), so the first **Run** is as fast as later ones. It looks for them in the cache first, so it never downloads anything on a first visit.
 - **ThinLTO.** Without link-time optimization, a zero-filled 38 MiB global array took 37 s to build. Full LTO fixed that but cut the deepest recursion by a quarter, so builds use `-flto=thin`.
 - **Included files.** `includedFiles` in `core/includes.ts` follows `#include "…"` lines, and only the files it finds go to the compiler, so changing a test input doesn't cause a new build. The terminal, the checks and clangd use the same function. Files named like the build's own, such as `main.wasm`, can't replace them.
 - **One queue.** Builds and the checks made as you type share a worker (`services/compiler.ts`). A build skips the checks queued before it. If a check is running, the build waits when the precompiled header applies, which takes at most about 0.2 s. Otherwise it stops the worker, since a restart costs 0.6 s and the check could take 3 s. The loaded compiler is handed to the next worker, so it isn't downloaded again.

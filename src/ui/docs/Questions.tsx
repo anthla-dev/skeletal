@@ -37,6 +37,9 @@ export function Questions() {
       <Question id="slow-start" title="Why is the first run so slow?">
         <p>It downloads the C++ compiler, about 47 MB. Your browser keeps it, so later runs start in <a href="#waiting">a second or two</a>.</p>
       </Question>
+      <Question id="connection" title="Does it work without internet?">
+        <p>Yes, once you’ve run something. Only the terminal needs a connection. See <a href="#offline">what stays in your browser</a>.</p>
+      </Question>
       <Question id="times" title="Are the times the same as on Codeforces?">
         <p>No. They are what your program took as WebAssembly on your own computer. <a href="#speed">The chart</a> shows how that compares with native code.</p>
       </Question>

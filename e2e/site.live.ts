@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import { siteHeaders } from '../scripts/site-headers';
-import { openProblem, runAll, test, verdicts } from './support';
+import { openEditor, openProblem, runAll, test, verdicts } from './support';
 
 const PROPAGATION_MS = 240_000;
 
@@ -9,6 +9,7 @@ const assetsOf = (html: string) => (html.match(/\/assets\/[\w.-]+/g) ?? []).sort
 const [version = ''] = readdirSync('dist/clang');
 
 test.describe.configure({ mode: 'serial' });
+test.use({ serviceWorkers: 'allow' });
 
 test('the site serves the build that was just uploaded', async ({ request }) => {
   for (const page of ['index', 'docs']) {
@@ -44,4 +45,13 @@ test('a program compiles, runs and is accepted', async ({ page }) => {
 test('the documentation opens', async ({ page }) => {
   await page.goto('/docs');
   await expect(page.getByRole('heading', { name: 'Skeletal documentation' })).toBeVisible();
+});
+
+test('the site opens without a connection after one visit', async ({ page, context }) => {
+  await openEditor(page);
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state)).toBe('activated');
+  await context.setOffline(true);
+  const later = await context.newPage();
+  await openEditor(later);
+  expect(await later.evaluate(() => fetch('/missing').then(() => 'online', () => 'offline'))).toBe('offline');
 });

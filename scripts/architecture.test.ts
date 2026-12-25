@@ -37,10 +37,11 @@ const PACKAGES: Record<Layer, string[]> = {
 const WIDGET_PACKAGES = ['monaco-editor', '@monaco-editor/react', '@xterm/xterm', '@xterm/addon-fit'];
 const EFFECTS = ['useEffect', 'useLayoutEffect', 'useInsertionEffect'];
 const STORAGE = ['localStorage', 'sessionStorage', 'indexedDB'];
+const KEEPS_FILES = ['src/services/early-start.ts', 'src/workers/assets.ts', 'src/workers/offline.sw.ts'];
 const PAGES = ['src/main.tsx', 'src/docs.tsx'];
 const COMPILES = 'src/core/toolchain.test-support.ts';
 const PAGE_GLOBALS = [
-  'window', 'document', 'navigator', 'self', 'globalThis', 'localStorage', 'sessionStorage', 'indexedDB', 'fetch', 'Worker',
+  'window', 'document', 'navigator', 'self', 'globalThis', 'localStorage', 'sessionStorage', 'indexedDB', 'caches', 'fetch', 'Worker',
   'setTimeout', 'setInterval', 'requestAnimationFrame', 'performance', 'postMessage',
 ];
 const SNAKE_CASE = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
@@ -231,6 +232,13 @@ describe('architecture', () => {
       .filter((f) => f.path !== 'src/services/old-saves.ts')
       .flatMap((f) => f.identifiers.filter((id) => id.reference && STORAGE.includes(id.name)).map((id) => `${where(f, id.line)} uses ${id.name}`));
     expect(unique(violations), 'Skeletal saves nothing. services/old-saves.ts only deletes what earlier versions saved.').toEqual([]);
+  });
+
+  it('uses the browser\'s file cache only for files of the site', () => {
+    const violations = product
+      .filter((f) => !KEEPS_FILES.includes(f.path))
+      .flatMap((f) => f.identifiers.filter((id) => id.reference && id.name === 'caches').map((id) => `${where(f, id.line)} uses ${id.name}`));
+    expect(unique(violations), 'Only the site\'s own files may stay in the browser. Those modules keep them; nothing of the user belongs there.').toEqual([]);
   });
 
   it('keeps core/ free of page globals', () => {

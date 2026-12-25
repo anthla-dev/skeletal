@@ -43,7 +43,7 @@ export const isLoaded = () => worker !== null;
 
 export function filesFor(std: Problem['std']): string[] {
   const files = ['llvm.core.wasm', 'llvm-resources.tar', __PCH__.files[std]];
-  return files.flatMap((file) => (file ? [`${import.meta.env.BASE_URL}clang/${__CLANG_VERSION__}/${file}.bin`] : []));
+  return files.flatMap((file) => (file ? [`${import.meta.env.BASE_URL}clang/${__CLANG_VERSION__}/${file}`] : []));
 }
 
 const failure = (reason: string | null, ms = 0): Compiled => ({ ok: false, key: null, wasm: null, log: '', ms, reason, cached: false });

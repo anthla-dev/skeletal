@@ -28,7 +28,7 @@ export function Speed() {
       <Topic id="waiting" title="How long a run takes to start" />
       <Table head={['When you press Run', 'Time to the first verdict']}>
         <Row name="The first time ever">The download, about 47 MB, and then about 2 seconds</Row>
-        <Row name="On a later visit, in the first 3 seconds">About 2 seconds, while the compiler starts</Row>
+        <Row name="On a later visit, in the first 2 seconds">About 1.5 seconds, while the compiler starts</Row>
         <Row name="After changing the code">Just over 1 second</Row>
         <Row name="Without changing it">Under 0.1 seconds, because the program is kept</Row>
       </Table>

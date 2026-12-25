@@ -6,7 +6,7 @@ const fake = vi.hoisted(() => ({ compiled: [] as string[], loaded: false }));
 
 vi.mock('./compiler', () => ({
   isLoaded: () => fake.loaded,
-  filesFor: (std: string) => ['compiler.bin', 'resources.bin', `${std}.bin`],
+  filesFor: (std: string) => ['compiler', 'resources', std],
   compile: (source: string) => {
     fake.compiled.push(source);
     return { result: Promise.resolve(null), cancel: () => {} };
@@ -14,23 +14,26 @@ vi.mock('./compiler', () => ({
 }));
 
 const problem = freshProblem('int main() {}\n');
-let asked: [string, RequestInit | undefined][] = [];
-let cached = (_file: string) => true;
+let asked: string[] = [];
+let missing: string | null = null;
 let page: EventTarget & { visibilityState: string };
 
 beforeEach(() => {
   asked = [];
-  cached = () => true;
+  missing = null;
   fake.compiled = [];
   fake.loaded = false;
   page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   vi.stubGlobal('document', page);
   vi.stubGlobal('window', { requestIdleCallback: true });
   vi.stubGlobal('requestIdleCallback', (run: () => void) => setTimeout(run));
-  vi.stubGlobal('fetch', async (file: string, init?: RequestInit) => {
-    asked.push([file, init]);
-    if (!cached(file)) throw new TypeError('Failed to fetch');
-    return new Response('x');
+  vi.stubGlobal('caches', {
+    open: async () => ({
+      match: async (file: string) => {
+        asked.push(file);
+        return file === missing ? undefined : new Response('x');
+      },
+    }),
   });
 });
 
@@ -40,14 +43,17 @@ describe('starting the compiler early', () => {
   it('builds the code that is open, if the browser already has the compiler', async () => {
     await startEarly(() => problem);
     expect(fake.compiled).toEqual([problem.source]);
-    expect(asked.map(([file]) => file)).toEqual(['compiler.bin', 'resources.bin', `${problem.std}.bin`]);
+    expect(asked).toEqual(['compiler', 'resources', problem.std]);
   });
 
-  it('downloads nothing, and stops asking at the first file that is missing', async () => {
-    cached = (file) => !file.includes('resources');
+  it('does nothing if a file is missing, or if the browser keeps no files', async () => {
+    missing = 'resources';
+    await startEarly(() => problem);
+    vi.stubGlobal('caches', { open: () => Promise.reject(new DOMException('no', 'SecurityError')) });
+    await startEarly(() => problem);
+    vi.stubGlobal('caches', undefined);
     await startEarly(() => problem);
     expect(fake.compiled).toEqual([]);
-    expect(asked.map(([, init]) => init)).toEqual(Array(2).fill({ cache: 'only-if-cached', mode: 'same-origin' }));
   });
 
   it('waits until the tab is looked at', async () => {

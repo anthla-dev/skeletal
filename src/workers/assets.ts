@@ -1,3 +1,5 @@
+import { TOOLS_CACHE } from '../core/kept-files';
+
 const realFetch = globalThis.fetch.bind(globalThis);
 
 const folder = (name: string, version: string) => new URL(`${import.meta.env.BASE_URL}${name}/${version}/`, self.location.origin).href;
@@ -5,8 +7,17 @@ const folder = (name: string, version: string) => new URL(`${import.meta.env.BAS
 export const CLANG_FILES = folder('clang', __CLANG_VERSION__);
 export const CLANGD_FILES = folder('clangd', __CLANGD_VERSION__);
 
-export async function unpack(url: string, init?: RequestInit, headers: Record<string, string> = {}): Promise<Response> {
-  const res = await realFetch(`${url}.bin`, init);
+async function openTools(): Promise<Cache | null> {
+  try {
+    return await caches.open(TOOLS_CACHE);
+  } catch {
+    return null;
+  }
+}
+
+async function download(url: string, headers: Record<string, string>, init?: RequestInit): Promise<Response> {
+  const res = await realFetch(`${url}.bin`, init).catch(() => null);
+  if (!res) throw new Error('couldn’t download the compiler. Check your connection, then try again.');
   if (!res.ok || !res.body) throw new Error(`could not download ${url}.bin (HTTP ${res.status})`);
   const reader = res.body.getReader();
   const first = await reader.read();
@@ -19,4 +30,19 @@ export async function unpack(url: string, init?: RequestInit, headers: Record<st
   return new Response(gz ? (raw.pipeThrough(new DecompressionStream('gzip') as never) as ReadableStream) : raw, { headers });
 }
 
-export const unpackBytes = async (url: string, init?: RequestInit) => new Uint8Array(await (await unpack(url, init)).arrayBuffer());
+export async function unpack<T>(url: string, read: (file: Response) => Promise<T>, headers: Record<string, string> = {}, init?: RequestInit): Promise<T> {
+  const tools = await openTools();
+  const kept = await tools?.match(url);
+  if (kept) {
+    try {
+      return await read(kept);
+    } catch {
+      await tools?.delete(url);
+    }
+  }
+  const file = await download(url, headers, init);
+  void tools?.put(url, file.clone()).catch(() => undefined);
+  return read(file);
+}
+
+export const unpackBytes = (url: string, init?: RequestInit) => unpack(url, async (file) => new Uint8Array(await file.arrayBuffer()), {}, init);

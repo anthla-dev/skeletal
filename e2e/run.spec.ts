@@ -126,11 +126,7 @@ int main() {
   expect(await verdicts(page)).toEqual(['Accepted', 'Accepted']);
 });
 
-test('starts the compiler with the page once the browser has it, and downloads nothing before that', async ({ playwright, browser, browserName, launchOptions, baseURL }, info) => {
-  const context = browserName === 'chromium'
-    ? await playwright.chromium.launchPersistentContext(info.outputPath('profile'), { ...launchOptions, baseURL, viewport: { width: 1400, height: 900 } })
-    : await browser.newContext({ baseURL });
-  const page = await context.newPage();
+test('starts the compiler with the page once the browser has it, and downloads nothing before that', async ({ page, context }) => {
   const compilers = (p: Page) => p.workers().filter((worker) => worker.url().includes('compile.worker')).length;
   const fetched: string[] = [];
   context.on('requestfinished', (request) => {
@@ -146,7 +142,6 @@ test('starts the compiler with the page once the browser has it, and downloads n
   await expect.poll(() => compilers(later)).toBe(1);
   await runAll(later);
   expect(await verdicts(later)).toEqual(['Ran without a check']);
-  await context.close();
 });
 
 test('stops a run that never ends', async ({ page }) => {

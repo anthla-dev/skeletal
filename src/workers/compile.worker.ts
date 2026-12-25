@@ -14,33 +14,31 @@ const realFetch = globalThis.fetch.bind(globalThis);
 const modules = new Map<string, WebAssembly.Module>();
 let resources: ArrayBuffer | null = null;
 const TAG = 'x-skeletal-url';
-const wasmHeaders = (url: string) => ({ 'content-type': 'application/wasm', [TAG]: url });
+const wasmHeaders = { 'content-type': 'application/wasm' };
 const tarHeaders = { 'content-type': 'application/x-tar' };
 
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : String(input);
   if (!url.startsWith(CLANG_FILES) || url.endsWith('.js')) return realFetch(input, init);
-  if (modules.has(url)) return new Response(new Uint8Array(0), { headers: wasmHeaders(url) });
   if (url.endsWith('.tar') && resources) return new Response(resources.slice(0), { headers: tarHeaders });
   if (url.endsWith('.tar')) {
     resources = (await unpackBytes(url, init)).buffer;
     send({ type: 'resources', bytes: resources.slice(0) });
     return new Response(resources.slice(0), { headers: tarHeaders });
   }
-  return unpack(url, init, wasmHeaders(url));
+  return new Response(new Uint8Array(0), { headers: { ...wasmHeaders, [TAG]: url } });
 };
 
 const realCompileStreaming = WebAssembly.compileStreaming.bind(WebAssembly);
 WebAssembly.compileStreaming = async (source: Response | PromiseLike<Response>) => {
   const res = await source;
   const url = res.headers.get(TAG);
-  const cached = url ? modules.get(url) : undefined;
-  if (cached) return cached;
-  const module = await realCompileStreaming(res);
-  if (url) {
-    modules.set(url, module);
-    send({ type: 'module', url, module });
-  }
+  if (!url) return realCompileStreaming(res);
+  const loaded = modules.get(url);
+  if (loaded) return loaded;
+  const module = await unpack(url, realCompileStreaming, wasmHeaders);
+  modules.set(url, module);
+  send({ type: 'module', url, module });
   return module;
 };
 

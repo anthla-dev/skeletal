@@ -4,6 +4,7 @@ import { playwright } from '@vitest/browser-playwright';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { bitsetHeader } from './scripts/bitset';
+import { offlineSite } from './scripts/offline';
 import { siteHeaders } from './scripts/site-headers';
 
 const clangVersion = JSON.parse(readFileSync('node_modules/@yowasp/clang/package.json', 'utf8')).version;
@@ -40,7 +41,7 @@ const dropUnusedMonaco = {
 const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
 
 export default defineConfig({
-  plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react()],
+  plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react(), offlineSite()],
   optimizeDeps: { include: ['react', 'react-dom/client', '@bjorn3/browser_wasi_shim'], rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
   define: {
     __CLANG_VERSION__: JSON.stringify(clangVersion),

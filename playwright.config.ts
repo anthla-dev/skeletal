@@ -12,7 +12,7 @@ export default defineConfig({
   workers: 1,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
-  use: { baseURL: liveUrl ?? 'http://127.0.0.1:4173', trace: 'retain-on-failure' },
+  use: { baseURL: liveUrl ?? 'http://127.0.0.1:4173', serviceWorkers: 'block', trace: 'retain-on-failure' },
   webServer: liveUrl ? undefined : {
     command: 'npm run build && npx vite preview --port 4173 --strictPort --host 127.0.0.1',
     url: 'http://127.0.0.1:4173',

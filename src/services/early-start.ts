@@ -1,23 +1,19 @@
 import { SOURCE } from '../core/files';
+import { TOOLS_CACHE } from '../core/kept-files';
 import type { Problem } from '../core/problem';
 import { clangArgs } from '../core/toolchain';
 import { compile, filesFor, isLoaded } from './compiler';
 
 const LONGEST_WAIT_MS = 2000;
 
-async function isCached(file: string): Promise<boolean> {
+async function areKept(files: string[]): Promise<boolean> {
   try {
-    const res = await fetch(file, { cache: 'only-if-cached', mode: 'same-origin' });
-    await res.body?.cancel();
-    return res.ok;
+    const tools = await caches.open(TOOLS_CACHE);
+    for (const file of files) if (!(await tools.match(file))) return false;
+    return true;
   } catch {
     return false;
   }
-}
-
-async function areCached(files: string[]): Promise<boolean> {
-  for (const file of files) if (!(await isCached(file))) return false;
-  return true;
 }
 
 const seen = () => new Promise<void>((resolve) => {
@@ -38,7 +34,7 @@ const idle = () => new Promise<void>((resolve) => {
 export async function startEarly(current: () => Problem) {
   await seen();
   await idle();
-  if (!(await areCached(filesFor(current().std))) || isLoaded()) return;
+  if (!(await areKept(filesFor(current().std))) || isLoaded()) return;
   const { source, files, std, memoryLimitMb } = current();
   await compile(source, clangArgs(memoryLimitMb, std), SOURCE, files).result;
 }
