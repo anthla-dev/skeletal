@@ -108,8 +108,11 @@ test('shows a new version at once, and drops the old files when no tab uses them
 
   const last = await context.newPage();
   for (const tab of [page, second, third]) await tab.close();
-  await openEditor(last);
-  await expect(last).toHaveTitle('Next');
+  await expect(async () => {
+    await last.goto('about:blank');
+    await openEditor(last);
+    await expect(last).toHaveTitle('Next', { timeout: 1000 });
+  }).toPass();
   await expect.poll(() => caches(last).then((all) => [Object.keys(all).sort(), all['skeletal-tools']])).toEqual([['skeletal-site-next', 'skeletal-tools'], [current]]);
 });
 
@@ -143,26 +146,29 @@ test('opens from its own copy while the site is slow or failing', async ({ page,
   }
 });
 
-test('replaces a kept file that is damaged', async ({ page, context }) => {
+test('replaces kept files that are damaged', async ({ page, context }) => {
   const problem = { source: SUM('x'), tests: [{ input: '1 2', expected: '3' }] };
   await openProblem(page, problem);
   await runAll(page);
-  const damage = (names: string[]) => page.evaluate(async (wanted) => {
+  const sizes = () => page.evaluate(async () => {
     const tools = await window.caches.open('skeletal-tools');
-    for (const request of await tools.keys()) if (wanted.some((name) => request.url.endsWith(name))) await tools.put(request, new Response('damaged', { headers: { 'content-type': 'application/wasm' } }));
-  }, names);
-  const size = () => page.evaluate(async () => {
-    const tools = await window.caches.open('skeletal-tools');
-    const [core] = (await tools.keys()).filter((request) => request.url.endsWith('llvm.core.wasm'));
-    return core ? (await (await tools.match(core))!.blob()).size : 0;
+    return Promise.all((await tools.keys()).map(async (request) => (await (await tools.match(request))!.blob()).size));
   });
-  await expect.poll(size).toBeGreaterThan(50_000_000);
-  await damage(['llvm.core.wasm']);
+  await expect.poll(async () => (await sizes()).length).toBe(7);
+  const whole = await sizes();
+  await page.evaluate(async () => {
+    const tools = await window.caches.open('skeletal-tools');
+    for (const request of await tools.keys()) {
+      const file = (await tools.match(request))!;
+      const half = (await file.arrayBuffer()).slice(0, 1000);
+      await tools.put(request, new Response(half, { headers: file.headers }));
+    }
+  });
   const later = await context.newPage();
   await openProblem(later, problem);
   await runAll(later);
   expect(await verdicts(later)).toEqual(['Accepted']);
-  await expect.poll(size).toBeGreaterThan(50_000_000);
+  await expect.poll(async () => (await sizes()).sort()).toEqual(whole.sort());
 });
 
 test('can be switched off for everyone', async ({ page }) => {

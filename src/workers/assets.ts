@@ -1,6 +1,7 @@
 import { TOOLS_CACHE } from '../core/kept-files';
 import { unzstd } from './zstd';
 
+const SIZE = 'x-skeletal-size';
 const realFetch = globalThis.fetch.bind(globalThis);
 
 const folder = (name: string, version: string) => new URL(`${import.meta.env.BASE_URL}${name}/${version}/`, self.location.origin).href;
@@ -36,6 +37,11 @@ async function download(url: string, headers: Record<string, string>, init?: Req
   return new Response(raw.pipeThrough(unpacker(first.value ?? new Uint8Array(0))) as ReadableStream, { headers });
 }
 
+async function keep(tools: Cache, url: string, file: Response) {
+  const contents = await file.arrayBuffer();
+  await tools.put(url, new Response(contents, { headers: { ...Object.fromEntries(file.headers), [SIZE]: String(contents.byteLength) } }));
+}
+
 export async function unpack<T>(url: string, read: (file: Response) => Promise<T>, headers: Record<string, string> = {}, init?: RequestInit): Promise<T> {
   const tools = await openTools();
   const kept = await tools?.match(url);
@@ -47,8 +53,15 @@ export async function unpack<T>(url: string, read: (file: Response) => Promise<T
     }
   }
   const file = await download(url, headers, init);
-  void tools?.put(url, file.clone()).catch(() => undefined);
+  if (tools) void keep(tools, url, file.clone()).catch(() => undefined);
   return read(file);
 }
 
-export const unpackBytes = (url: string, init?: RequestInit) => unpack(url, async (file) => new Uint8Array(await file.arrayBuffer()), {}, init);
+async function readBytes(file: Response): Promise<Uint8Array<ArrayBuffer>> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const size = file.headers.get(SIZE);
+  if (size !== null && Number(size) !== bytes.length) throw new Error('a kept file is cut short');
+  return bytes;
+}
+
+export const unpackBytes = (url: string, init?: RequestInit) => unpack(url, readBytes, {}, init);

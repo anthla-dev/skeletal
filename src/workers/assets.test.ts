@@ -65,6 +65,35 @@ describe('the compiler files', () => {
     await vi.waitFor(async () => expect(await kept.get(URL_OF)?.clone().text()).toBe('good'));
   });
 
+  it('are kept only once they have arrived whole', async () => {
+    let finish = () => {};
+    serve(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('first half, '));
+        finish = () => {
+          controller.enqueue(new TextEncoder().encode('second half'));
+          controller.close();
+        };
+      },
+    }));
+    const put = vi.spyOn(files, 'put');
+    const arrived = text(unpackBytes(URL_OF));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(put).not.toHaveBeenCalled();
+    finish();
+    expect(await arrived).toBe('first half, second half');
+    await vi.waitFor(async () => expect(await kept.get(URL_OF)?.clone().text()).toBe('first half, second half'));
+  });
+
+  it('are downloaded again if the kept copy is cut short', async () => {
+    serve('contents');
+    await unpackBytes(URL_OF);
+    await vi.waitFor(() => expect(kept.has(URL_OF)).toBe(true));
+    kept.set(URL_OF, new Response('cont', { headers: kept.get(URL_OF)?.headers ?? {} }));
+    expect(await text(unpackBytes(URL_OF))).toBe('contents');
+    expect(downloads).toHaveLength(2);
+  });
+
   it('still arrive when there is no room to keep them, or nowhere to', async () => {
     serve('contents');
     room = false;
