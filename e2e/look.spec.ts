@@ -11,8 +11,6 @@ test.describe('the VS Code look', () => {
   test('keeps Dark+ colours, fonts and bar sizes', async ({ page }) => {
     expect(await style(page.locator('.monaco-editor .monaco-editor-background').first(), 'background-color')).toBe('rgb(30, 30, 30)');
     expect(await style(page.locator('.titlebar'), 'height')).toBe('35px');
-    expect(await style(page.locator('.status-bar'), 'height')).toBe('28px');
-    expect(await style(page.locator('.status-bar'), 'font-size')).toBe('12px');
     expect(await style(page.locator('.titlebar'), 'background-image')).toBe('none');
     const keyword = page.locator('.monaco-editor .view-line span span').filter({ hasText: /^int$/ }).first();
     expect(await style(keyword, 'color')).toBe('rgb(86, 156, 214)');

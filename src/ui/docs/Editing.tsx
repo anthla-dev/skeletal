@@ -30,7 +30,7 @@ export function Editing() {
       <p>
         <b>Code intelligence with clangd</b>, in Settings, adds real completions, hovers, parameter hints and <b>Go to Definition</b> in <code>{SOURCE}</code>.
         It is off at first because it is heavy: it downloads 14 MB, uses a few hundred MB of memory, and takes about 20 seconds to start.
-        Cases run slower until about 15 seconds after that.
+        Cases run slower until about 15 seconds after that. Settings says when it is ready, or why it stopped.
       </p>
 
       <Topic id="layout" title="Panels and settings" />

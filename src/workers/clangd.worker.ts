@@ -4,7 +4,7 @@ import { CLANGD_DIR, frameReader, isHeader, type LspMessage } from '../core/lsp'
 import type { ClangdMessage, ClangdRequest } from '../core/protocol';
 import { readTar } from '../core/tar';
 import { GCC_HEADERS } from '../core/toolchain';
-import { CLANGD_FILES, CLANG_FILES, pbdsHeaders, unpackBytes, type Folder } from './assets';
+import { CLANGD_FILES, CLANG_FILES, NO_DOWNLOAD, pbdsHeaders, unpackBytes, type Folder } from './assets';
 import { post } from './post';
 
 interface FileSystem {
@@ -15,6 +15,8 @@ interface FileSystem {
 }
 
 type Factory = (module: Record<string, unknown>) => Promise<unknown>;
+
+const loadGlue = (): Promise<{ default: Factory }> => import(`${CLANGD_FILES}clangd.mjs`).catch(() => Promise.reject(new Error(NO_DOWNLOAD)));
 
 const ARGS = ['--background-index=false', '--log=error', '--pch-storage=memory', '-j=2', '--header-insertion=never', '--clang-tidy=false', '--limit-results=100'];
 
@@ -60,7 +62,7 @@ async function boot() {
     unpackBytes(`${CLANG_FILES}llvm-resources.tar`),
     pbdsHeaders(),
     unpackBytes(`${CLANGD_FILES}clangd.wasm`),
-    import(`${CLANGD_FILES}clangd.mjs`) as Promise<{ default: Factory }>,
+    loadGlue(),
   ]);
   const wasmUrl = URL.createObjectURL(new Blob([wasm], { type: 'application/wasm' }));
   const headers = readTar(tar, isHeader).map(([name, data]): [string, Uint8Array] => [`/usr/${name}`, data]);

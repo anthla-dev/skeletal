@@ -4,7 +4,7 @@ import { countDiagnostics, type Diagnostic } from '../core/diagnostics';
 import { FIRST_INPUT, SOURCE, fileText, hasFile, isCpp, nameProblem } from '../core/files';
 import { areaOf, isVisible, setArea, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
-import { standardLabel, textOf } from '../core/problem';
+import { textOf } from '../core/problem';
 import { tabTitle, visibleTabs } from '../core/tabs';
 import { MOD_KEY } from '../services/platform';
 import type { Workspace } from '../services/workspace';
@@ -20,7 +20,6 @@ import { ImportDialog } from './ImportDialog';
 import { OutputView } from './OutputView';
 import { downloadProblem, openProblem } from './problem-actions';
 import { SettingsDialog } from './SettingsDialog';
-import { StatusBar } from './StatusBar';
 import { TemplateDialog } from './TemplateDialog';
 import { TitleBar } from './TitleBar';
 import { Workbench } from './Workbench';
@@ -171,7 +170,7 @@ export function App({ workspace }: { workspace: Workspace }) {
               onNew={workspace.newFile}
               onRename={workspace.renameFile}
             />
-            <Breadcrumbs name={active} title={tabTitle(problem, active)} cursor={workspace.cursor} />
+            <Breadcrumbs name={active} title={tabTitle(problem, active)} scopes={workspace.scopes} />
             <div className="editor">
               <CodeEditor
                 path={active}
@@ -187,14 +186,12 @@ export function App({ workspace }: { workspace: Workspace }) {
                 onChange={(text) => workspace.write(active, text)}
                 onRun={workspace.runCases}
                 onDownload={workspace.download}
-                onCursor={workspace.setCursor}
+                onScopes={workspace.setScopes}
               />
             </div>
           </>
         )}
       />
-
-      <StatusBar workspace={workspace} language={isCpp(active) ? standardLabel(problem.std) : 'Plain Text'} />
 
       <ImportDialog workspace={workspace} open={importOpen} onClose={() => setImportOpen(false)} />
       <SettingsDialog workspace={workspace} open={settingsOpen} onEditTemplate={() => setTemplateOpen(true)} onClose={() => setSettingsOpen(false)} />

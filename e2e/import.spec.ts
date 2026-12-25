@@ -46,7 +46,7 @@ test('a bookmark brings a problem into a new tab, which forgets the link and run
   await expect(fields(tab, 1).nth(1)).toHaveValue('YES');
   await expect(fields(tab, 2).nth(0)).toHaveValue('3\n\n  a < b\n7');
   await expect(tab.getByRole('region', { name: 'Case 3', exact: true })).toHaveCount(0);
-  await expect(tab.locator('.status-bar')).toContainText('Not run yet');
+  await expect(tab.locator('.strip')).toContainText('Not run yet');
   expect(tab.url()).toBe(page.url());
   await tab.getByRole('button', { name: 'Settings' }).click();
   await expect(tab.getByLabel('Time limit')).toHaveValue('1500');

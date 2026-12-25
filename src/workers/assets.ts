@@ -9,6 +9,8 @@ const folder = (name: string, version: string) => new URL(`${import.meta.env.BAS
 export const CLANG_FILES = folder('clang', __CLANG_VERSION__);
 export const CLANGD_FILES = folder('clangd', __CLANGD_VERSION__);
 
+export const NO_DOWNLOAD = 'couldn’t download the compiler. Check your connection, then try again.';
+
 async function openTools(): Promise<Cache | null> {
   try {
     return await caches.open(TOOLS_CACHE);
@@ -25,7 +27,7 @@ function unpacker(start: Uint8Array): TransformStream<Uint8Array, Uint8Array> {
 
 async function download(url: string, headers: Record<string, string>, init?: RequestInit): Promise<Response> {
   const res = await realFetch(`${url}.bin`, init).catch(() => null);
-  if (!res) throw new Error('couldn’t download the compiler. Check your connection, then try again.');
+  if (!res) throw new Error(NO_DOWNLOAD);
   if (!res.ok || !res.body) throw new Error(`could not download ${url}.bin (HTTP ${res.status})`);
   const reader = res.body.getReader();
   const first = await reader.read();

@@ -52,6 +52,12 @@ function NumberField({ id, value, min, max, step, unit, wide, onCommit }: Number
   );
 }
 
+function clangdNote({ state, message }: ReturnType<Workspace['intelligence']['get']>): string {
+  if (state === 'ready') return 'clangd is ready.';
+  if (state === 'failed') return `clangd stopped. Turn it off and on again to restart it. What went wrong: ${message ?? 'unknown error'}`;
+  return 'clangd is starting. It downloads 14 MB the first time and then takes about 20 s to read the standard headers. Runs are slower until about 15 s after that.';
+}
+
 interface Props {
   workspace: Workspace;
   open: boolean;
@@ -90,6 +96,7 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
   const prefs = useStore(workspace.prefs);
   const layout = useStore(workspace.layout);
   const views = useStore(workspace.views);
+  const clangd = useStore(workspace.intelligence);
   useModal(ref, open);
 
   const helper = helperOf(problem.checker);
@@ -160,7 +167,7 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
 
         <section className="settings-group" aria-labelledby="settings-editor">
           <GroupHead id="settings-editor" title="Editor" isDefault={samePrefs(prefs, DEFAULT_PREFS)} onReset={resetEditor} what="editor settings" />
-          <p className="settings-note">The defaults are VS Code’s.</p>
+          <p className="settings-note">The defaults are VS Code’s, except for the tab size.</p>
           <label className="check">
             <input type="checkbox" checked={prefs.autocomplete}
               onChange={(e) => onPrefsChange({ autocomplete: e.target.checked })} />
@@ -186,7 +193,7 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
               onChange={(e) => onPrefsChange({ clangd: e.target.checked })} />
             Code intelligence with clangd: completions, hover and go to definition
           </label>
-          {prefs.clangd && <p className="settings-note">Downloads 14 MB the first time. clangd then takes about 20 s to read the standard headers, and runs are slower until it has settled, about 15 s after that.</p>}
+          {prefs.clangd && <p className="settings-note" role="status">{clangdNote(clangd)}</p>}
           <div className="fields">
             <span className="field-label" id="set-tab-label">Tab size</span>
             <div className="choices" role="radiogroup" aria-labelledby="set-tab-label">
