@@ -153,10 +153,10 @@ async function judgeCase(control: Control, program: Executable, { interactor, ch
 
 type HelperRequest = Pick<Problem, 'std' | 'source' | 'files' | 'memoryLimitMb' | 'checker'>;
 
-export async function askChecker(control: Control, problem: Problem, test: TestCase, output: string): Promise<Judged> {
+export async function askChecker(control: Control, problem: Problem, test: TestCase, output: string, slow: string | null): Promise<Judged> {
   const { checker } = await compileHelpers(control, problem);
   if (!checker) throw new Error('the problem has no checker');
-  return judgeVerdict('checker', await runChecker(control, checker, problem, test, asFile(output)), null);
+  return judgeVerdict('checker', await runChecker(control, checker, problem, test, asFile(output)), slow);
 }
 
 async function compileHelpers(control: Control, request: HelperRequest): Promise<Helpers> {

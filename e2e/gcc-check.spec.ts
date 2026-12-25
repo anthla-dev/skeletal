@@ -32,6 +32,18 @@ test('sends one case to GCC when asked, shows its verdict, and forgets it once t
   await expect(opinion(page, 2).locator('.badge')).toHaveCount(0);
 });
 
+test('doesn’t fail a program for the smaller machine it gets there', async ({ page }) => {
+  await fakeGcc(page, (stdin) => (stdin.trim() === '1' ? { stdout: [{ text: '4' }], execTime: '3080' } : { code: 137 }));
+  await openProblem(page, { source: SOURCE, tests: [{ input: '1\n', expected: '4' }, { input: '2\n', expected: '4' }], files: FILES });
+  await runAll(page);
+  await opinion(page, 1).getByRole('button', { name: 'Check with GCC 14.2' }).click();
+  await expect(opinion(page, 1).locator('.badge')).toHaveText('Accepted, but slow');
+  await expect(opinion(page, 1).locator('.reason')).toHaveText('took 3080 ms there, over the time limit of 2000 ms; programs get half a processor core there, so it may still be fast enough');
+  await opinion(page, 2).getByRole('button', { name: 'Check with GCC 14.2' }).click();
+  await expect(opinion(page, 2).locator('.badge')).toHaveText('Judge error');
+  await expect(opinion(page, 2).locator('.reason')).toContainText('only 200 MB of memory');
+});
+
 test('shows what g++ says about code that it can’t compile, and has no button for an interactive problem', async ({ page }) => {
   await fakeGcc(page, () => ({ code: -1, didExecute: false, buildResult: { code: 1, stdout: [], stderr: [{ text: '<source>:2:28: error: no such thing' }] } }));
   await openProblem(page, { source: 'int main() { return missing; }\n', tests: [{ input: '' }] });

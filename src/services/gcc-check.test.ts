@@ -35,9 +35,10 @@ vi.mock('./explorer', () => ({
 }));
 
 vi.mock('./judge', () => ({
-  askChecker: async (_control: unknown, _problem: Problem, _test: unknown, output: string) => {
+  askChecker: async (_control: unknown, _problem: Problem, _test: unknown, output: string, slow: string | null) => {
     fake.checked.push(output);
     if (output.startsWith('broken')) throw new Error('checker.cpp did not compile');
+    if (output.startsWith('right')) return { verdict: slow ? 'SLOW' : 'AC', reason: slow ?? '', checkMessage: 'ok', diff: null };
     return { verdict: 'WA', reason: 'the checker rejected the answer (exit code 1)', checkMessage: 'no', diff: null };
   },
 }));
@@ -90,12 +91,28 @@ describe('checking a case with the GCC of Codeforces', () => {
     expect(await answered({ code: 139, stderr: 'oh\n' })).toMatchObject({ verdict: 'RE', reason: 'Segmentation fault', stderr: 'oh\n' });
     expect(await answered({ code: 3 })).toMatchObject({ verdict: 'RE', reason: 'exit code 3' });
     expect(await answered({ code: 143, timedOut: true })).toMatchObject({ verdict: 'TLE', reason: 'godbolt.org stopped the program because it took too long' });
-    expect(await answered({ stdout: '3\n', ms: 1200 }, { timeLimitMs: 1000 })).toMatchObject({ verdict: 'TLE', reason: 'took 1200 ms there, over the time limit of 1000 ms' });
     expect(await answered({ stdout: '3\n', ms: null })).not.toHaveProperty('timeMs');
   });
 
   it('gives no verdict on output that was cut', async () => {
     expect(await answered({ stdout: '3\n', truncated: true })).toMatchObject({ verdict: 'IE', reason: expect.stringContaining('keeps only 32 KB') });
+  });
+
+  it('gives no verdict on a program that was killed, since it gets less memory there than many problems allow', async () => {
+    expect(await answered({ code: 137, ms: 300 })).toMatchObject({ verdict: 'IE', reason: expect.stringContaining('only 200 MB of memory'), timeMs: 300 });
+    expect(await answered({ code: 137, timedOut: true })).toMatchObject({ verdict: 'TLE' });
+    expect(await answered({ code: 137, truncated: true })).toMatchObject({ verdict: 'IE', reason: expect.stringContaining('keeps only 32 KB') });
+  });
+
+  it('allows for half a processor core before it calls a program too slow', async () => {
+    const second = { timeLimitMs: 1000 };
+    const slow = 'took 2000 ms there, over the time limit of 1000 ms; programs get half a processor core there, so it may still be fast enough';
+    expect(await answered({ stdout: '3\n', ms: 1000 }, second)).toMatchObject({ verdict: 'AC', reason: '' });
+    expect(await answered({ stdout: '3\n', ms: 2000 }, second)).toMatchObject({ verdict: 'SLOW', reason: slow, timeMs: 2000 });
+    expect(await answered({ stdout: '3\n', ms: 2001 }, second)).toMatchObject({ verdict: 'TLE', reason: 'took 2001 ms there, over 2 times the time limit of 1000 ms' });
+    expect(await answered({ stdout: '4\n', ms: 2000 }, second)).toMatchObject({ verdict: 'WA', diff: { rows: [{ expected: '3', actual: '4' }] } });
+    expect(await answered({ stdout: '3\n', ms: 2000 }, second, '')).toMatchObject({ verdict: 'RAN', reason: `no expected output to compare against; ${slow}` });
+    expect(await answered({ stdout: 'right\n', ms: 2000 }, { ...second, checker: 'custom' })).toMatchObject({ verdict: 'SLOW', reason: slow });
   });
 
   it('shows the compiler’s messages when the code doesn’t compile', async () => {

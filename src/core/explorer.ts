@@ -27,6 +27,12 @@ export const compileUrl = ({ id }: Gcc) => `https://${EXPLORER_HOST}/api/compile
 
 export const OUTPUT_CUT = `${EXPLORER_HOST} keeps only 32 KB of a program's output, so it stopped the program there`;
 
+export const MEMORY_CUT = `${EXPLORER_HOST} gives a program only 200 MB of memory, and most likely stopped this one for using more`;
+
+export const KILLED = 137;
+
+export const CORE_SLOWDOWN = 2;
+
 export interface Build {
   gcc: Gcc;
   name: string;
