@@ -4,6 +4,7 @@ import type { LspMessage } from './lsp';
 import type { Checker } from './problem';
 import type { DiffWindow } from './run';
 import type { Stage } from './stress-progress';
+import type { Side } from './transcript';
 
 type TrapKind = 'OLE' | 'STACK_OVERFLOW' | 'STACK' | 'TOO_DEEP' | 'SIGSEGV' | 'SIGFPE' | 'SIGABRT' | 'ERROR';
 
@@ -35,6 +36,7 @@ export interface RunJob {
   input: Uint8Array;
   stdin: SharedArrayBuffer | null;
   stdout: SharedArrayBuffer | null;
+  transcript: { log: SharedArrayBuffer; side: Side } | null;
   files: Record<string, Uint8Array>;
   outputLimit: number;
   keepStdout: number;
@@ -43,7 +45,7 @@ export interface RunJob {
   eps: number;
 }
 
-export type ProgramJob = Omit<RunJob, 'module' | 'args' | 'stdin' | 'stdout' | 'files'> & Partial<Pick<RunJob, 'args' | 'files'>>;
+export type ProgramJob = Omit<RunJob, 'module' | 'args' | 'stdin' | 'stdout' | 'transcript' | 'files'> & Partial<Pick<RunJob, 'args' | 'files'>>;
 
 export type ProgramResult = { stdout: Uint8Array; stderr: Uint8Array; stdoutBytes: number; check: CheckResult | null; diff: DiffWindow | null } & ProgramExit;
 

@@ -637,6 +637,22 @@ pre.output {
 }
 pre.output.stderr { color: var(--error); white-space: pre-wrap; }
 
+.transcript {
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: 320px;
+  margin: 6px 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--code);
+}
+.transcript table { flex: none; width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+.transcript th { position: sticky; top: 0; padding: 4px 8px; background: var(--line); color: var(--fg-muted); font-size: 12px; font-weight: normal; text-align: left; }
+.transcript td { padding: 1px 8px; font-family: var(--mono); vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.transcript td + td { border-left: 1px solid var(--border); }
+.transcript .muted { font-family: var(--sans); font-size: 12px; }
+
 .diff { border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; font-size: 13px; }
 .diff-head, .diff-row { display: grid; grid-template-columns: 44px 1fr 44px 1fr; }
 .diff-head { grid-template-columns: 1fr 1fr; background: var(--line); color: var(--fg-muted); font-size: 12px; }

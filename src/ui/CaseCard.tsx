@@ -7,6 +7,7 @@ import type { CaseState } from '../core/run';
 import { VERDICT_LABELS, isFailure, verdictTone } from '../core/verdicts';
 import { CaseText } from './CaseText';
 import { DiffView } from './DiffView';
+import { TranscriptView } from './TranscriptView';
 
 interface Props {
   ref: Ref<HTMLElement>;
@@ -78,7 +79,8 @@ export function CaseCard({ ref, index, test, state, canRemove, checker, onChange
           {result.reason && result.verdict !== 'AC' && <p className="reason">{result.reason}</p>}
           {result.checkMessage && failed && <p className="reason">{result.checkMessage}</p>}
           {result.diff && <DiffView diff={result.diff} />}
-          {result.stdout !== undefined && (
+          {result.transcript && <TranscriptView transcript={result.transcript} open={!!failed} />}
+          {result.stdout !== undefined && !result.transcript && (
             <details open={result.verdict === 'RAN' || (!!failed && !result.diff)}>
               <summary>
                 Your output

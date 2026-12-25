@@ -19,7 +19,7 @@ self.onmessage = async (e: MessageEvent<StressJob>) => {
   const { programs, from, to, budgetMs, slowAfterMs, checker, eps, progress } = e.data;
   const note = progressWriter(progress);
   const startedAt = performance.now();
-  const plain = { args: [], input: nothing, stdin: null, stdout: null, files: {}, outputLimit: LIMITS.outputBytes, keepStdout: LIMITS.caseChars, expected: null, checker, eps };
+  const plain = { args: [], input: nothing, stdin: null, stdout: null, transcript: null, files: {}, outputLimit: LIMITS.outputBytes, keepStdout: LIMITS.caseChars, expected: null, checker, eps };
 
   async function play(round: number, results: Partial<Record<Stage, ProgramResult>>): Promise<boolean> {
     const run = async (stage: Stage, module: WebAssembly.Module, job: Partial<RunJob>) => {

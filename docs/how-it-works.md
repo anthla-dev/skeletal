@@ -109,6 +109,8 @@ After each case, `checker.cpp` runs in a worker of its own on `input.txt`, `outp
 
 `main.cpp` and the interactor run at the same time, joined by two 64 KB ring buffers in shared memory (`core/pipe.ts`). A program that reads from an empty pipe or writes to a full one sleeps in `Atomics.wait`. Every 100 ms the page checks whether both are asleep and nothing has moved; if so, the case gets Idleness limit exceeded.
 
+**The transcript** is a second piece of shared memory (`core/transcript.ts`), so it can be read after a worker was ended. Each side notes what it prints, with a number from a common counter, before it writes to the pipe, so an answer always has a higher number than its question. What a side prints without being interrupted is one message. The last 256 of each side are kept, and the first 1 KB of each. 100,000 round trips take as long as without it, about 1.3 s.
+
 Shared memory needs the cross-origin isolation headers in `public/_headers`. clangd's threads need them too.
 
 ## Stress tests

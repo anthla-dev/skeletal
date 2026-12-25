@@ -86,16 +86,21 @@ test('Settings makes the interactor that a problem needs', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^Make/ })).toHaveCount(0);
 });
 
-test('judges an interactive problem with interactor.cpp', async ({ page }) => {
+test('judges an interactive problem with interactor.cpp, and shows what both programs said', async ({ page }) => {
   await openProblem(page, {
     source: GUESSER,
     checker: 'interactive',
-    tests: [{ input: '37' }, { input: '100' }],
+    tests: [{ input: '75' }, { input: '100' }, { input: '101' }],
     files: { 'interactor.cpp': INTERACTOR },
   });
   await expect(page.getByRole('region', { name: 'Case 1' })).toContainText('Input, for the interactor as input.txt');
   await runAll(page);
-  expect(await verdicts(page)).toEqual(['Accepted', 'Accepted']);
+  expect(await verdicts(page)).toEqual(['Accepted', 'Accepted', 'Wrong answer']);
+  const rowsOf = (number: number) => page.getByRole('region', { name: `Case ${number}`, exact: true }).getByRole('region', { name: 'Transcript' }).getByRole('row');
+  await expect(rowsOf(3)).toHaveText(['Your programInteractor', '? 50>', '? 75>', '? 88>', '? 94>', '? 97>', '? 99>', '! 100']);
+  await expect(rowsOf(1)).toHaveCount(0);
+  await page.getByRole('region', { name: 'Case 1' }).getByText('Transcript 5 messages').click();
+  await expect(rowsOf(1)).toHaveText(['Your programInteractor', '? 50>', '? 75=', '! 75']);
 });
 
 test('two tabs hold two problems', async ({ page, context }) => {

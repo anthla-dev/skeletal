@@ -122,9 +122,9 @@ interface Helpers {
 }
 
 async function judgeCase(control: Control, program: Executable, { interactor, checker }: Helpers, request: RunRequest, test: TestCase): Promise<CaseResult> {
-  const { program: raw, interactor: judge } = interactor
+  const { program: raw, interactor: judge, transcript } = interactor
     ? await interact(control, { program, interactor }, helperJob(request), judgeFiles(test), caseTiming(request))
-    : { program: await run(control, program, caseJob(request, test), caseTiming(request)), interactor: null };
+    : { program: await run(control, program, caseJob(request, test), caseTiming(request)), interactor: null, transcript: null };
   const decoder = new TextDecoder();
   const stdout = decoder.decode(raw.stdout.subarray(0, SEND_STDOUT));
   const stderr = decoder.decode(raw.stderr);
@@ -148,6 +148,7 @@ async function judgeCase(control: Control, program: Executable, { interactor, ch
     stderr: shownStderr,
     stderrTruncated,
     diff,
+    transcript,
   };
 }
 

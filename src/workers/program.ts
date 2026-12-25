@@ -5,12 +5,13 @@ import { lastBytes } from '../core/last-bytes';
 import { closeReader, closeWriter } from '../core/pipe';
 import type { ProgramResult, RunJob } from '../core/protocol';
 import type { DiffWindow } from '../core/run';
+import { transcriptWriter } from '../core/transcript';
 import { FileStdout, OutputLimit, PipeIn, PipeOut, join, runWasm } from './wasi';
 
 const KEEP_STDERR = 256 * 1024;
 
 export async function runProgram(job: RunJob, onStart: () => void, onEnd: () => void): Promise<ProgramResult> {
-  const { module, args, input, stdin, stdout: pipe, files, outputLimit, keepStdout, expected, checker, eps } = job;
+  const { module, args, input, stdin, stdout: pipe, transcript, files, outputLimit, keepStdout, expected, checker, eps } = job;
   const out: Uint8Array[] = [];
   const errors = lastBytes(KEEP_STDERR);
   let outBytes = 0;
@@ -23,7 +24,8 @@ export async function runProgram(job: RunJob, onStart: () => void, onEnd: () => 
       stored += b.length;
     }
   };
-  const stdout = pipe ? new PipeOut(pipe, keep) : new FileStdout(keep);
+  const note = transcript && transcriptWriter(transcript.log, transcript.side);
+  const stdout = pipe ? new PipeOut(pipe, (b) => { keep(b); note?.(b); }) : new FileStdout(keep);
   const stderr = new ConsoleStdout(errors.push);
   const fds: Fd[] = [stdin ? new PipeIn(stdin) : new OpenFile(new File(input)), stdout, stderr];
   const names = Object.entries(files);
