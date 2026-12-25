@@ -1,5 +1,6 @@
-import type { ServerResponse } from 'node:http';
+import type { OutgoingHttpHeaders, ServerResponse } from 'node:http';
 import { defineConfig } from 'vitest/config';
+import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { playwright } from '@vitest/browser-playwright';
 import { existsSync, readFileSync } from 'node:fs';
@@ -42,14 +43,15 @@ const dropUnusedMonaco = {
 
 const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
 
-type Handler = (request: unknown, response: ServerResponse, next: () => void) => void;
-const setHeaders = (wanted: Record<string, string>) => ({ middlewares }: { middlewares: { use: (handler: Handler) => unknown } }) => {
-  middlewares.use((_request, response, next) => {
-    for (const [name, value] of Object.entries(wanted)) response.setHeader(name, value);
-    next();
-  });
+const setHeaders = (wanted: OutgoingHttpHeaders = {}) => (_request: unknown, response: ServerResponse, next: () => void) => {
+  for (const [name, value] of Object.entries(wanted)) if (value !== undefined) response.setHeader(name, value);
+  next();
 };
-const headersOnEveryAnswer = { name: 'headers-on-every-answer', configureServer: setHeaders(isolation), configurePreviewServer: setHeaders(siteHeaders()) };
+const headersOnEveryAnswer: Plugin = {
+  name: 'headers-on-every-answer',
+  configureServer: ({ config, middlewares }) => { middlewares.use(setHeaders(config.server.headers)); },
+  configurePreviewServer: ({ config, middlewares }) => { middlewares.use(setHeaders(config.preview.headers)); },
+};
 
 export default defineConfig({
   plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react(), offlineSite(), headersOnEveryAnswer],
@@ -63,7 +65,8 @@ export default defineConfig({
     __ZSTD__: JSON.stringify(zstdDecoder()),
   },
   worker: { format: 'es' },
-  server: { port: 5173 },
+  server: { port: 5173, headers: isolation },
+  preview: { headers: siteHeaders() },
   build: { chunkSizeWarningLimit: 8000, rolldownOptions: { input: ['index.html', 'docs.html'] } },
   test: {
     projects: [
