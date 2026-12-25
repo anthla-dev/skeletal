@@ -25,7 +25,8 @@ State lives in small stores (`services/store.ts`). `services/workspace.ts` creat
 The code, the cases and the settings live in memory and end with the page. So nothing stays behind on a shared computer, and each tab holds its own problem.
 
 - **Old saves.** `services/old-saves.ts` empties `localStorage` and deletes every IndexedDB database, because versions before 24 December 2026 saved there. Remove it once visitors from then have had time to come back.
-- **Leaving.** The browser asks before the page closes or reloads if it has work in it (`hasWork` in `services/workspace.ts`).
+- **Leaving.** The browser asks before the page closes or reloads if it has work in it (`hasWork` in `services/workspace.ts`). `main.tsx` listens for this, not a component, so it still asks after an error has taken the page down.
+- **Errors.** React removes the whole page when a component throws, and the work went with it. `ui/Recovery.tsx` catches that and offers the code for download. **Try again** clears the results, the tabs and the layout (`recover` in `services/workspace.ts`), because the cause may be in one of them. Errors in event handlers and workers don't take the page down, so they don't come here.
 - **Idle tabs.** Chrome unloads idle tabs to free memory, and doesn't ask. It spares a tab once someone has typed into a text box, but it doesn't count `EditContext`, which Monaco uses by default. `ui/widgets/monaco.ts` turns that off, so typing in the editor counts. Code that was only pasted still doesn't. `chrome://discards` shows what protects a tab.
 
 ## Large test cases

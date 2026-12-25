@@ -194,6 +194,28 @@ describe('workspace', () => {
     expect(w.run.get().compile).toBeNull();
   });
 
+  it('recovers from an error in the page: keeps the work and the settings, and clears what may have caused it', () => {
+    const w = createWorkspace();
+    w.edit({ source: 'int main() {}', name: 'A. Broken' });
+    w.newFile();
+    w.updatePrefs({ fontSize: 20 });
+    w.setViewEnabled('files', false);
+    w.layout.update((l) => moveView(l, 'cases', 'bottom'));
+    w.runCases('all');
+    w.stressTest();
+    const kept = w.problem.get();
+    w.recover();
+    expect(w.problem.get()).toBe(kept);
+    expect(w.prefs.get().fontSize).toBe(20);
+    expect(w.views.get().files).toBe(false);
+    expect(w.run.get()).toEqual({ phase: 'idle', caseIds: [], cases: {}, compile: null, summary: null, error: null });
+    expect(w.stress.get().phase).toBe('idle');
+    expect(fake.runs.at(-1)?.cancelled).toBe(true);
+    expect(fake.stresses.at(-1)?.cancelled).toBe(true);
+    expect(w.tabs.get().open).toEqual([]);
+    expect(w.layout.get().right.views).toEqual(['cases']);
+  });
+
   it('adds, renames and deletes input files along with their tabs, and jumps to a line of main.cpp', () => {
     const w = createWorkspace();
     w.newFile();
