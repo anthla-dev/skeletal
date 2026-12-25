@@ -8,6 +8,8 @@ export const INTERACTOR = 'interactor.cpp';
 
 export const CHECKER = 'checker.cpp';
 
+export const FIRST_INPUT = 'in1';
+
 export const GENERATOR = 'gen.cpp';
 
 export const BRUTE = 'brute.cpp';

@@ -23,8 +23,9 @@ export function Terminal() {
       <Topic id="command" title="Your g++ command" />
       <p>
         <Keys>{`${MOD_KEY} + Shift + B`}</Keys>, or <b>g++</b> at the top of the panel, types your g++ command at the prompt. Enter runs it.
-        You can change it in Settings, and end it with <code>&amp;&amp; ./main &lt; in1</code> to run a test as well. This is the default:
+        {' '}<b>Test in1</b> beside it then runs your program on the file <code>in1</code>, which you add with <b>+</b> beside the editor tabs.
       </p>
+      <p>You can change the command in Settings, and end it with <code>&amp;&amp; ./main &lt; in1</code> to compile and test in one go. This is the default:</p>
       <Command code={DEFAULT_COMMAND} />
       <Table head={['Flag', 'What it does']}>
         <Row name={<code>-std=c++20</code>}>Picks the C++ version. It doesn’t follow the C++20 or C++23 choice beside the problem’s name.</Row>
