@@ -110,6 +110,13 @@ export function createWorkspace() {
     revealInEditor(startPosition(next.source));
   };
 
+  const setViewEnabled = (view: ViewId, on: boolean) => {
+    if (view === 'cases' && !on) active?.handle.cancel();
+    views.update((v) => ({ ...v, [view]: on }));
+    layout.update((l) => withViews(l, views.get()));
+    if (on) showView(view);
+  };
+
   const runCases = (scope: RunScope) => {
     if (!views.get().cases) return;
     const p = problem.get();
@@ -205,6 +212,7 @@ export function createWorkspace() {
       const fresh = freshProblem(startingCode(prefs.get()));
       const { problem: imported, notes } = toProblem(statement, keepCode ? { ...fresh, source, files, std } : fresh);
       replaceProblem(imported);
+      if (!views.get().cases) setViewEnabled('cases', true);
       return notes;
     },
 
@@ -273,12 +281,7 @@ export function createWorkspace() {
 
     resetLayout,
 
-    setViewEnabled(view: ViewId, on: boolean) {
-      if (view === 'cases' && !on) active?.handle.cancel();
-      views.update((v) => ({ ...v, [view]: on }));
-      layout.update((l) => withViews(l, views.get()));
-      if (on) showView(view);
-    },
+    setViewEnabled,
 
     resetPanels() {
       if (!DEFAULT_VIEWS.cases) active?.handle.cancel();

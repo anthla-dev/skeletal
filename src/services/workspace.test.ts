@@ -443,6 +443,19 @@ describe('workspace', () => {
     expect(w.problem.get()).toMatchObject({ name: 'B. Next', source: 'int main() {}' });
   });
 
+  it('turns on Test cases for an imported problem, and leaves the panel as it is when it was on already', () => {
+    const statement = { name: 'A. Sum', timeLimitMs: null, memoryLimitMb: null, checker: null, eps: null, ioFiles: [], samples: [{ input: '1 2', expected: '3' }] };
+    const w = createWorkspace();
+    w.importProblem(statement);
+    expect(w.views.get()).toEqual({ files: false, cases: true, output: false, terminal: true });
+    expect([isVisible(w.layout.get(), 'cases'), isVisible(w.layout.get(), 'terminal')]).toEqual([true, true]);
+    expect(fake.runs).toHaveLength(0);
+    w.layout.set({ ...w.layout.get(), right: { ...w.layout.get().right, open: false } });
+    w.importProblem(statement);
+    expect(isVisible(w.layout.get(), 'cases')).toBe(false);
+    expect(w.views.get().cases).toBe(true);
+  });
+
   it('keeps the earlier work when the wrong file is opened first', async () => {
     const file = (source: string) => new File([JSON.stringify({ kind: 'skeletal-problem', version: 1, source })], `${source}.json`);
     const w = createWorkspace();

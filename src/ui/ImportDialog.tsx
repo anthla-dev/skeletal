@@ -39,7 +39,7 @@ function ImportForm({ workspace, onClose }: Omit<Props, 'open'>) {
       <header className="settings-head">
         <h2 id="import-title">Import a problem from Codeforces</h2>
       </header>
-      <p className="settings-note">This brings the name, the limits and the samples. It never brings code, and nothing runs until you press Run.</p>
+      <p className="settings-note">This brings the name, the limits and the samples, and turns on Test cases to show them. It never brings code, and nothing runs until you press Run.</p>
 
       <section className="import-way">
         <h3>With a bookmark</h3>
