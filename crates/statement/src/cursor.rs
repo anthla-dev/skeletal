@@ -8,7 +8,7 @@ pub(crate) fn is_word(c: char) -> bool {
 }
 
 fn is_same_letter(a: char, b: char) -> bool {
-    if a.is_ascii() && b.is_ascii() { a.eq_ignore_ascii_case(&b) } else { a.to_lowercase().eq(b.to_lowercase()) }
+    if a.is_ascii() || b.is_ascii() { a.eq_ignore_ascii_case(&b) } else { a.to_lowercase().eq(b.to_lowercase()) }
 }
 
 impl<'a> Cursor<'a> {

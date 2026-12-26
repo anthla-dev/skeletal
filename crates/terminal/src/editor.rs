@@ -12,7 +12,7 @@ const HINT: &str = "type help to see the commands";
 const HISTORY_MOST: usize = 200;
 const HISTORY_LONGEST: usize = 4096;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 struct Line {
     before: String,
     after: String,
@@ -21,6 +21,10 @@ struct Line {
 impl Line {
     fn text(&self) -> String {
         [self.before.as_str(), self.after.as_str()].concat()
+    }
+
+    fn sizes(&self) -> (usize, usize) {
+        (self.before.len(), self.after.len())
     }
 
     fn move_left(&mut self, to: usize) {
@@ -133,9 +137,9 @@ impl Editor {
     }
 
     pub(crate) fn press(&mut self, key: Key) -> Pressed {
-        let before = self.line.clone();
+        let sizes = self.line.sizes();
         let pressed = self.apply(key);
-        self.is_stale |= self.line != before;
+        self.is_stale |= self.line.sizes() != sizes;
         pressed
     }
 
@@ -162,12 +166,14 @@ impl Editor {
             Key::EraseAfter => line.after.clear(),
             Key::EraseWord => line.before.truncate(line.word_start()),
             Key::Up => {
-                let Some(older) = self.history.older(line) else { return Pressed::Edited };
-                *line = Line { before: older, after: String::new() };
+                if let Some(older) = self.history.older(line) {
+                    self.replace(older);
+                }
             }
             Key::Down => {
-                let Some(newer) = self.history.newer() else { return Pressed::Edited };
-                *line = Line { before: newer, after: String::new() };
+                if let Some(newer) = self.history.newer() {
+                    self.replace(newer);
+                }
             }
             Key::Enter => return Pressed::Submitted(line.text()),
             Key::Interrupt => return Pressed::Interrupted,
@@ -299,6 +305,18 @@ mod tests {
         for keys in ["\x7f", "\x1b[D", "\x1b[A", "\x1b[B", "\x05", "\x1b[5~"] {
             typed(&mut editor, keys);
             assert_eq!(editor.settle(80), None);
+        }
+    }
+
+    #[test]
+    fn another_line_of_the_same_length_is_drawn() {
+        let mut editor = Editor::default();
+        editor.remember("ls");
+        editor.remember("cd");
+        editor.open(80);
+        for (key, line) in [("\x1b[A", "cd"), ("\x1b[A", "ls"), ("\x1b[B", "cd")] {
+            typed(&mut editor, key);
+            assert!(editor.settle(80).unwrap().contains(line));
         }
     }
 
