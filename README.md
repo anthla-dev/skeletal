@@ -24,18 +24,22 @@ The [documentation](https://skeletal.pages.dev/docs) covers importing problems, 
 
 ## Development
 
-You need Node.js 22.19 or newer.
+You need Node.js 22.19 or newer, and Rust from [rustup](https://rustup.rs), which reads the version from `rust-toolchain.toml`.
 
 ```bash
+rustup toolchain install
 npm ci
 npm run dev
 ```
 
-The first start takes about a minute, because it precompiles the standard headers. Then open http://localhost:5173.
+The first start takes about a minute, because it builds the engine and precompiles the standard headers. Then open http://localhost:5173.
 
 | Command | What it does |
 | --- | --- |
 | `npm run lint` and `npm run typecheck` | Run oxlint and TypeScript |
+| `npm run build-engine` | Builds the engine again after a change in `crates/` |
+| `npm run lint:rust` | Runs rustfmt and Clippy |
+| `npm run test:rust` | Tests the engine's crates |
 | `npm test` | Unit tests in Node, in a few seconds |
 | `npm run test:compile` | Compiles and runs real programs with the site's Clang, in Node |
 | `npm run test:browser` | Tests the judge, the compiler and clangd in Chromium |
@@ -45,16 +49,18 @@ The first start takes about a minute, because it precompiles the standard header
 
 The last three need `npx playwright install chromium` once, or `CHROME_PATH` set to a Chrome you already have.
 
-The code is in four layers, and `npm test` fails if one imports from a layer it shouldn't:
+The engine is written in Rust and runs as WebAssembly: it judges, runs programs in a sandbox, and reads code, problems and terminal commands. The page around it is TypeScript in five layers, and `npm test` fails if one imports from a layer it shouldn't:
 
 | Folder | What goes there |
 | --- | --- |
-| `src/core/` | Plain logic with no browser APIs, shared by everything else |
+| `crates/` | The engine, in Rust |
+| `src/engine/` | The typed door between the engine and the page |
+| `src/core/` | Plain logic with no browser APIs, shared by the layers below |
 | `src/workers/` | Clang, clangd, and running one program |
-| `src/services/` | State, the judge and the terminal's shell |
+| `src/services/` | State, the compile queue and the runs |
 | `src/ui/` | React components |
 
-[How it works](docs/how-it-works.md) explains the design and the reasons for it.
+[How it works](docs/how-it-works.md) explains the design, and why each part is in the language it's in.
 
 ## Deploying
 
