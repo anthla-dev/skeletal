@@ -1,5 +1,6 @@
 use crate::code::{
-    BLOCK, CALL, CALL_INDIRECT, END, GLOBAL_SET, IF, LOOP, REF_FUNC, RETURN_CALL, RETURN_CALL_INDIRECT, TRY_TABLE,
+    BLOCK, BULK, CALL, CALL_INDIRECT, END, F32, F64, GLOBAL_SET, I32, I32_ADD, I32_CONST, I64, IF, LOOP, MEMORY_COPY,
+    MEMORY_FILL, MEMORY_GROW, MEMORY_SIZE, REF_FUNC, RETURN_CALL, RETURN_CALL_INDIRECT, TRY_TABLE,
 };
 use crate::index::{Function, Global, Index, Original, Type};
 use crate::reader::{Malformed, Read, Reader};
@@ -48,6 +49,10 @@ const fn operands() -> [Operands; 256] {
     table
 }
 
+const VECTOR: u8 = 0xFD;
+const ATOMIC: u8 = 0xFE;
+const MEMORY_INIT: u32 = 8;
+
 const CATCH_ALL: u8 = 0x02;
 const MEMORY_IS_NAMED: u32 = 0x40;
 
@@ -61,7 +66,28 @@ pub(crate) enum Instruction {
     CallIndirect(Index<Type, Original>),
     Reference(Index<Function, Original>),
     SetGlobal(Index<Global, Original>),
+    Constant(i32),
+    Add,
+    Memory(Memory),
+    UnusualMemory,
     Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Memory {
+    Load(Argument),
+    Store(u8, Argument),
+    Size,
+    Grow,
+    Copy,
+    Fill,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Argument {
+    pub(crate) op: u8,
+    pub(crate) align: u32,
+    pub(crate) offset: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -109,6 +135,22 @@ impl<'a> Instructions<'a> {
             CALL_INDIRECT | RETURN_CALL_INDIRECT => Instruction::CallIndirect(Index::read(&mut ahead)?),
             REF_FUNC => Instruction::Reference(Index::read(&mut ahead)?),
             GLOBAL_SET => Instruction::SetGlobal(Index::read(&mut ahead)?),
+            I32_CONST => Instruction::Constant(ahead.signed()?),
+            I32_ADD => Instruction::Add,
+            0x28..=0x3E => read_access(op, &mut ahead)?,
+            MEMORY_SIZE => Instruction::Memory(Memory::Size),
+            MEMORY_GROW => Instruction::Memory(Memory::Grow),
+            BULK => match ahead.unsigned()? {
+                MEMORY_COPY => Instruction::Memory(Memory::Copy),
+                MEMORY_FILL => Instruction::Memory(Memory::Fill),
+                MEMORY_INIT => Instruction::UnusualMemory,
+                _ => Instruction::Other,
+            },
+            VECTOR => match ahead.unsigned()? {
+                0..=11 | 84..=93 => Instruction::UnusualMemory,
+                _ => Instruction::Other,
+            },
+            ATOMIC => Instruction::UnusualMemory,
             _ => Instruction::Other,
         }))
     }
@@ -153,6 +195,21 @@ impl<'a> Instructions<'a> {
             Operands::Unknown => Err(Malformed::Unsupported("instruction")),
         }
     }
+}
+
+fn read_access(op: u8, reader: &mut Reader) -> Read<Instruction> {
+    let align = reader.unsigned()?;
+    if align & MEMORY_IS_NAMED != 0 {
+        return Ok(Instruction::UnusualMemory);
+    }
+    let argument = Argument { op, align, offset: reader.unsigned()? };
+    Ok(Instruction::Memory(match op {
+        0x36 | 0x3A | 0x3B => Memory::Store(I32, argument),
+        0x37 | 0x3C..=0x3E => Memory::Store(I64, argument),
+        0x38 => Memory::Store(F32, argument),
+        0x39 => Memory::Store(F64, argument),
+        _ => Memory::Load(argument),
+    }))
 }
 
 fn read_catch(reader: &mut Reader) -> Read<u32> {

@@ -1,4 +1,4 @@
-import type { Checker, Ending, Job, Printed, Side, Thrown } from './contract';
+import { UNMAPPED, type Checker, type Ending, type Job, type Printed, type Side, type Thrown } from './contract';
 import { bytesAt, engine, engineMemory, put, replyBytes, replyOf } from './door';
 import { share } from './shared';
 
@@ -20,6 +20,7 @@ const SYSTEM_CALL = 'wasi.';
 const FEW_BYTES = 32;
 
 let attached: WebAssembly.Memory | null = null;
+let unmapped = 0;
 let memory = new Uint8Array(0);
 
 export function openProgram({ args, input, stdin, stdout, transcript, files, outputLimit, keepStdout, expected, checker, eps }: ProgramSetup) {
@@ -35,13 +36,17 @@ export function openProgram({ args, input, stdin, stdout, transcript, files, out
     stdout: stdout && share(stdout),
     log: transcript && [share(transcript.log), transcript.side],
   };
+  attached = null;
   put(...Object.values(files), job, input, expected ?? '');
   engine().openProgram();
 }
 
-export function attach(programMemory: WebAssembly.Memory) {
-  attached = programMemory;
+export function attach(exports: WebAssembly.Exports) {
+  attached = exports.memory as WebAssembly.Memory;
+  unmapped = (exports[UNMAPPED] as WebAssembly.Global | undefined)?.value ?? 0;
 }
+
+export const memoryBytes = () => (attached ? unmapped + attached.buffer.byteLength : 0);
 
 export const systemCalls = (): WebAssembly.ModuleImports => Object.fromEntries(
   Object.entries(engine()).flatMap(([name, call]) => (name.startsWith(SYSTEM_CALL) ? [[name.slice(SYSTEM_CALL.length), call]] : [])),
@@ -60,10 +65,13 @@ export const programStdout = () => replyBytes(engine().programStdout()) ?? new U
 
 export const programStderr = () => replyBytes(engine().programStderr()) ?? new Uint8Array(0);
 
+const placeOf = (address: number) => (address >>> 0) - unmapped;
+
 function holds(address: number, length: number): boolean {
   if (!attached) return false;
   if (memory.buffer !== attached.buffer) memory = new Uint8Array(attached.buffer);
-  return (address >>> 0) + (length >>> 0) <= memory.length;
+  const at = placeOf(address);
+  return at >= 0 && at + (length >>> 0) <= memory.length;
 }
 
 function copy(from: Uint8Array, fromAddress: number, to: Uint8Array, toAddress: number, bytes: number): true {
@@ -74,8 +82,8 @@ function copy(from: Uint8Array, fromAddress: number, to: Uint8Array, toAddress: 
 }
 
 export const programMemory = {
-  readProgram: (at: number, into: number, length: number) => holds(at, length) && copy(memory, at, engineMemory(), into, length),
-  writeProgram: (at: number, from: number, length: number) => holds(at, length) && copy(engineMemory(), from, memory, at, length),
+  readProgram: (at: number, into: number, length: number) => holds(at, length) && copy(memory, placeOf(at), engineMemory(), into, length),
+  writeProgram: (at: number, from: number, length: number) => holds(at, length) && copy(engineMemory(), from, memory, placeOf(at), length),
   fillRandom: (into: number, length: number) => void bytesAt(into, length).set(crypto.getRandomValues(new Uint8Array(length))),
   wallClockMs: () => Date.now(),
   steadyClockMs: () => performance.now(),

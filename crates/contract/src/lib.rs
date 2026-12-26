@@ -48,6 +48,7 @@ pub fn typescript() -> String {
     contract.constant("IMPORT_HASH", &statement::LINK_START);
 
     contract.constant("OVERFLOW_FLAG", &rewrite::OVERFLOW_FLAG);
+    contract.constant("UNMAPPED", &rewrite::UNMAPPED);
     contract.constant("HOPS", &rewrite::HOPS);
     contract.constant("ENTER", &rewrite::ENTER);
     contract.constant("MOST_STACKS", &rewrite::MOST_STACKS);

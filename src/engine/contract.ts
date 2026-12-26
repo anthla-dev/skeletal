@@ -53,6 +53,8 @@ export const IMPORT_HASH = "#import=";
 
 export const OVERFLOW_FLAG = "__skeletal_stack_overflow";
 
+export const UNMAPPED = "__skeletal_unmapped";
+
 export const HOPS = "deep";
 
 export const ENTER = "enter ";

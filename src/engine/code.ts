@@ -1,9 +1,9 @@
 import { STACK_BYTES, type Facts, type Log, type Place, type Scope } from './contract';
 import { engine, put, replyBytes, replyOf } from './door';
 
-export function checkStack(program: Uint8Array): Uint8Array | null {
+export function protect(program: Uint8Array): Uint8Array | null {
   put(program);
-  return replyBytes(engine().checkStack());
+  return replyBytes(engine().protect());
 }
 
 export function deepen(program: Uint8Array, stackBytes = STACK_BYTES): Uint8Array | null {

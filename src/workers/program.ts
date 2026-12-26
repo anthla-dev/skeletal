@@ -1,6 +1,6 @@
 import type { ProgramResult } from '../core/protocol';
 import { ENTER, HOPS, MOST_STACKS, OVERFLOW_FLAG, type Thrown } from '../engine/contract';
-import { attach, comparePrinted, endProgram, openProgram, programStderr, programStdout, stopTooDeep, systemCalls, type ProgramSetup } from '../engine/program';
+import { attach, comparePrinted, endProgram, memoryBytes, openProgram, programStderr, programStdout, stopTooDeep, systemCalls, type ProgramSetup } from '../engine/program';
 
 type Entry = (...args: unknown[]) => Promise<unknown>;
 
@@ -53,7 +53,7 @@ export async function runProgram(job: ProgramSetup & { module: WebAssembly.Modul
       wasi_snapshot_preview1: systemCalls(),
       [HOPS]: newStacks(job.module, () => instance!.exports, (full) => { stack = full; }),
     });
-    attach(instance.exports.memory as WebAssembly.Memory);
+    attach(instance.exports);
     const main = instance.exports._start as () => void;
     onStart();
     const startedAt = performance.now();
@@ -69,6 +69,5 @@ export async function runProgram(job: ProgramSetup & { module: WebAssembly.Modul
   }
   onEnd();
   const ending = endProgram(thrown);
-  const memory = instance?.exports.memory as WebAssembly.Memory | undefined;
-  return { ...ending, ...comparePrinted(), wallMs, memoryBytes: memory?.buffer.byteLength ?? 0, stdout: programStdout(), stderr: programStderr(), stack };
+  return { ...ending, ...comparePrinted(), wallMs, memoryBytes: memoryBytes(), stdout: programStdout(), stderr: programStderr(), stack };
 }

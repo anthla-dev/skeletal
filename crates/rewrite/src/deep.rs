@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use crate::code::{Code, END, Emit, F64, I32, I32_CONST, export, import, length};
+use crate::code::{Code, END, Emit, I32, I32_CONST, export, import, length};
 use crate::cycles::{self, Cycle};
 use crate::index::{Function, Global, Index, Original, Rewritten, Type};
 use crate::instructions::{Instruction, Instructions, skip_value_type};
-use crate::module::{Body, Id, Module, vector};
+use crate::module::{Body, Functions, Id, Module, Signature, vector};
 use crate::origin::Followed;
 use crate::patch::Patch;
 use crate::reader::{Malformed, Read, Reader};
@@ -15,23 +15,9 @@ pub const ENTER: &str = "enter ";
 pub const MOST_STACKS: u32 = 1024;
 pub const STACK_BYTES: u32 = 500_000;
 
-const FUNCTION_TYPE: u8 = 0x60;
-const FIRST_SINGLE_BYTE_TYPE: u8 = 0x69;
 const FUNCTION_EXPORT: u8 = 0;
 const DECLARES: u8 = 3;
 const FUNCTIONS: u8 = 0;
-
-#[derive(Debug)]
-struct Signature {
-    parameters: Vec<u8>,
-    results: Vec<u8>,
-}
-
-impl Signature {
-    fn passes_through_script(&self) -> bool {
-        self.results.len() <= 1 && self.parameters.iter().chain(&self.results).all(|kind| (F64..=I32).contains(kind))
-    }
-}
 
 #[derive(Debug)]
 struct Elements<'a> {
@@ -62,17 +48,6 @@ fn after_return(stack_bytes: u32) -> i32 {
     i32::try_from(u64::from(stack_bytes) * 6 / 5).unwrap_or(i32::MAX)
 }
 
-fn read_signature(reader: &mut Reader) -> Read<Signature> {
-    let value_type = |reader: &mut Reader| match reader.byte()? {
-        kind if kind < FIRST_SINGLE_BYTE_TYPE => Err(Malformed::Unsupported("value type")),
-        kind => Ok(kind),
-    };
-    if reader.byte()? != FUNCTION_TYPE {
-        return Err(Malformed::Unsupported("type"));
-    }
-    Ok(Signature { parameters: reader.list(value_type)?, results: reader.list(value_type)? })
-}
-
 fn read_elements<'a>(reader: &mut Reader<'a>) -> Read<Elements<'a>> {
     if reader.unsigned()? != 0 {
         return Err(Malformed::Unsupported("element segment"));
@@ -91,8 +66,7 @@ fn read_elements<'a>(reader: &mut Reader<'a>) -> Read<Elements<'a>> {
 struct Program<'a> {
     imported_functions: u32,
     imported_globals: u32,
-    signatures: Vec<Signature>,
-    types: Vec<Index<Type, Original>>,
+    functions: Functions,
     elements: Vec<Elements<'a>>,
 }
 
@@ -102,8 +76,7 @@ impl<'a> Program<'a> {
         Ok(Self {
             imported_functions: imported.functions,
             imported_globals: imported.globals,
-            signatures: module.section(Id::Type)?.list(read_signature)?,
-            types: module.section(Id::Function)?.list(Index::read)?,
+            functions: Functions::read(module)?,
             elements: module.find(Id::Element).map_or(Ok(Vec::new()), |mut elements| elements.list(read_elements))?,
         })
     }
@@ -112,16 +85,8 @@ impl<'a> Program<'a> {
         function.defined_after(self.imported_functions)
     }
 
-    fn type_of(&self, defined: usize) -> Read<Index<Type, Original>> {
-        self.types.get(defined).copied().ok_or(Malformed::EndsEarly)
-    }
-
-    fn signature(&self, defined: usize) -> Read<&Signature> {
-        self.signatures.get(self.type_of(defined)?.number() as usize).ok_or(Malformed::EndsEarly)
-    }
-
     fn calls_through_type(&self, of: Index<Type, Original>) -> usize {
-        self.types.len() + of.number() as usize
+        self.functions.types.len() + of.number() as usize
     }
 
     fn analyze(&self, defined: usize, body: Body<'a>) -> Read<Analyzed<'a>> {
@@ -162,17 +127,21 @@ impl<'a> Program<'a> {
                 Instruction::Reference(function) => {
                     sites.push(Site::Reference { number: instructions.operands()..instructions.position(), function });
                 }
-                Instruction::SetGlobal(_) | Instruction::Other => {}
+                Instruction::SetGlobal(_)
+                | Instruction::Constant(_)
+                | Instruction::Add
+                | Instruction::Memory(_)
+                | Instruction::UnusualMemory
+                | Instruction::Other => {}
             }
         }
-        let parameters = length(&self.signature(defined)?.parameters);
-        let locals = body.locals.checked_add(parameters).ok_or(Malformed::NumberTooLarge)?;
+        let locals = self.functions.locals_of(defined, &body)?;
         Ok(Analyzed { body, locals, calls: calls.into_iter().collect(), sites })
     }
 
     fn graph(&self, bodies: &[Analyzed]) -> Read<Vec<Vec<usize>>> {
         let mut edges: Vec<_> = bodies.iter().map(|body| body.calls.clone()).collect();
-        edges.resize(self.types.len() + self.signatures.len(), Vec::new());
+        edges.resize(self.functions.types.len() + self.functions.signatures.len(), Vec::new());
         let in_table: BTreeSet<_> = self
             .elements
             .iter()
@@ -180,7 +149,7 @@ impl<'a> Program<'a> {
             .filter_map(|&function| self.defined(function))
             .collect();
         for function in in_table {
-            let through = self.calls_through_type(self.type_of(function)?);
+            let through = self.calls_through_type(self.functions.type_of(function)?);
             edges.get_mut(through).ok_or(Malformed::EndsEarly)?.push(function);
         }
         Ok(edges)
@@ -234,23 +203,19 @@ impl Plan {
         let Analyzed { body, locals, sites, .. } = analyzed;
         let mut patch = Patch::new(body.bytes);
         if sites.iter().any(|site| matches!(site, Site::Landing { .. })) {
-            let mut reader = Reader::new(body.bytes);
-            let groups = reader.unsigned()?;
-            patch.replace(0..reader.position(), &Code::default().number(groups + 1).bytes());
-            let note = Code::default().number(1).number(I32.into()).get(self.used).set_local(*locals);
-            patch.insert(body.code, &note.bytes());
+            patch.insert(body.code, |code| code.get(self.used).set_local(*locals));
+            body.declare(&[I32], &mut patch)?;
         }
-        let restore = Code::default().get_local(*locals).set(self.used).bytes();
         for site in sites {
             let (number, target) = match site {
                 Site::Landing { at } => {
-                    patch.insert(*at, &restore);
+                    patch.insert(*at, |code| code.get_local(*locals).set(self.used));
                     continue;
                 }
                 Site::Call { number, function } => (number, self.called(*function, defined)),
                 Site::Reference { number, function } => (number, self.guarded(*function)),
             };
-            patch.replace(number.clone(), &Code::default().number(target.number()).bytes());
+            patch.replace(number.clone(), |code| code.number(target.number()));
         }
         Ok(patch)
     }
@@ -266,8 +231,8 @@ impl Plan {
                 match value.next()?.ok_or(Malformed::EndsEarly)? {
                     Instruction::End => break,
                     Instruction::Reference(function) => {
-                        let target = Code::default().number(self.guarded(function).number());
-                        patch.replace(value.operands()..value.position(), &target.bytes());
+                        let target = self.guarded(function).number();
+                        patch.replace(value.operands()..value.position(), |code| code.number(target));
                     }
                     _ => {}
                 }
@@ -376,7 +341,9 @@ pub(crate) fn deepen_and_follow(module: &[u8], stack_bytes: u32, followed: &mut 
     let mut recursive = Vec::new();
     let mut hop_of = vec![None; bodies.len()];
     for (function, hop) in hop_of.iter_mut().enumerate() {
-        if cycles.get(function).copied().flatten().is_some() && program.signature(function)?.passes_through_script() {
+        if cycles.get(function).copied().flatten().is_some()
+            && program.functions.signature(function)?.passes_through_script()
+        {
             *hop = Some(length(&recursive));
             recursive.push(function);
         }
@@ -408,7 +375,7 @@ pub(crate) fn deepen_and_follow(module: &[u8], stack_bytes: u32, followed: &mut 
 
     let mut new_functions = Vec::new();
     new_functions.unsigned(plan.bodies + plan.added());
-    for of in &program.types {
+    for of in &program.functions.types {
         new_functions.unsigned(of.number());
     }
 
@@ -432,13 +399,14 @@ pub(crate) fn deepen_and_follow(module: &[u8], stack_bytes: u32, followed: &mut 
     }
 
     for (number, &function) in (0..).zip(&plan.recursive) {
-        let of = program.type_of(function)?;
+        let of = program.functions.type_of(function)?;
         let locals = bodies.get(function).map_or(0, |body| body.locals);
         let name = hop_name(number);
         import(&mut new_imports, HOPS, &name, of.unmoved());
         new_functions.unsigned(of.number());
         export(&mut new_exports, &format!("{ENTER}{name}"), FUNCTION_EXPORT, plan.moved(original(function)).number());
-        new_code.sized(&plan.guard_body(number, original(function), program.signature(function)?, locals));
+        let signature = program.functions.signature(function)?;
+        new_code.sized(&plan.guard_body(number, original(function), signature, locals));
     }
 
     let mut replaced = vec![

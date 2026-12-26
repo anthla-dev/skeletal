@@ -64,7 +64,7 @@ export const CORPUS: Program[] = [
   plain('charconv'),
   plain('pragmas'),
   plain('ends', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'),
-  { name: 'null-read', std: 'c++23', cases: [{ input: '0' }, { input: '1', differs: { verdict: 'RAN', why: 'address 0 is ordinary memory in WebAssembly, so using a null pointer goes unnoticed' } }] },
+  plain('null-read', '0', '1'),
   plain('dfs', '1000', '5000', '100000', '1000000'),
   older(plain('dfs', '5000', '1000000')),
   plain('bridges', '5000', '1000000'),
