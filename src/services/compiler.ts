@@ -3,7 +3,7 @@ import { SOURCE, fileText, type Files } from '../core/files';
 import { readCode, type Code } from '../core/includes';
 import { headersFor, precompiledFor } from '../core/pch';
 import type { Problem } from '../core/problem';
-import type { CompileOrder, CompilerMessage, CompilerRequest } from '../core/protocol';
+import type { CompileOrder, CompilerMessage, CompilerRequest, Program } from '../core/protocol';
 import { clangArgs, hasExceptions, quickBuild, withExceptions } from '../core/toolchain';
 import { readLog } from '../engine/code';
 import { Stopped, cancel, newControl, type Control } from './control';
@@ -13,7 +13,7 @@ import { load, type Executable } from './executable';
 interface Compiled {
   ok: boolean;
   key: string | null;
-  wasm: Uint8Array | null;
+  program: Program | null;
   log: string;
   ms: number;
   reason: string | null;
@@ -41,7 +41,7 @@ let builds = 0;
 let checking: { control: Control; slow: boolean } | null = null;
 const madeHeaders = new Set(Object.keys(__PCH__.files));
 const toolchain = { modules: new Map<string, WebAssembly.Module>(), resources: null as ArrayBuffer | null };
-const programs = new Map<string, { wasm: Uint8Array; log: string }>();
+const programs = new Map<string, { program: Program; log: string }>();
 
 export const isLoaded = () => worker !== null;
 
@@ -55,7 +55,7 @@ export function filesFor({ source, std, files }: Code): string[] {
   return needed.flatMap((file) => (file ? [`${import.meta.env.BASE_URL}clang/${__CLANG_VERSION__}/${file}`] : []));
 }
 
-const failure = (reason: string | null, ms = 0): Compiled => ({ ok: false, key: null, wasm: null, log: '', ms, reason, cached: false });
+const failure = (reason: string | null, ms = 0): Compiled => ({ ok: false, key: null, program: null, log: '', ms, reason, cached: false });
 
 const send = (w: Worker, message: CompilerRequest) => w.postMessage(message);
 
@@ -110,7 +110,7 @@ function build(w: Worker, control: Control, key: string | null, order: CompileOr
       if ((m.type !== 'compiling' && m.type !== 'compiled') || m.id !== id) return;
       if (m.type === 'compiling') {
         timer = setTimeout(() => done(failure(`compiling took longer than ${TIMEOUT_MS / 1000} s`, TIMEOUT_MS)), TIMEOUT_MS);
-      } else done({ ok: m.ok, key: m.ok ? key : null, wasm: m.wasm, log: m.log, ms: m.ms, reason: m.reason, cached: false });
+      } else done({ ok: m.ok, key: m.ok ? key : null, program: m.program, log: m.log, ms: m.ms, reason: m.reason, cached: false });
     };
     const onError = (e: ErrorEvent) => done(failure(e.message || 'the compiler worker crashed'));
     control.abort = () => done(failure('cancelled'));
@@ -128,8 +128,8 @@ async function compileNow(control: Control, order: CompileOrder): Promise<Compil
   const hit = programs.get(key);
   if (hit) return { ok: true, key, ...hit, ms: 0, reason: null, cached: true };
   const result = await build((worker ??= startWorker()), control, key, order);
-  if (result.ok && result.wasm) {
-    programs.set(key, { wasm: result.wasm.slice(), log: result.log });
+  if (result.ok && result.program) {
+    programs.set(key, { program: result.program, log: result.log });
     if (programs.size > CACHED_PROGRAMS) programs.delete(programs.keys().next().value!);
   }
   return result;
@@ -173,9 +173,9 @@ export async function compileFile(control: Control, name: string, source: string
   const built = await job.result;
   control.abort = null;
   if (control.cancelled) throw new Stopped();
-  if (!built.ok || !built.wasm) {
+  if (!built.ok || !built.program) {
     const why = readLog(built.log, []).firstError ?? built.reason;
     throw new Error(`${name} did not compile${why ? `: ${why}` : ''}`);
   }
-  return load(built.wasm);
+  return load(built.program);
 }

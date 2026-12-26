@@ -73,6 +73,8 @@ pub fn typescript() -> String {
     contract.shared::<judge::Case>();
     contract.shared::<judge::Opinion>();
 
+    contract.shared::<locate::Place>();
+
     contract.shared::<pipe::Side>();
     contract.shared::<pipe::Turn>();
     contract.shared::<pipe::Transcript>();

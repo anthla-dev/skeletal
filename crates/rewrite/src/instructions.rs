@@ -79,6 +79,10 @@ impl<'a> Instructions<'a> {
         self.reader
     }
 
+    pub(crate) fn start(&self) -> usize {
+        self.operands.saturating_sub(1)
+    }
+
     pub(crate) fn operands(&self) -> usize {
         self.operands
     }

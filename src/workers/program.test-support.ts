@@ -7,6 +7,6 @@ export const setupFor = (input: string): ProgramSetup => ({
 });
 
 export async function run(module: WebAssembly.Module, input: string) {
-  const { exit, trap, stdout, wallMs } = await runProgram({ ...setupFor(input), module }, () => {}, () => {});
-  return { exit, trap, stdout: new TextDecoder().decode(stdout), wallMs };
+  const { exit, trap, stdout, wallMs, stack } = await runProgram({ ...setupFor(input), module }, () => {}, () => {});
+  return { exit, trap, stdout: new TextDecoder().decode(stdout), wallMs, stack };
 }

@@ -53,4 +53,36 @@ impl<'a> Patch<'a> {
         }
         out.extend_from_slice(self.source.get(copied..).unwrap_or_default());
     }
+
+    pub(crate) fn origin(&self, at: usize) -> usize {
+        let (mut copied, mut written) = (0, 0);
+        for Edit { replaced, by } in &self.edits {
+            let start = written + replaced.start - copied;
+            if at < start {
+                break;
+            }
+            if at < start + by.len() {
+                return replaced.start;
+            }
+            (copied, written) = (replaced.end, start + by.len());
+        }
+        copied + at - written
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_byte_knows_where_it_came_from() {
+        let mut patch = Patch::new(b"abcdef");
+        patch.insert(1, b"12");
+        patch.replace(2..4, b"345");
+        patch.replace(4..5, b"");
+        let mut out = Vec::new();
+        patch.write(&mut out);
+        assert_eq!(out, b"a12b345f");
+        assert_eq!((0..=out.len()).map(|at| patch.origin(at)).collect::<Vec<_>>(), [0, 1, 1, 1, 2, 2, 2, 5, 6]);
+    }
 }

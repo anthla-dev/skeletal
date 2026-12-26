@@ -28,7 +28,7 @@ describe('the compile queue, with the real compiler in this browser', () => {
   it('checks code without building it and finds the same problems a build does', async () => {
     const checked = await check(BROKEN, checkArgs('c++23')).result;
     const built = await build(BROKEN);
-    expect(checked?.wasm).toBeNull();
+    expect(checked?.program).toBeNull();
     expect(messagesOf(checked?.log)).toEqual(messagesOf(built.log));
     expect(messagesOf(checked?.log).map((d) => [d.line, d.severity])).toEqual([[3, 'warning'], [5, 'error']]);
   });

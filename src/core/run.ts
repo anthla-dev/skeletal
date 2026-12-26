@@ -1,4 +1,4 @@
-import type { Outcome, Transcript } from '../engine/contract';
+import type { Outcome, Place, Transcript } from '../engine/contract';
 import { placeOf, type Diagnostic } from './diagnostics';
 import type { TestCase } from './problem';
 import { isAccepted, type Verdict } from './verdicts';
@@ -6,6 +6,7 @@ import { isAccepted, type Verdict } from './verdicts';
 export interface CaseResult extends Outcome {
   id: string;
   transcript?: Transcript | null;
+  crash?: Place[];
 }
 
 export interface CompileResult {

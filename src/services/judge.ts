@@ -2,10 +2,12 @@ import { CHECKER, INTERACTOR, SOURCE, fileText } from '../core/files';
 import { asFile, judgeFiles } from '../core/judge-files';
 import { LIMITS, clamp } from '../core/limits';
 import type { Problem, TestCase } from '../core/problem';
+import type { Program } from '../core/protocol';
 import type { CaseResult, RunEvent, RunSummary } from '../core/run';
 import { clangArgs } from '../core/toolchain';
-import { isAccepted, isFailure, overallVerdict } from '../core/verdicts';
-import { readLog } from '../engine/code';
+import { isAccepted, isFailure, overallVerdict, type Verdict } from '../core/verdicts';
+import { locateCrash, readLog } from '../engine/code';
+import type { Place } from '../engine/contract';
 import { judgeRun, judgeTooBig } from '../engine/judge';
 import { killAfterMs } from '../engine/limits';
 import { compile, compileFile } from './compiler';
@@ -44,15 +46,15 @@ function runChecker(control: Control, checker: Executable, request: Pick<RunRequ
   return run(control, checker, { ...helperJob(request), args: Object.keys(files), files }, { killAfterMs: killAfterMs(LIMITS.maxTimeMs), isMeasured: false });
 }
 
-async function loadProgram(key: string | null, wasm: Uint8Array): Promise<Executable> {
+async function loadProgram(key: string | null, program: Program): Promise<Executable> {
   const known = key === null ? undefined : kept.get(key);
   if (known) return known;
-  const program = await load(wasm);
+  const executable = await load(program);
   if (key !== null) {
-    kept.set(key, program);
+    kept.set(key, executable);
     if (kept.size > KEPT_PROGRAMS) kept.delete(kept.keys().next().value!);
   }
-  return program;
+  return executable;
 }
 
 interface Helpers {
@@ -60,16 +62,35 @@ interface Helpers {
   checker: Executable | null;
 }
 
+interface Finished {
+  executable: Executable | null;
+  ran: ProgramRun | null;
+}
+
+const STOPPED: readonly Verdict[] = ['RE', 'MLE', 'OLE'];
+
+function crashOf(verdict: Verdict, program: Finished, helper: Finished, files: RunRequest['files']): Place[] {
+  const crashed = STOPPED.includes(verdict) ? program : verdict === 'IE' ? helper : null;
+  if (!crashed?.executable || !crashed.ran?.trap) return [];
+  const places = locateCrash(crashed.executable.linked, crashed.ran.isDeep, crashed.ran.stack, [SOURCE, ...Object.keys(files)]);
+  return verdict === 'OLE' ? places.filter(({ exact }) => exact) : places;
+}
+
 async function judgeCase(control: Control, program: Executable, { interactor, checker }: Helpers, request: RunRequest, test: TestCase): Promise<CaseResult> {
-  const { program: ran, interactor: helper, transcript } = interactor
+  const { program: ran, interactor: talked, transcript } = interactor
     ? await interact(control, { program, interactor }, helperJob(request), judgeFiles(test), killAfterMs(request.timeLimitMs))
     : { program: await run(control, program, caseJob(request, test), caseTiming(request)), interactor: null, transcript: null };
   const rules = { timeLimitMs: request.timeLimitMs, memoryLimitMb: request.memoryLimitMb, checker: request.checker, hasExpected: test.expected !== null };
   const shown = { ...ran, stdout: ran.stdout.subarray(0, SEND_STDOUT) };
+  let helper = talked;
   let outcome = judgeRun(rules, shown, helper);
-  if (!outcome && checker) outcome = judgeRun(rules, shown, await runChecker(control, checker, request, test, ran.stdout));
+  if (!outcome && checker) {
+    helper = await runChecker(control, checker, request, test, ran.stdout);
+    outcome = judgeRun(rules, shown, helper);
+  }
   if (!outcome) throw new Error('the checker did not decide');
-  return { id: test.id, ...outcome, diff: outcome.verdict === 'WA' ? ran.diff : null, transcript };
+  const crash = crashOf(outcome.verdict, { executable: program, ran }, { executable: interactor ?? checker, ran: helper }, request.files);
+  return { id: test.id, ...outcome, diff: outcome.verdict === 'WA' ? ran.diff : null, transcript, crash };
 }
 
 type HelperRequest = Pick<Problem, 'std' | 'source' | 'files' | 'memoryLimitMb' | 'checker'>;
@@ -139,13 +160,13 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
       }
       return finish();
     }
-    if (!compiled.ok || !compiled.wasm) {
+    if (!compiled.ok || !compiled.program) {
       emit({ type: 'finished', summary: { verdict: 'CE', passed: 0, total: request.tests.length, maxTimeMs: 0, maxMemoryKb: 0, firstFailed: null } });
       return;
     }
     const helpers = await compileHelpers(control, request);
     const startedAt = performance.now();
-    const program = await loadProgram(compiled.key, compiled.wasm);
+    const program = await loadProgram(compiled.key, compiled.program);
     for (const test of request.tests) {
       if (control.cancelled) record(skipped(test, 'cancelled'));
       else if (performance.now() - startedAt > LIMITS.runBudgetMs) {

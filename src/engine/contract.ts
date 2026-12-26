@@ -95,6 +95,8 @@ export type Case = { timeLimitMs: number, checker: Checker, eps: number, expecte
 
 export type Opinion = { "outcome": Outcome } | { "toCheck": string };
 
+export type Place = { file?: string, line: number, exact: boolean, };
+
 export type Side = "program" | "interactor";
 
 export type Turn = { from: Side, text: string, bytes: number, };

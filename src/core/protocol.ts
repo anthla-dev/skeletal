@@ -3,6 +3,11 @@ import type { ProgramSetup } from '../engine/program';
 import type { Files } from './files';
 import type { LspMessage } from './lsp';
 
+export interface Program {
+  linked: Uint8Array;
+  wasm: Uint8Array;
+}
+
 export interface CompileOrder {
   source: string;
   files: Files;
@@ -22,7 +27,7 @@ export type CompilerMessage =
   | { type: 'module'; url: string; module: WebAssembly.Module }
   | { type: 'resources'; bytes: ArrayBuffer }
   | { type: 'compiling'; id: number }
-  | { type: 'compiled'; id: number; ok: boolean; wasm: Uint8Array | null; log: string; ms: number; reason: string | null };
+  | { type: 'compiled'; id: number; ok: boolean; program: Program | null; log: string; ms: number; reason: string | null };
 
 export interface RunJob extends ProgramSetup {
   engine: WebAssembly.Module;
@@ -31,7 +36,7 @@ export interface RunJob extends ProgramSetup {
 
 export type ProgramJob = Omit<ProgramSetup, 'args' | 'stdin' | 'stdout' | 'transcript' | 'files'> & Partial<Pick<ProgramSetup, 'args' | 'files'>>;
 
-export type ProgramResult = Ending & Printed & { wallMs: number; memoryBytes: number; stdout: Uint8Array; stderr: Uint8Array };
+export type ProgramResult = Ending & Printed & { wallMs: number; memoryBytes: number; stdout: Uint8Array; stderr: Uint8Array; stack: string };
 
 export type RunnerMessage =
   | { type: 'started' }

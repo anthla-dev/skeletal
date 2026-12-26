@@ -55,7 +55,7 @@ export function Verdicts() {
         <Row name={<Label of="TLE" />}>It ran for more than {LIMITS.timeAllowance} times the time limit. Skeletal stops it {LIMITS.graceMs} ms after that.</Row>
         <Row name={<Label of="OLE" />}>It printed more than {formatBytes(LIMITS.outputBytes)}.</Row>
         <Row name={<Label of="MLE" />}>It went over the memory limit, or an allocation failed. Global arrays too big for the limit get this before anything runs.</Row>
-        <Row name={<Label of="RE" />}>It crashed or returned a non-zero exit code. The reason says why, such as a division by zero, a failed assert or a stack overflow.</Row>
+        <Row name={<Label of="RE" />}>It crashed or returned a non-zero exit code. The reason says why, such as a division by zero, a failed assert or a stack overflow. Below it are links to the line that crashed and the lines that called it. Safari only knows the function.</Row>
         <Row name={<Label of="RAN" />}>There is no expected output to compare with.</Row>
         <Row name={<Label of="WA" />}>The output doesn’t match. Skeletal shows the lines around the first difference.</Row>
         <Row name={<Label of="SLOW" />}>The output matches, but it ran for longer than the time limit. It may still be fast enough on Codeforces. See <a href="#speed">Speed</a>.</Row>
@@ -67,7 +67,7 @@ export function Verdicts() {
       <figure className="docs-specimen">
         <div inert>
           <CaseCard ref={null} index={0} test={{ id: 'example', input: WRONG_ANSWER.input, expected: WRONG_ANSWER.expected }} state={EXAMPLE} canRemove={false}
-            checker="tokens" std="c++23" onChange={ignore} onOpen={ignore} onRemove={ignore} onRun={ignore} onUseOutput={ignore} onAskGcc={ignore} onCancelGcc={ignore} />
+            checker="tokens" std="c++23" onChange={ignore} onOpen={ignore} onRemove={ignore} onRun={ignore} onJump={ignore} onUseOutput={ignore} onAskGcc={ignore} onCancelGcc={ignore} />
         </div>
         <figcaption>A wrong answer. The sentence names the first difference, and the table shows the lines around it.</figcaption>
       </figure>

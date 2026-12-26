@@ -24,7 +24,7 @@ State lives in small stores (`services/store.ts`). `services/workspace.ts` creat
 
 ## The engine
 
-The page, the compile worker and every run worker start the same WebAssembly module, which `npm run build-engine` builds from `crates/`. It is 512 KB, or about 190 KB to download. The page can't open without it, so `index.html` preloads it.
+The page, the compile worker and every run worker start the same WebAssembly module, which `npm run build-engine` builds from `crates/`. It is 534 KB, or about 200 KB to download. The page can't open without it, so `index.html` preloads it.
 
 | Crate | What it does |
 | --- | --- |
@@ -34,6 +34,7 @@ The page, the compile worker and every run worker start the same WebAssembly mod
 | `sandbox` | The system a program runs in: its files, streams and clocks, as WASI defines them |
 | `pipe` | The ring buffers and the transcript of interactive problems |
 | `judge` | Compares the output, picks the lines to show, and decides the verdict |
+| `locate` | Finds the line of a crash |
 | `statement` | Reads a Codeforces problem from its text or from an import link |
 | `explorer` | What Compiler Explorer is asked, and what it answers |
 | `terminal` | The terminal's shell |
@@ -149,6 +150,13 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
   - Only a program that needs the copy gets it, since the counting makes a function that does little else up to 1.7 times slower.
   - 1,024 stacks are the limit (`MOST_STACKS`). Endless recursion gets there in about half a second.
   - Back from a new stack, the old one may fill by 20% more. Otherwise a node with a million children, right where a stack ends, would switch stacks a million times.
+- **The line of a crash.** When a program traps, the browser's stack trace says where: Chrome and Firefox name the exact byte of the program, and Safari only the function. `crates/locate` turns that into lines of the visitor's own files.
+  - The compiler notes for each instruction which line it came from (`-gline-tables-only`). That makes a build 5% longer, and the program itself comes out the same, byte for byte. Mind the order of the two flags: with `-gdwarf-4` last, Clang writes ten times as much.
+  - The browser ran a changed program, with the stack check and maybe as the copy for deep recursion. So `trace_back` in `crates/rewrite` makes the same changes again and follows the places back. Nothing has to be kept for that, and a program that doesn't crash pays nothing.
+  - A crash inside `std::sort` happened in the library, but some line of the visitor's called it. That line is found even if the compiler put `sort` right into it. At most four lines are shown, from the crash outwards.
+  - The engine is WebAssembly too, and it stops a program that prints too much from inside a system call. Chrome and Firefox name the engine's file next to its calls, so `locate` can leave them out. Safari doesn't, so there that verdict comes without a line.
+  - The compiler's notes are in a format called DWARF, and `locate` reads the part of it that it needs. The usual library for it, `gimli`, would make the engine 114 KB larger, and this makes it 22 KB larger. `gimli` writes the notes that the tests read. LLVM's own `llvm-symbolizer` never disagreed about the 58 programs in `parity/` and `bench/` that compile, at any byte of their code and the library's. Where it knows no line for an instruction of ours, `locate` takes the line before it.
+  - An exception that nothing catches has no line, because its calls are gone by the time that is known.
 - **Exceptions.**
   - `exit()`, too much output and too deep a recursion stop a program from outside. A JavaScript error would do that, but WebAssembly runs the program's destructors for one on its way out, and GCC's programs don't. So the engine notes the reason and runs into an `unreachable` instruction of its own, which nothing in the program can catch.
   - If nothing catches an exception, GCC's programs stop at the `throw`. WebAssembly only looks for a `catch` while it leaves each call, so the destructors have run by the time it finds none. `src/workers/exceptions.cpp` then prints what GCC's programs print, and the verdict names the exception.

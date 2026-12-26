@@ -8,6 +8,7 @@ interface Engine {
 
   checkStack: () => Length;
   deepen: (stackBytes: number) => Length;
+  locateCrash: (isDeep: boolean) => Length;
   facts: () => Length;
   scopes: () => Length;
   readLog: () => Length;

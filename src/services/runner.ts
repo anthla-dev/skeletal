@@ -7,7 +7,7 @@ import type { Control } from './control';
 import { engineModule } from './engine';
 import type { Executable } from './executable';
 
-export type ProgramRun = Run & { diff: CaseResult['diff'] };
+export type ProgramRun = Run & { diff: CaseResult['diff']; stack: string; isDeep: boolean };
 
 interface Program {
   done: Promise<ProgramRun>;
@@ -32,7 +32,7 @@ let ended = 0;
 
 const blankRun: ProgramRun = {
   exit: 0, trap: null, wallMs: 0, memoryBytes: 0, timedOut: false, error: null,
-  stdout: empty, stderr: empty, stdoutBytes: 0, check: null, diff: null, stuck: false, endedAt: 0,
+  stdout: empty, stderr: empty, stdoutBytes: 0, check: null, diff: null, stuck: false, endedAt: 0, stack: '', isDeep: false,
 };
 
 function startProgram(job: Omit<RunJob, 'engine'>, killAfterMs: number): Program {
@@ -107,7 +107,7 @@ export async function run(control: Control, program: Executable, job: ProgramJob
   if (!overflowed(ran)) return ran;
   const deep = control.cancelled ? null : await program.deep();
   if (control.cancelled) return { ...ran, error: 'cancelled' };
-  return deep ? runModule(control, deep, job, killAfterMs) : ran;
+  return deep ? { ...await runModule(control, deep, job, killAfterMs), isDeep: true } : ran;
 }
 
 interface Interaction<T> {
@@ -139,10 +139,16 @@ async function interactOnce(control: Control, modules: Interaction<WebAssembly.M
   return { program, interactor, transcript: readTranscript(log) };
 }
 
+const noteDeep = (ran: Talk, modules: Interaction<WebAssembly.Module>, programs: Interaction<Executable>): Talk => ({
+  ...ran,
+  program: { ...ran.program, isDeep: modules.program !== programs.program.module },
+  interactor: { ...ran.interactor, isDeep: modules.interactor !== programs.interactor.module },
+});
+
 export async function interact(control: Control, programs: Interaction<Executable>, job: ProgramJob, files: RunJob['files'], killAfterMs: number): Promise<Talk> {
   let modules = { program: programs.program.module, interactor: programs.interactor.module };
   for (;;) {
-    const ran = await interactOnce(control, modules, job, files, killAfterMs);
+    const ran = noteDeep(await interactOnce(control, modules, job, files, killAfterMs), modules, programs);
     if (!overflowed(ran.program) && !overflowed(ran.interactor)) return ran;
     const deeper = async (side: keyof typeof modules) => (overflowed(ran[side]) && !control.cancelled ? await programs[side].deep() : null) ?? modules[side];
     const next = { program: await deeper('program'), interactor: await deeper('interactor') };

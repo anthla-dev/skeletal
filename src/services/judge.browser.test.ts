@@ -84,6 +84,42 @@ int main() { int kind; std::cin >> kind; volatile int zero = 0;
     expect(crashes[0]?.reason).toContain('SIGFPE');
     expect(crashes[1]?.reason).toContain('SIGABRT');
     expect(crashes[2]?.reason).toContain('stack overflow');
+    expect(crashes.map((r) => r.crash?.map(({ line }) => line))).toEqual([[5], [6], [3]]);
+  });
+
+  it('says on which line of which file it crashed, and nothing about a case that didn’t', async () => {
+    const files = { 'tree.h': 'struct Tree { int* values; };\n__attribute__((noinline)) inline int far(const Tree& tree, int at) {\n  return tree.values[at];\n}\n' };
+    const source = `#include <bits/stdc++.h>
+#include "tree.h"
+int main() {
+  int kind; std::cin >> kind;
+  if (kind == 0) return far(Tree{(int*)(1u << 31)}, 5);
+  if (kind == 1) return 3;
+  while (kind == 4) std::cout << "again" << std::endl;
+  std::vector<int> v(2000, kind);
+  if (kind == 2) for (;;) v.resize(v.size() * 2);
+  std::cout << v[5];
+}`;
+    const inputs = cases(['0', null], ['1', null], ['2', null], ['3', '3'], ['4', null]);
+    const [wild, exits, memory, fine, endless] = results(await judge(request(source, inputs, { files, memoryLimitMb: 64, timeLimitMs: 10_000 })));
+    expect(wild).toMatchObject({ verdict: 'RE', crash: [{ file: 'tree.h', line: 3, exact: true }, { line: 5, exact: true }] });
+    expect(memory).toMatchObject({ verdict: 'MLE', crash: [{ line: 9, exact: true }] });
+    expect(endless).toMatchObject({ verdict: 'OLE', crash: [{ line: 7, exact: true }] });
+    expect([exits?.verdict, exits?.crash, fine?.verdict, fine?.crash]).toEqual(['RE', [], 'AC', []]);
+  });
+
+  it('names no other line of a program that is all in main', async () => {
+    const source = `#include <bits/stdc++.h>
+using namespace std;
+int main(int count, char** names) {
+  ifstream in(names[count - 1]); int kind = 0; in >> kind;
+  int asked; cin >> asked;
+  int* volatile wild = (int*)(1u << 31);
+  if (kind == 0) cout << *wild << endl;
+  cout << kind << endl;
+}`;
+    const [result] = results(await judge(request(source, cases(['5', null]))));
+    expect(result).toMatchObject({ verdict: 'RE', crash: [{ line: 7, exact: true }] });
   });
 
   describe('deep recursion', () => {
@@ -109,12 +145,14 @@ int main() {
     it('goes a million calls down three times, and out again in any way a program can', async () => {
       const events = await judge(request(WALK, cases(['1000 0', '1000'], ['1000000 3', '1000000'], ['300000 1', 'from the bottom'], ['300000 2', null])));
       expect(results(events).map((r) => [r.verdict, r.reason])).toEqual([['AC', ''], ['AC', ''], ['AC', ''], ['RE', expect.stringContaining('SIGABRT')]]);
+      expect(results(events).at(-1)?.crash?.map(({ line }) => line)).toEqual([12, 13]);
     });
 
     it('says when it may never end, instead of waiting for the time limit', async () => {
       const [result] = results(await judge(request(ENDLESS, cases(['3', null]), { timeLimitMs: 10_000 })));
       expect(result).toMatchObject({ verdict: 'RE', reason: expect.stringMatching(/^stack overflow: .* it may never end$/) });
       expect(result?.timeMs).toBeLessThan(5000);
+      expect(result?.crash).toEqual([{ line: 2, exact: true }]);
     });
 
     it('works on both sides of an interactive problem', async () => {
@@ -169,8 +207,8 @@ int main() { int kind; std::cin >> kind; for (int i = 0; i < 60000; i++) std::ce
 
   it('holds a program to 256 KB of standard error, even in one huge write', async () => {
     const source = '#include <cstdio>\n#include <cstring>\nstatic char big[64 << 20];\nint main() { memset(big, 65, sizeof big); fwrite(big, 1, sizeof big, stderr); }\n';
-    const { wasm } = await compile(source, clangArgs(256, 'c++23')).result;
-    const program = await load(wasm!);
+    const built = await compile(source, clangArgs(256, 'c++23')).result;
+    const program = await load(built.program!);
     const job = { input: new Uint8Array(0), outputLimit: 1024, keepStdout: 1024, expected: null, checker: 'tokens' as const, eps: 1e-6 };
     const { stderr, exit } = await run(newControl(), program, job, { killAfterMs: 10_000, isMeasured: false });
     expect([exit, stderr.length]).toEqual([0, 256 * 1024]);
@@ -427,7 +465,7 @@ int main(int argc, char** argv) {
     it('isn’t asked about a program that crashed, and its own crash isn’t the program’s fault', async () => {
       const crashes = '#include <cstdlib>\nint main() { std::abort(); }';
       expect(results(await judge(checked(crashes, cases(['5', '1']))))[0]).toMatchObject({ verdict: 'RE', checkMessage: null });
-      expect(results(await judge(checked(ECHO, cases(['5 2 3', '1']), crashes)))[0]).toMatchObject({ verdict: 'IE', reason: expect.stringMatching(/^the checker crashed/) });
+      expect(results(await judge(checked(ECHO, cases(['5 2 3', '1']), crashes)))[0]).toMatchObject({ verdict: 'IE', reason: expect.stringMatching(/^the checker crashed/), crash: [{ file: 'checker.cpp', line: 2, exact: true }] });
     });
 
     it('is missed when it isn’t there or doesn’t compile', async () => {
