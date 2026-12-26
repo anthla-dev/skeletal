@@ -10,6 +10,7 @@ const outsideStrings = (pattern: RegExp): Finder => (text) => [...text.matchAll(
 
 const script: Finder = (text, path) => parseSync(path, text).comments.map((comment) => comment.start);
 const slashes = outsideStrings(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|(\/\/|\/\*)/g);
+const rust = outsideStrings(/(\/\/|\/\*)|r(#*)"[\s\S]*?"\2|"(?:\\[\s\S]|[^"\\])*"|'(?:\\(?:u\{[^}]*\}|x..|.)|[^'\\\n])'/gu);
 const stars = outsideStrings(/"[^"\n]*"|'[^'\n]*'|(\/\*)/g);
 const hashes = outsideStrings(/"[^"\n]*"|'[^'\n]*'|(?<=^|\s)(#)/gm);
 const markup = outsideStrings(/(<!--)/g);
@@ -21,6 +22,7 @@ const FINDERS: Record<string, Finder> = {
   '.mjs': script,
   '.cpp': slashes,
   '.h': slashes,
+  '.rs': rust,
   '.json': slashes,
   '.css': stars,
   '.yml': hashes,
@@ -33,6 +35,7 @@ const FINDERS: Record<string, Finder> = {
   '.html': markup,
   '.md': markup,
   '.png': none,
+  '.lock': none,
   LICENSE: none,
 };
 
@@ -63,6 +66,8 @@ describe('comments', () => {
     ['a.tsx', 'export const A = () => (\n  <p>{/* a */}</p>\n);'],
     ['a.cpp', 'int a = 1;\nconst char* b = "x"; /* b */'],
     ['stdc++.h', '#pragma once\n#include <map> // maps'],
+    ['a.rs', "fn a<'a>(b: &'a str) -> char { '\"' }\nconst B: u8 = b'\\''; // b"],
+    ['b.rs', 'const A: &str = r#"a "quoted" \\"#;\n/// A'],
     ['a.json', '{\n  "a": 1, // one\n}'],
     ['a.css', 'a { color: red; }\n/* b */'],
     ['a.yml', 'on: push\njobs: 1 # one'],
@@ -78,6 +83,7 @@ describe('comments', () => {
   it.each([
     ['a.ts', 'const url = "https://godbolt.org"; const glob = "src/**/*.ts";'],
     ['a.cpp', 'const long long MOD = 1\'000\'000\'007;\nconst char* url = "https://godbolt.org";'],
+    ['a.rs', 'const URL: &str = "https://a.b";\nconst RAW: &str = r##"// "# /*"##;\nconst C: [char; 3] = [\'"\', \'\\u{1b}\', \'/\'];\nfn f<\'a>() {} const D: &str = "//";'],
     ['a.json', '{ "include": ["e2e/**/*.ts", "https://a.b"] }'],
     ['a.css', 'a { background: url("data:image/svg+xml;x/*"); color: #fff; }'],
     ['a.yml', 'uses: "a # b"\nkey: a#b'],

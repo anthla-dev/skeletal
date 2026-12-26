@@ -1,0 +1,109 @@
+#![forbid(unsafe_code)]
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use serde::Serialize;
+use ts_rs::{Config, TS};
+
+struct Contract {
+    config: Config,
+    lines: Vec<String>,
+}
+
+impl Contract {
+    fn new() -> Self {
+        Self { config: Config::new().with_large_int("number"), lines: Vec::new() }
+    }
+
+    fn constant(&mut self, name: &str, value: &impl Serialize) {
+        let value = serde_json::to_string_pretty(value).unwrap_or_default();
+        let kind = if value.starts_with('{') { " as const" } else { "" };
+        self.lines.push(format!("export const {name} = {value}{kind};"));
+    }
+
+    fn shared<T: TS>(&mut self) {
+        self.lines.push(format!("export {}", T::decl(&self.config)));
+    }
+
+    fn part<T: TS>(&mut self) {
+        self.lines.push(T::decl(&self.config));
+    }
+}
+
+pub fn typescript() -> String {
+    let mut contract = Contract::new();
+
+    contract.constant("LIMITS", &common::limits::LIMITS);
+    contract.constant("SOURCE", &common::files::SOURCE);
+    contract.constant("FIRST_INPUT", &common::files::FIRST_INPUT);
+
+    let on_codeforces: BTreeMap<_, _> =
+        explorer::Standard::ALL.map(|standard| (standard.name(), standard.on_codeforces())).into();
+    contract.constant("EXPLORER_HOST", &explorer::HOST);
+    contract.constant("CORE_SLOWDOWN", &explorer::CORE_SLOWDOWN);
+    contract.constant("GCC", &explorer::GCC);
+    contract.constant("CODEFORCES_GCC", &on_codeforces);
+
+    contract.constant("IMPORT_HASH", &statement::LINK_START);
+
+    contract.constant("OVERFLOW_FLAG", &rewrite::OVERFLOW_FLAG);
+    contract.constant("HOPS", &rewrite::HOPS);
+    contract.constant("ENTER", &rewrite::ENTER);
+    contract.constant("MOST_STACKS", &rewrite::MOST_STACKS);
+    contract.constant("STACK_BYTES", &rewrite::STACK_BYTES);
+
+    contract.constant("PIPE_BYTES", &pipe::PIPE_BYTES);
+    contract.constant("TRANSCRIPT_BYTES", &pipe::TRANSCRIPT_BYTES);
+    contract.constant("TURN_BYTES", &pipe::TURN_BYTES);
+
+    contract.shared::<explorer::Standard>();
+    contract.shared::<explorer::Code>();
+
+    contract.shared::<judge::Checker>();
+    contract.part::<judge::Comparison>();
+    contract.part::<judge::DiffRow>();
+    contract.shared::<judge::DiffWindow>();
+    contract.shared::<judge::Verdict>();
+    contract.part::<judge::TrapKind>();
+    contract.part::<judge::Trap>();
+    contract.shared::<judge::Rules>();
+    contract.shared::<judge::Ran>();
+    contract.shared::<judge::Outcome>();
+    contract.shared::<judge::Case>();
+    contract.shared::<judge::Opinion>();
+
+    contract.shared::<pipe::Side>();
+    contract.shared::<pipe::Turn>();
+    contract.shared::<pipe::Transcript>();
+
+    contract.shared::<sandbox::Job>();
+    contract.shared::<sandbox::Thrown>();
+    contract.shared::<sandbox::Ending>();
+    contract.shared::<sandbox::Printed>();
+
+    contract.shared::<source::Facts>();
+    contract.part::<source::ScopeKind>();
+    contract.shared::<source::Scope>();
+    contract.part::<source::Severity>();
+    contract.shared::<source::Message>();
+    contract.shared::<source::Log>();
+
+    contract.part::<statement::Sample>();
+    contract.shared::<statement::Statement>();
+
+    contract.lines.join("\n\n") + "\n"
+}
+
+pub fn path() -> PathBuf {
+    [env!("CARGO_MANIFEST_DIR"), "..", "..", "src", "engine", "contract.ts"].iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_file_that_typescript_reads_is_up_to_date() {
+        let written = std::fs::read_to_string(super::path()).unwrap_or_default();
+        assert!(written == super::typescript(), "Run `cargo run -p contract` and commit src/engine/contract.ts.");
+    }
+}

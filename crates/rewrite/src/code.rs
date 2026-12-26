@@ -1,0 +1,215 @@
+use crate::index::{Function, Global, Index, Rewritten, Type};
+
+pub(crate) const I32: u8 = 0x7F;
+pub(crate) const F64: u8 = 0x7C;
+const NO_RESULT: u8 = 0x40;
+
+pub(crate) const UNREACHABLE: u8 = 0x00;
+pub(crate) const BLOCK: u8 = 0x02;
+pub(crate) const LOOP: u8 = 0x03;
+pub(crate) const IF: u8 = 0x04;
+pub(crate) const ELSE: u8 = 0x05;
+pub(crate) const END: u8 = 0x0B;
+pub(crate) const CALL: u8 = 0x10;
+pub(crate) const CALL_INDIRECT: u8 = 0x11;
+pub(crate) const RETURN_CALL: u8 = 0x12;
+pub(crate) const RETURN_CALL_INDIRECT: u8 = 0x13;
+pub(crate) const TRY_TABLE: u8 = 0x1F;
+pub(crate) const LOCAL_GET: u8 = 0x20;
+const LOCAL_SET: u8 = 0x21;
+const LOCAL_TEE: u8 = 0x22;
+const GLOBAL_GET: u8 = 0x23;
+pub(crate) const GLOBAL_SET: u8 = 0x24;
+pub(crate) const I32_CONST: u8 = 0x41;
+const I32_LESS: u8 = 0x48;
+const I32_GREATER_UNSIGNED: u8 = 0x4B;
+const I32_ADD: u8 = 0x6A;
+const I32_SUBTRACT: u8 = 0x6B;
+pub(crate) const REF_FUNC: u8 = 0xD2;
+
+pub(crate) trait Emit {
+    fn unsigned(&mut self, value: u32);
+    fn signed(&mut self, value: i32);
+    fn text(&mut self, text: &str);
+    fn sized(&mut self, bytes: &[u8]);
+}
+
+impl Emit for Vec<u8> {
+    fn unsigned(&mut self, mut value: u32) {
+        while value > 0x7F {
+            self.push(lowest_seven_bits(value) | 0x80);
+            value >>= 7;
+        }
+        self.push(lowest_seven_bits(value));
+    }
+
+    fn signed(&mut self, mut value: i32) {
+        while !(-0x40..0x40).contains(&value) {
+            self.push(lowest_seven_bits(value.cast_unsigned()) | 0x80);
+            value >>= 7;
+        }
+        self.push(lowest_seven_bits(value.cast_unsigned()));
+    }
+
+    fn text(&mut self, text: &str) {
+        self.sized(text.as_bytes());
+    }
+
+    fn sized(&mut self, bytes: &[u8]) {
+        self.unsigned(length(bytes));
+        self.extend_from_slice(bytes);
+    }
+}
+
+fn lowest_seven_bits(value: u32) -> u8 {
+    value.to_le_bytes()[0] & 0x7F
+}
+
+pub(crate) fn length<T>(items: &[T]) -> u32 {
+    u32::try_from(items.len()).unwrap_or(u32::MAX)
+}
+
+pub(crate) const fn unsigned_size(value: u32) -> usize {
+    match value {
+        0..0x80 => 1,
+        0x80..0x4000 => 2,
+        0x4000..0x20_0000 => 3,
+        0x20_0000..0x1000_0000 => 4,
+        _ => 5,
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Code(Vec<u8>);
+
+impl Code {
+    pub(crate) fn bytes(self) -> Vec<u8> {
+        self.0
+    }
+
+    fn op(mut self, op: u8) -> Self {
+        self.0.push(op);
+        self
+    }
+
+    fn with(mut self, op: u8, number: u32) -> Self {
+        self.0.push(op);
+        self.0.unsigned(number);
+        self
+    }
+
+    pub(crate) fn one_local(self, value_type: u8) -> Self {
+        self.op(1).op(1).op(value_type)
+    }
+
+    pub(crate) fn number(self, number: u32) -> Self {
+        let mut code = self;
+        code.0.unsigned(number);
+        code
+    }
+
+    pub(crate) fn get_local(self, local: u32) -> Self {
+        self.with(LOCAL_GET, local)
+    }
+
+    pub(crate) fn set_local(self, local: u32) -> Self {
+        self.with(LOCAL_SET, local)
+    }
+
+    pub(crate) fn tee_local(self, local: u32) -> Self {
+        self.with(LOCAL_TEE, local)
+    }
+
+    pub(crate) fn get(self, global: Index<Global, Rewritten>) -> Self {
+        self.with(GLOBAL_GET, global.number())
+    }
+
+    pub(crate) fn set(self, global: Index<Global, Rewritten>) -> Self {
+        self.with(GLOBAL_SET, global.number())
+    }
+
+    pub(crate) fn constant(self, value: i32) -> Self {
+        let mut code = self.op(I32_CONST);
+        code.0.signed(value);
+        code
+    }
+
+    pub(crate) fn call(self, function: Index<Function, Rewritten>, parameters: u32) -> Self {
+        (0..parameters).fold(self, Self::get_local).with(CALL, function.number())
+    }
+
+    pub(crate) fn add(self) -> Self {
+        self.op(I32_ADD)
+    }
+
+    pub(crate) fn subtract(self) -> Self {
+        self.op(I32_SUBTRACT)
+    }
+
+    pub(crate) fn when_less(self) -> Self {
+        self.op(I32_LESS).op(IF).op(NO_RESULT)
+    }
+
+    pub(crate) fn when_greater_unsigned(self, result: Option<u8>) -> Self {
+        self.op(I32_GREATER_UNSIGNED).op(IF).op(result.unwrap_or(NO_RESULT))
+    }
+
+    pub(crate) fn otherwise(self) -> Self {
+        self.op(ELSE)
+    }
+
+    pub(crate) fn unreachable(self) -> Self {
+        self.op(UNREACHABLE)
+    }
+
+    pub(crate) fn end(self) -> Self {
+        self.op(END)
+    }
+}
+
+pub(crate) fn import(out: &mut Vec<u8>, module: &str, name: &str, of: Index<Type, Rewritten>) {
+    out.text(module);
+    out.text(name);
+    out.push(0);
+    out.unsigned(of.number());
+}
+
+pub(crate) fn export(out: &mut Vec<u8>, name: &str, kind: u8, number: u32) {
+    out.text(name);
+    out.push(kind);
+    out.unsigned(number);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reader::{Malformed, Reader};
+    use proptest::prelude::*;
+
+    #[test]
+    fn numbers_too_large_for_32_bits_are_refused() {
+        assert_eq!(Reader::new(&[0xFF, 0xFF, 0xFF, 0xFF, 0x0F]).unsigned(), Ok(u32::MAX));
+        assert_eq!(Reader::new(&[0xFF, 0xFF, 0xFF, 0xFF, 0x1F]).unsigned(), Err(Malformed::NumberTooLarge));
+        assert_eq!(Reader::new(&[0x80; 9]).unsigned(), Err(Malformed::NumberTooLarge));
+        assert_eq!(Reader::new(&[0x80, 0x80]).unsigned(), Err(Malformed::EndsEarly));
+        assert_eq!(Reader::new(&[0x80; 11]).skip_number(), Err(Malformed::NumberTooLarge));
+    }
+
+    proptest! {
+        #[test]
+        fn unsigned_numbers_read_back(value: u32) {
+            let mut out = Vec::new();
+            out.unsigned(value);
+            prop_assert_eq!(out.len(), unsigned_size(value));
+            prop_assert_eq!(Reader::new(&out).unsigned(), Ok(value));
+        }
+
+        #[test]
+        fn signed_numbers_read_back(value: i32) {
+            let mut out = Vec::new();
+            out.signed(value);
+            prop_assert_eq!(Reader::new(&out).signed(), Ok(value));
+            prop_assert_eq!(out.len(), wat::parse_str(format!("(module (global i32 (i32.const {value})))")).unwrap().len() - 15);
+        }
+    }
+}
