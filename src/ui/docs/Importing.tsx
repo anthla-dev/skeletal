@@ -18,7 +18,7 @@ export function Importing() {
       </ul>
       <Table head={['What comes along', 'Good to know']}>
         <Row name="The name and both limits">Limits outside <a href="#limits">what Skeletal allows</a> are moved inside, and you are told.</Row>
-        <Row name="The samples">Codeforces shows no other tests, so passing them doesn’t mean that your solution is right.</Row>
+        <Row name="The samples">Turn on <b>Test cases</b> in Settings to see and run them. Codeforces shows no other tests, so passing them doesn’t mean that your solution is right.</Row>
         <Row name="How to compare the output">
           <b>{checkerLabel('tokens_ci')}</b>, <b>{checkerLabel('float')}</b> or <b>{checkerLabel('interactive')}</b>, if the statement asks for it.
           If several answers are right, add a <a href="#checkers">checker</a> yourself.

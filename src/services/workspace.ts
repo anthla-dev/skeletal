@@ -1,6 +1,6 @@
 import { SOURCE, downloadName, fileText, hasFile, nextInputName } from '../core/files';
 import { formatBytes } from '../core/format';
-import { ALL_VIEWS, defaultLayout, reveal, withViews, type ViewId } from '../core/layout';
+import { DEFAULT_VIEWS, defaultLayout, reveal, withViews, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
 import { compileCommand, defaultPrefs, startPosition, startingCode, type EditorPrefs } from '../core/prefs';
 import {
@@ -43,8 +43,8 @@ export const DEFAULT_PREFS = defaultPrefs(DEFAULT_FONT_SIZE);
 
 export function createWorkspace() {
   const prefs = createStore(DEFAULT_PREFS);
-  const views = createStore(ALL_VIEWS);
-  const layout = createStore(defaultLayout(window.innerWidth));
+  const views = createStore(DEFAULT_VIEWS);
+  const layout = createStore(withViews(defaultLayout(window.innerWidth), DEFAULT_VIEWS));
   const tabs = createStore(ONLY_SOURCE);
   const problem = createStore(freshProblem(startingCode(DEFAULT_PREFS)));
   const run = createStore<RunState>(IDLE_RUN);
@@ -281,7 +281,8 @@ export function createWorkspace() {
     },
 
     resetPanels() {
-      views.set(ALL_VIEWS);
+      if (!DEFAULT_VIEWS.cases) active?.handle.cancel();
+      views.set(DEFAULT_VIEWS);
       resetLayout();
     },
 

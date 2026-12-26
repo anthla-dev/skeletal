@@ -58,13 +58,13 @@ describe('compile command', () => {
 describe('editor settings', () => {
   const defaults = defaultPrefs(12);
 
-  it('start as VS Code does, with a tab size of 2', () => {
-    expect(defaults).toEqual({ autocomplete: true, autoClose: true, minimap: true, squiggles: true, clangd: false, fontSize: 12, tabSize: 2, template: null, compileCommand: null });
+  it('start as VS Code does, but with a tab size of 2 and without autocomplete or the minimap', () => {
+    expect(defaults).toEqual({ autocomplete: false, autoClose: true, minimap: false, squiggles: true, clangd: false, fontSize: 12, tabSize: 2, template: null, compileCommand: null });
   });
 
   it('tell whether anything differs from the defaults', () => {
     expect(samePrefs(defaults, { ...defaults })).toBe(true);
-    for (const patch of [{ autocomplete: false }, { autoClose: false }, { minimap: false }, { squiggles: false }, { clangd: true }, { fontSize: 13 }, { tabSize: 4 as const }, { template: '' }, { compileCommand: '' }]) {
+    for (const patch of [{ autocomplete: true }, { autoClose: false }, { minimap: true }, { squiggles: false }, { clangd: true }, { fontSize: 13 }, { tabSize: 4 as const }, { template: '' }, { compileCommand: '' }]) {
       expect(samePrefs(defaults, { ...defaults, ...patch })).toBe(false);
     }
   });

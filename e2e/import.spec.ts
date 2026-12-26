@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { CONTEST_PAGE, PROBLEM_PAGE } from './codeforces-page';
-import { openEditor, pasteCode, test } from './support';
+import { openEditor, pasteCode, test, turnOnPanels } from './support';
 
 const CONTEST = 'https://codeforces.com/contest/4';
 
@@ -42,6 +42,7 @@ test('a bookmark brings a problem into a new tab, which forgets the link and run
   await problem.goto(`${CONTEST}/problem/A`);
   const tab = await clickBookmark(problem, address);
   await expect(name(tab)).toHaveValue('A. Watermelon & Co', { timeout: 60_000 });
+  await turnOnPanels(tab);
   await expect(fields(tab, 1).nth(0)).toHaveValue('8\n1 2');
   await expect(fields(tab, 1).nth(1)).toHaveValue('YES');
   await expect(fields(tab, 2).nth(0)).toHaveValue('3\n\n  a < b\n7');
@@ -104,6 +105,7 @@ test('a bookmark from before still works, although it also sends the address', a
   const contents = { url: `${CONTEST}/problem/A`, text: 'A. Sum\ntime limit per test\n1 second\nExample\nInput\n1\nOutput\n1\n', samples: [['1 2', '3']] };
   await page.goto(`/#import=${encodeURIComponent(JSON.stringify(contents))}`);
   await expect(name(page)).toHaveValue('A. Sum', { timeout: 60_000 });
+  await turnOnPanels(page);
   await expect(fields(page, 1).nth(0)).toHaveValue('1 2');
   await expect(fields(page, 1).nth(1)).toHaveValue('3');
   expect(new URL(page.url()).hash).toBe('');

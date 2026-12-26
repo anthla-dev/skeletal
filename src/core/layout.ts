@@ -14,7 +14,7 @@ export const VIEWS: ViewId[] = ['files', 'cases', 'output', 'terminal'];
 export const AREAS: AreaId[] = ['left', 'right', 'bottom'];
 
 type EnabledViews = Record<ViewId, boolean>;
-export const ALL_VIEWS: EnabledViews = { files: true, cases: true, output: true, terminal: true };
+export const DEFAULT_VIEWS: EnabledViews = { files: false, cases: false, output: false, terminal: true };
 
 export const VIEW_TITLES: Record<ViewId, string> = { files: 'Explorer', cases: 'Test cases', output: 'Output', terminal: 'Terminal' };
 export const AREA_TITLES: Record<AreaId, string> = { left: 'left side bar', right: 'right side bar', bottom: 'bottom panel' };
@@ -34,7 +34,7 @@ export function defaultLayout(viewportWidth: number): Layout {
 
 const HOME: Record<ViewId, AreaId> = { files: 'left', cases: 'right', output: 'bottom', terminal: 'bottom' };
 
-export const allEnabled = (enabled: EnabledViews) => VIEWS.every((view) => enabled[view]);
+export const sameViews = (a: EnabledViews, b: EnabledViews) => VIEWS.every((view) => a[view] === b[view]);
 
 export function areaOf(layout: Layout, view: ViewId): AreaId {
   return AREAS.find((id) => layout[id].views.includes(view)) ?? HOME[view];
@@ -87,6 +87,7 @@ export function sameLayout(a: Layout, b: Layout) {
   return AREAS.every((id) => {
     const x = a[id];
     const y = b[id];
+    if (!x.views.length && !y.views.length) return true;
     return x.open === y.open && x.active === y.active && x.views.join() === y.views.join() && x.size === y.size;
   });
 }

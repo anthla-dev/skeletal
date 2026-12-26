@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { editorTab, expectNoProblems, openProblem, runAll, test, verdicts } from './support';
+import { editorTab, expectNoProblems, openProblem, openStart, runAll, test, verdicts } from './support';
 
 const SUMS = `#include <bits/stdc++.h>
 int main() { int n; std::cin >> n; long long s = 0; for (int i = 0; i < n; i++) { long long x; std::cin >> x; s += x; } std::cout << s << '\\n'; }
@@ -40,6 +40,28 @@ int main() {
     cout << "! " << lo << endl;
 }
 `;
+
+test('the page opens with the editor and the terminal alone, and Settings turns on the rest', async ({ page }) => {
+  await openStart(page);
+  await expect(page.locator('.area-tab')).toHaveText(['Terminal']);
+  await expect(page.locator('.area-left, .area-right')).toHaveCount(0);
+  await expect(page.locator('.editor .minimap')).toBeHidden();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const off = [/^Autocomplete/, /^Show the minimap/, /^Explorer/, /^Test cases/, /^Output/];
+  for (const name of off) await expect(settings.getByRole('checkbox', { name })).not.toBeChecked();
+  for (const name of [/^Close brackets/, /^Underline errors/, /^Terminal/]) await expect(settings.getByRole('checkbox', { name })).toBeChecked();
+  const resets = ['editor settings', 'panels and their layout'].map((what) => settings.getByRole('button', { name: `Reset to defaults: the ${what}` }));
+  for (const reset of resets) await expect(reset).toBeDisabled();
+
+  for (const name of off) await settings.getByRole('checkbox', { name }).check();
+  await expect(page.locator('.area-tab')).toHaveText(['Explorer', 'Terminal', 'Output', 'Test cases']);
+  await expect(page.locator('.editor .minimap')).toBeVisible();
+  for (const reset of resets) await reset.click();
+  for (const name of off) await expect(settings.getByRole('checkbox', { name })).not.toBeChecked();
+  for (const reset of resets) await expect(reset).toBeDisabled();
+  await expect(page.locator('.area-tab')).toHaveText(['Terminal']);
+});
 
 test('Settings makes the interactor that a problem needs', async ({ page }) => {
   await openProblem(page, { source: GUESSER, checker: 'interactive', tests: [{ input: '42' }] });

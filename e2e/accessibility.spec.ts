@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { editorTab, expectNoProblems, fakeGcc, openEditor, openProblem, runAll, test, verdicts } from './support';
+import { editorTab, expectNoProblems, fakeGcc, openEditor, openProblem, openStart, runAll, test, verdicts } from './support';
 
 const sash = (page: Page, name: string) => page.getByRole('separator', { name: `Resize the ${name}` });
 
@@ -20,7 +20,7 @@ test('has nothing that axe objects to, whatever is open', async ({ page, browser
   test.skip(browserName === 'firefox', 'Firefox 162 crashes when axe looks at Settings after a change there');
   await page.setViewportSize({ width: 1280, height: 4000 });
   await fakeGcc(page, (stdin) => (stdin === '5' ? null : { stdout: [{ text: '1' }], stderr: [{ text: 'a note' }] }));
-  await openEditor(page);
+  await openStart(page);
   await expectNoProblems(page, 'at the start');
 
   const hundred = (x: number) => Array.from({ length: 100 }, (_, i) => `${x} ${i}`).join('\n');
@@ -129,7 +129,7 @@ test('lets the keyboard reach every tab, file and menu item', async ({ page }) =
 });
 
 test('lets the keyboard out of the editor and the terminal', async ({ page }) => {
-  await openEditor(page);
+  await openStart(page);
   const editor = page.locator('.editor .monaco-editor textarea').first();
   await expect(editor).toBeFocused();
   await page.keyboard.press('Tab');

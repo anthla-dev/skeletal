@@ -52,7 +52,7 @@ export function Verdicts() {
       </p>
       <p>The first verdict in this list that fits is the one you get:</p>
       <Table head={['Verdict', 'When']}>
-        <Row name={<Label of="CE" />}>The code doesn’t compile, so no case runs. <b>Output</b> shows the compiler’s messages.</Row>
+        <Row name={<Label of="CE" />}>The code doesn’t compile, so no case runs. <b>Output</b>, once you turn it on in Settings, shows the compiler’s messages.</Row>
         <Row name={<Label of="TLE" />}>It ran for more than {LIMITS.timeAllowance} times the time limit. Skeletal stops it {LIMITS.graceMs} ms after that.</Row>
         <Row name={<Label of="OLE" />}>It printed more than {formatBytes(LIMITS.outputBytes)}.</Row>
         <Row name={<Label of="MLE" />}>It went over the memory limit, or an allocation failed. Global arrays too big for the limit get this before anything runs.</Row>

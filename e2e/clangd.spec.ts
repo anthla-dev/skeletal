@@ -14,6 +14,7 @@ test('clangd completes members, explains symbols and shows parameter hints once 
   test.setTimeout(240_000);
   await openProblem(page, { source: CODE, tests: [{ input: '', expected: '2' }] });
   await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByLabel('Autocomplete suggestions while typing').check();
   await page.getByLabel(/Code intelligence with clangd/).check();
   const note = page.getByRole('dialog', { name: 'Settings' }).getByRole('status');
   await expect(note).toContainText('clangd is starting');
