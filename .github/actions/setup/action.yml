@@ -1,9 +1,11 @@
 name: Set up
-description: Install Node and the locked dependencies, and restore the compiler files
+description: Install Rust, Node and the locked dependencies, and restore the compiler files
 
 runs:
   using: composite
   steps:
+    - run: rustup toolchain install
+      shell: bash
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 26

@@ -46,6 +46,17 @@ jobs:
         env:
           LIVE_URL: ${{ steps.preview.outputs.url }}
 
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: npm run lint:rust
+      - run: npm run test:rust
+
   compile:
     runs-on: ubuntu-latest
     timeout-minutes: 20
