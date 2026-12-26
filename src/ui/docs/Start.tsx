@@ -9,7 +9,7 @@ export function Start() {
       <ol className="docs-steps">
         <li><b>Write your solution</b> in <code>{SOURCE}</code>. A new problem opens with a starting template, which you can change in Settings.</li>
         <li>
-          <b>Add the samples.</b> First turn on <b>Test cases</b> in Settings. <a href="#import">Import</a> brings them from Codeforces. Or paste one into <b>Input</b> and its answer into <b>Expected output</b>,
+          <b>Add the samples.</b> <a href="#import">Import</a> brings them from Codeforces and turns on <b>Test cases</b>. Or turn that on in Settings, paste one into <b>Input</b> and its answer into <b>Expected output</b>,
           and press <b>Add case</b> for the next, up to {LIMITS.maxCases}.
         </li>
         <li><b>Press Run all cases.</b> The first run also downloads the compiler, about 34 MB. Your browser keeps it for next time.</li>
