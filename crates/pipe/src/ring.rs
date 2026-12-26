@@ -168,10 +168,6 @@ struct State {
 }
 
 impl State {
-    fn has_moved_since(&self, before: &Self) -> bool {
-        (self.written, self.read) != (before.written, before.read)
-    }
-
     fn starves_its_reader(&self) -> bool {
         self.reader_waits && self.written == self.read
     }
@@ -226,10 +222,9 @@ impl<S: Shared> Watcher<S> {
 
 fn are_stuck(before: [State; 2], after: [State; 2]) -> bool {
     let [there, back] = after;
-    let moved = there.has_moved_since(&before[0]) || back.has_moved_since(&before[1]);
     let one_waits = back.starves_its_reader() || there.blocks_its_writer();
     let other_waits = there.starves_its_reader() || back.blocks_its_writer();
-    !moved && one_waits && other_waits
+    before == after && one_waits && other_waits
 }
 
 #[cfg(test)]
@@ -249,6 +244,16 @@ mod tests {
         assert!(!stuck([IDLE, starving]));
         assert!(!stuck([starving, full]));
         assert!(!are_stuck([starving, starving], [State { written: 4, read: 4, ..starving }, starving]));
+    }
+
+    #[test]
+    fn a_program_that_was_not_waiting_a_moment_ago_may_have_just_asked() {
+        let starving = State { reader_waits: true, ..IDLE };
+        let full = State { written: 11, writer_waits: true, ..IDLE };
+        let filling = State { writer_waits: false, ..full };
+        assert!(!are_stuck([starving, IDLE], [starving, starving]));
+        assert!(!are_stuck([IDLE, starving], [starving, starving]));
+        assert!(!are_stuck([full, filling], [full, full]));
     }
 
     #[test]

@@ -3,7 +3,7 @@
 use loom::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use loom::sync::{Arc, Condvar, Mutex};
 use loom::thread;
-use pipe::{Reader, Recorder, Shared, Side, TURNS_KEPT, Word, Writer, read_transcript};
+use pipe::{Reader, Recorder, Shared, Side, TURNS_KEPT, Watcher, Word, Writer, read_transcript};
 
 struct Memory {
     words: Vec<AtomicU32>,
@@ -93,10 +93,14 @@ fn everything<S: Shared>(reader: &mut Reader<S>, at_once: usize) -> Vec<u8> {
     }
 }
 
-fn every_interleaving(test: impl Fn() + Send + Sync + 'static) {
+fn with_interruptions(most: usize, test: impl Fn() + Send + Sync + 'static) {
     let mut model = loom::model::Builder::new();
-    model.preemption_bound = Some(3);
+    model.preemption_bound = Some(most);
     model.check(test);
+}
+
+fn every_interleaving(test: impl Fn() + Send + Sync + 'static) {
+    with_interruptions(3, test);
 }
 
 #[test]
@@ -177,5 +181,28 @@ fn an_answer_is_never_noted_before_its_question() {
         program.join().unwrap();
         let said: Vec<_> = read_transcript(&log).turns.iter().map(|turn| (turn.from, turn.bytes)).collect();
         assert_eq!(said, [(Side::Program, 1), (Side::Interactor, 2)]);
+    });
+}
+
+#[test]
+fn nobody_is_called_stuck_while_the_other_can_still_answer() {
+    with_interruptions(2, || {
+        let (there, back) = (Handle(Memory::pipe(2)), Handle(Memory::pipe(2)));
+        let mut watcher = Watcher::new(there.clone(), back.clone());
+        let (mut asks, mut hears) = (Writer::new(there.clone()), Reader::new(there));
+        let (mut answers, mut learns) = (Writer::new(back.clone()), Reader::new(back));
+        let interactor = thread::spawn(move || {
+            let mut question = [0; 1];
+            hears.read(&mut question);
+            answers.write(&question).unwrap();
+        });
+        let program = thread::spawn(move || {
+            asks.write(b"?").unwrap();
+            learns.read(&mut [0; 1]);
+        });
+        assert!(!watcher.finds_them_stuck());
+        assert!(!watcher.finds_them_stuck());
+        program.join().unwrap();
+        interactor.join().unwrap();
     });
 }
