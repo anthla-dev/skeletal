@@ -1,14 +1,13 @@
+import { FIRST_INPUT, SOURCE } from '../engine/contract';
 import { LIMITS } from './limits';
 
-export type Files = Record<string, string>;
+export { FIRST_INPUT, SOURCE };
 
-export const SOURCE = 'main.cpp';
+export type Files = Record<string, string>;
 
 export const INTERACTOR = 'interactor.cpp';
 
 export const CHECKER = 'checker.cpp';
-
-export const FIRST_INPUT = 'in1';
 
 export const isFileName = (name: string) => /^[\w.+-]{1,64}$/.test(name) && name !== '.' && name !== '..' && name !== '__proto__';
 
@@ -18,8 +17,6 @@ export const hasFile = (files: Files, name: string) => Object.hasOwn(files, name
 
 export const fileText = (files: Files, name: string): string | undefined =>
   Object.hasOwn(files, name) && typeof files[name] === 'string' ? files[name] : undefined;
-
-export const withoutDotSlash = (name: string) => name.replace(/^\.\//, '');
 
 export function fileRoom(files: Files, name: string): number {
   let others = 0;

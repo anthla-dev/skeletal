@@ -1,0 +1,26 @@
+[package]
+name = "engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+common.workspace = true
+explorer.workspace = true
+judge.workspace = true
+pipe.workspace = true
+rewrite.workspace = true
+sandbox.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+source.workspace = true
+statement.workspace = true
+terminal.workspace = true
+
+[lints]
+workspace = true

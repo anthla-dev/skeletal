@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Answer, Build } from '../core/explorer';
 import type { Files } from '../core/files';
 import { LIMITS, MB } from '../core/limits';
+import type { Reply } from './explorer';
+import { answered, type Said } from './explorer.test-support';
 import { MOD_KEY } from './platform';
-import { Shell } from './shell';
+import { startShell } from './shell';
 
 interface Request {
   source: string;
@@ -18,41 +19,37 @@ interface Request {
 
 const fake = vi.hoisted(() => ({
   hold: false,
-  error: null as string | null,
-  requests: [] as { body: Request; name: string; gcc: string; cancelled: boolean }[],
+  offline: false,
+  requests: [] as { body: Request; compiler: string; cancelled: boolean }[],
   waiting: [] as (() => void)[],
-  programs: {} as Record<string, (stdin: string) => Partial<Answer>>,
+  programs: {} as Record<string, (stdin: string) => Partial<Said>>,
 }));
 
-const answer = (a: Partial<Answer>): Answer => ({
-  code: 0, stdout: '', stderr: '', timedOut: false, truncated: false, ran: false, ms: null, build: null, ...a,
-});
-
-function reply(body: Request, name: string): Answer {
+function reply(body: Request): Reply {
   if (!body.options.compilerOptions.executorRequest) {
-    return body.source.includes('broken') ? answer({ code: 1, stderr: `${name}:1:1: error: expected ';'\n` }) : answer({});
+    return answered(body.source.includes('broken') ? { code: 1, stderr: "<source>:1:1: error: expected ';'\n" } : {});
   }
   const stdin = body.options.executeParameters!.stdin;
   const program = Object.entries(fake.programs).find(([key]) => body.source.includes(key))?.[1];
-  return answer({ ran: true, ms: 12, build: answer({}), ...(program ? program(stdin) : { stdout: stdin.toUpperCase() }) });
+  return answered({ ran: true, ms: 12, build: {}, ...(program ? program(stdin) : { stdout: stdin.toUpperCase() }) });
 }
 
 vi.mock('./explorer', () => ({
-  CANCELLED: 'cancelled',
-  send: ({ gcc, name }: Build, body: Request) => {
-    const job = { body: structuredClone(body), name, gcc: gcc.version, cancelled: false };
+  send: (compiler: string, text: string) => {
+    const body = JSON.parse(text) as Request;
+    const job = { body, compiler, cancelled: false };
     fake.requests.push(job);
     let cancel = () => {};
-    const result = new Promise((resolve) => {
-      const done = () => resolve(fake.error ? { error: fake.error } : reply(body, name));
+    const said = new Promise<Reply | null>((resolve) => {
+      const done = () => resolve(fake.offline ? { status: 0, text: '' } : reply(body));
       cancel = () => {
         job.cancelled = true;
-        resolve({ error: 'cancelled' });
+        resolve(null);
       };
       if (fake.hold) fake.waiting.push(done);
       else queueMicrotask(done);
     });
-    return { result, cancel: () => cancel() };
+    return { reply: said, cancel: () => cancel() };
   },
 }));
 
@@ -93,7 +90,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 async function open(files: Files = {}, source = 'int main() {}\n') {
   const screen = terminal();
   const state = { files: { ...files }, opened: [] as string[], source, compileCommand: 'g++ main.cpp -o main -Wall' };
-  const shell = new Shell({
+  const shell = startShell({
     write: screen.write,
     cols: () => 500,
     clearScreen: screen.clear,
@@ -106,7 +103,6 @@ async function open(files: Files = {}, source = 'int main() {}\n') {
     openFile: (name) => state.opened.push(name),
     compileCommand: () => state.compileCommand,
   });
-  shell.start();
   const type = async (keys: string) => {
     shell.receive(keys);
     await settle();
@@ -127,7 +123,7 @@ const finishAll = async () => {
 
 beforeEach(() => {
   fake.hold = false;
-  fake.error = null;
+  fake.offline = false;
   fake.requests = [];
   fake.waiting = [];
   fake.programs = {};
@@ -273,14 +269,14 @@ describe('terminal shell', () => {
   it('keeps to the GCC version that a command names, for the program too', async () => {
     const t = await open({ in1: '1' });
     await t.run('g++-13 main.cpp -o old && ./old < in1 && g++-14 main.cpp -o new && ./new < in1 && c++ main.cpp && ./old < in1');
-    expect(fake.requests.map(({ gcc }) => gcc)).toEqual(['13.2', '13.2', '14.2', '14.2', '16.2', '13.2']);
+    expect(fake.requests.map(({ compiler }) => compiler)).toEqual(['g132', 'g132', 'g142', 'g142', 'g162', 'g132']);
   });
 
   it('compiles with g++ on Compiler Explorer, lists the program, and runs it on a file', async () => {
     fake.programs.solve = (stdin) => ({ stdout: `answer ${Number(stdin) * 2}\n` });
     const t = await open({ in1: '21\n' }, '#include <bits/stdc++.h>\nint main() { solve(); }\n');
     expect(await t.run('g++ main.cpp -o main -O2 -Wall "-DNAME=a b"')).toEqual(['$']);
-    expect(fake.requests).toMatchObject([{ name: 'main.cpp', body: {
+    expect(fake.requests).toMatchObject([{ body: {
       source: t.state.source,
       files: [],
       options: { userArguments: "-O2 -Wall '-DNAME=a b'", compilerOptions: { executorRequest: false }, filters: { binary: true, execute: false } },
@@ -325,7 +321,7 @@ describe('terminal shell', () => {
   });
 
   it('says so when Compiler Explorer can’t be reached, and makes no program', async () => {
-    fake.error = "couldn't reach Compiler Explorer (godbolt.org); check your connection. Run works without it.";
+    fake.offline = true;
     const t = await open();
     expect(await t.run('g++ main.cpp -o main && echo built')).toEqual([
       "skeletal: couldn't reach Compiler Explorer (godbolt.org); check your connection. Run works without it.", '$',
@@ -379,7 +375,7 @@ describe('terminal shell', () => {
   });
 
   it('shows why a program couldn’t run when Compiler Explorer didn’t run it', async () => {
-    fake.programs.gone = () => ({ ran: false, code: -1, stderr: 'Build failed\n', build: answer({ code: 1, stderr: 'main.cpp: compilation timed out\n' }) });
+    fake.programs.gone = () => ({ ran: false, code: -1, stderr: 'Build failed\n', build: { code: 1, stderr: 'main.cpp: compilation timed out\n' } });
     const t = await open({ in1: '' }, 'gone');
     await t.run('g++ main.cpp -o main');
     expect(await t.run('./main < in1 && echo no')).toEqual(['main.cpp: compilation timed out', 'Build failed', '$']);

@@ -1,4 +1,4 @@
-import type { Scope } from '../core/symbols';
+import type { Scope } from '../engine/contract';
 import type { Store } from '../services/store';
 import { useStore } from './hooks/useStore';
 import { FileIcon, Icon } from './Icon';

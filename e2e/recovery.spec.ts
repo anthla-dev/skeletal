@@ -59,6 +59,12 @@ test('an error while the page draws keeps the work: the code downloads, and tryi
   expect(await verdicts(page)).toEqual(['Accepted', 'Accepted']);
 });
 
+test('a page whose engine doesn’t arrive says so', async ({ page }) => {
+  await page.route('**/assets/engine-*.wasm', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('Skeletal couldn’t start');
+});
+
 test('a browser that can’t start the page says so', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'innerWidth', { get: () => { throw new Error('no window here'); } });

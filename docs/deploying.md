@@ -4,11 +4,12 @@ The site is a folder of static files on Cloudflare Pages' free plan.
 
 ## From your machine
 
-You need Node.js 22.19 or newer and a free Cloudflare account.
+You need Node.js 22.19 or newer, Rust from [rustup](https://rustup.rs), and a free Cloudflare account.
 
 1. Install the dependencies and sign in:
 
    ```bash
+   rustup toolchain install
    npm ci
    npx wrangler login
    ```

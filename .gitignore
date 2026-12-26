@@ -6,3 +6,6 @@ test-results
 playwright-report
 .vitest
 public/clangd
+target
+src/engine/engine.wasm
+proptest-regressions

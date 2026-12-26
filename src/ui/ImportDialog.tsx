@@ -1,5 +1,5 @@
 import { useRef, useState, type ClipboardEvent } from 'react';
-import { readStatement } from '../core/statement';
+import { readStatement } from '../engine/statement';
 import { bookmarkAddress } from '../services/bookmark';
 import { MOD_KEY } from '../services/platform';
 import type { Workspace } from '../services/workspace';

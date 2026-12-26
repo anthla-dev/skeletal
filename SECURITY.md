@@ -6,7 +6,7 @@ The terminal and **Check with GCC** are the exceptions: `g++` and the programs i
 
 ## What protects what
 
-- **Programs run in a sandbox inside the sandbox.** For **Run**, compiled C++ is WebAssembly run in a Web Worker through a WASI shim that offers only standard input, output and error: no network, no page, no files. The memory limit is set in the program itself (`--max-memory` at link time, plus the stack). A run that passes its time limit has its worker terminated, and output stops at 64 MB.
+- **Programs run in a sandbox inside the sandbox.** For **Run**, compiled C++ is WebAssembly run in a Web Worker. All it can call is Skeletal's own small system (`crates/sandbox`), which has standard input, output and error, clocks and random numbers: no network and no page. A checker or an interactor also gets the files of its case, and only in memory. The memory limit is set in the program itself (`--max-memory` at link time, plus the stack). A run that passes its time limit has its worker terminated, and output stops at 64 MB.
 - **The compiler is sandboxed the same way.** Clang runs as WebAssembly in a worker with a virtual file system that holds only the source, the files it includes, `testlib.h` and `pb_ds` if it asks for them, the `bits/stdc++.h` stand-in and its precompiled form, which the build makes with the same compiler.
 - **Security headers** (`public/_headers`, also served by `vite preview`):
   - `Content-Security-Policy`: nothing is allowed unless listed. Scripts, workers and fonts load only from Skeletal itself, and requests go only to Skeletal and `https://godbolt.org`; `'wasm-unsafe-eval'` allows WebAssembly, but there is no `eval` and there are no inline scripts; `frame-ancestors 'none'` keeps other sites from framing the page. Inline styles are allowed because Monaco needs them. `scripts/headers.test.ts` fails if the policy changes at all, and every end-to-end test fails if the page breaks it.
@@ -16,7 +16,8 @@ The terminal and **Check with GCC** are the exceptions: `g++` and the programs i
 - **Problem files are only read.** Someone can send you a problem file, so opening one checks every field, holds it to the limits below and leaves out the rest. It puts the code in the editor and never runs it.
 - **A link can bring a problem, but never code.** Anyone can make a `#import=…` link, which is what the bookmark opens. Skeletal takes only text from it: the name, the limits and the samples, held to the limits below. It doesn't run anything. The part after `#` never reaches a server, and Skeletal removes it from the address right away. The bookmark itself reads one problem's text on the page where it is clicked, and opens that link.
 - **No HTML from data.** Nothing user-supplied is inserted as HTML. Monaco's bundled DOMPurify is replaced with the npm release (`vite.config.ts`).
-- **Dependencies**, Wrangler included, are locked in `package-lock.json`, and `.npmrc` keeps their install scripts from running. `npm audit` reported no known vulnerabilities on 23 December 2026.
+- **What strangers write is read in Rust.** Programs, their output, compiler messages, problem pages, import links and answers from Compiler Explorer are read by the engine in `crates/`. Safe Rust rules out memory mistakes, and only `crates/engine` may use `unsafe`, for the few calls that pass an address between the engine and the page. A mistake of another kind stops the engine with an error, and never the browser. The engine is WebAssembly as well, so it can't reach more than the page gives it.
+- **Dependencies**, Wrangler included, are locked in `package-lock.json`, and `.npmrc` keeps their install scripts from running. The engine's are locked in `Cargo.lock`, with their hashes. Only six of them end up on the site: `serde`, `serde_core`, `serde_json`, `itoa`, `zmij` and `memchr`. The others build or test the engine. Cargo can't keep their build scripts and macros from running, so those do run on the machine that builds. `npm audit` and `cargo audit` reported no known vulnerabilities on 25 December 2026.
 
 ## The terminal, Check with GCC and Compiler Explorer
 
@@ -45,13 +46,13 @@ Not covered, and worth knowing:
 
 ## Audit of December 2026
 
-The audit covered every path that reads text the user, a saved file or a running program controls. It added fuzz tests (`src/core/fuzz.test.ts`) and browser stress tests. These were found and fixed:
+The audit covered every path that reads text the user, a saved file or a running program controls. It added fuzz tests (`src/core/fuzz.test.ts`, and now in most of `crates/` too) and browser stress tests. These were found and fixed:
 
 1. **A file named `constructor` or `toString` broke the page for good.** File lookups used `name in files`, which also finds names every object inherits. `code constructor` opened a tab whose content was a function, and the page went blank. The open tab was remembered, so it stayed blank after a reload. Lookups now check the file's own name only.
 2. **A file named `__proto__` was silently lost.** Assigning that name changes an object's prototype instead of adding a key. The name is now refused.
 3. **Terminal links could run script.** xterm.js's default handler opens any address a program prints, `javascript:` included, in a window that shares Skeletal's storage. Only web links open now.
 4. **No content security policy, and the page could be framed.** Both are now set by the headers above.
-5. **Breadcrumbs could freeze the editor.** Long runs of calls or keywords before a `{` made the matching take 2 to 8 seconds, on every cursor move. Only the last 300 characters are examined now, and every adversarial case in the tests takes under half a second.
+5. **Breadcrumbs could freeze the editor.** Long runs of calls or keywords before a `{` made the matching take 2 to 8 seconds, on every cursor move. The code is now read once from start to end, so the time only grows with its length.
 6. **Pasting at the terminal prompt took quadratic time.** Each character rebuilt the whole line. Pasted text is now handled as one piece, commands are capped at 16 KB, and very long lines aren't written to the remembered history.
 7. **Sizes had no ceiling.** A 32 MB test case made the browser run out of memory, and 50 files of 4 MB were saved whole on every keystroke. The limits above now apply when typing, pasting and writing from the terminal.
 

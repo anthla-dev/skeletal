@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { GCC, compileUrl } from '../src/core/explorer';
+import { GCC } from '../src/engine/contract';
+import { compileUrl } from '../src/services/explorer';
 import { siteHeaders } from './site-headers';
 
-const EXPLORER = new URL(compileUrl(GCC)).origin;
+const EXPLORER = new URL(compileUrl(GCC.id)).origin;
 
 const headers = siteHeaders();
 

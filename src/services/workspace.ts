@@ -9,10 +9,10 @@ import {
 } from '../core/problem';
 import { problemFileName, readProblem, tooBigToSave, writeProblem } from '../core/problem-file';
 import { IDLE_RUN, applyRunEvent, beginRun, casesToRun, forgetCase, isBusy, type RunScope, type RunState } from '../core/run';
-import { toProblem, type Statement } from '../core/statement';
-import { sameScopes, type Scope } from '../core/symbols';
+import { toProblem } from '../core/statement';
 import { ONLY_SOURCE, closeTab, openTab, renameTab, visibleTabs, type EditorTabs } from '../core/tabs';
 import { helperTemplate, type HelperFile } from '../core/templates';
+import type { Scope, Statement } from '../engine/contract';
 import { createCodeHelp } from './code-help';
 import { downloadFile } from './download';
 import { createGccChecks } from './gcc-check';
@@ -40,6 +40,8 @@ interface Previous {
 type TerminalBridge = Omit<ShellHost, 'write' | 'cols' | 'clearScreen'>;
 
 export const DEFAULT_PREFS = defaultPrefs(DEFAULT_FONT_SIZE);
+
+const sameScopes = (a: Scope[], b: Scope[]) => a.length === b.length && a.every((s, i) => s.name === b[i]?.name && s.kind === b[i]?.kind);
 
 export function createWorkspace() {
   const prefs = createStore(DEFAULT_PREFS);

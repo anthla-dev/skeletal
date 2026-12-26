@@ -1,6 +1,5 @@
-import { ConsoleStdout, File, OpenFile, WASI } from '@bjorn3/browser_wasi_shim';
 import { describe, expect, it } from 'vitest';
-import { FileStdout } from '../workers/wasi';
+import { run } from '../workers/program.test-support';
 import { FAST_IO_SYMBOLS, PROGRAM, RUNTIME, clangArgs } from './toolchain';
 import { compileFiles } from './toolchain.test-support';
 
@@ -13,20 +12,6 @@ async function build(source: string, fast: boolean): Promise<WebAssembly.Module>
   const wasm = out?.[PROGRAM];
   if (!(wasm instanceof Uint8Array)) throw new Error(`compiling failed:\n${log}`);
   return WebAssembly.compile(wasm as BufferSource);
-}
-
-async function run(module: WebAssembly.Module, input: string): Promise<{ stdout: string; ms: number }> {
-  let stdout = '';
-  const decoder = new TextDecoder();
-  const runtime = new WASI(['main'], [], [
-    new OpenFile(new File(new TextEncoder().encode(input))),
-    new FileStdout((b) => { stdout += decoder.decode(b, { stream: true }); }),
-    new ConsoleStdout(() => {}),
-  ]);
-  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: runtime.wasiImport as never });
-  const started = performance.now();
-  runtime.start(instance as never);
-  return { stdout, ms: performance.now() - started };
 }
 
 async function both(source: string, input: string) {
@@ -171,6 +156,6 @@ int main() { std::ios::sync_with_stdio(false); std::cin.tie(nullptr); int n; std
     const fastRun = await run(fast, input);
     const plainRun = await run(plain, input);
     expect(fastRun.stdout).toBe(plainRun.stdout);
-    expect(plainRun.ms / fastRun.ms).toBeGreaterThan(5);
+    expect(plainRun.wallMs / fastRun.wallMs).toBeGreaterThan(5);
   }, 240_000);
 });

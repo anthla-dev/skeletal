@@ -1,46 +1,67 @@
-import { ConsoleStdout, File, OpenFile, PreopenDirectory, type Fd } from '@bjorn3/browser_wasi_shim';
-import { check, type CheckResult } from '../core/checkers';
-import { diffWindow } from '../core/diff';
-import { lastBytes } from '../core/last-bytes';
-import { closeReader, closeWriter } from '../core/pipe';
-import type { ProgramResult, RunJob } from '../core/protocol';
-import type { DiffWindow } from '../core/run';
-import { transcriptWriter } from '../core/transcript';
-import { FileStdout, OutputLimit, PipeIn, PipeOut, join, runWasm } from './wasi';
+import type { ProgramResult } from '../core/protocol';
+import { ENTER, HOPS, MOST_STACKS, OVERFLOW_FLAG, type Thrown } from '../engine/contract';
+import { attach, comparePrinted, endProgram, openProgram, programStderr, programStdout, stopTooDeep, systemCalls, type ProgramSetup } from '../engine/program';
 
-const KEEP_STDERR = 256 * 1024;
+type Entry = (...args: unknown[]) => Promise<unknown>;
 
-export async function runProgram(job: RunJob, onStart: () => void, onEnd: () => void): Promise<ProgramResult> {
-  const { module, args, input, stdin, stdout: pipe, transcript, files, outputLimit, keepStdout, expected, checker, eps } = job;
-  const out: Uint8Array[] = [];
-  const errors = lastBytes(KEEP_STDERR);
-  let outBytes = 0;
-  let stored = 0;
-  const keep = (b: Uint8Array) => {
-    outBytes += b.length;
-    if (outBytes > outputLimit) throw new OutputLimit();
-    if (stored < keepStdout || expected !== null) {
-      out.push(b);
-      stored += b.length;
-    }
+interface StackSwitching {
+  promising?: (f: WebAssembly.ExportValue | undefined) => Entry;
+  Suspending?: new (f: Entry) => WebAssembly.ImportValue;
+}
+
+const { promising, Suspending } = WebAssembly as unknown as StackSwitching;
+
+function newStacks(module: WebAssembly.Module, exports: () => WebAssembly.Exports): WebAssembly.ModuleImports {
+  if (!promising || !Suspending) return {};
+  let open = 0;
+  const hop = (name: string) => {
+    let enter: Entry | null = null;
+    return new Suspending(async (...args) => {
+      if (open === MOST_STACKS) stopTooDeep();
+      open++;
+      try {
+        await Promise.resolve();
+        enter ??= promising(exports()[`${ENTER}${name}`]);
+        return await enter(...args);
+      } finally {
+        open--;
+      }
+    });
   };
-  const note = transcript && transcriptWriter(transcript.log, transcript.side);
-  const stdout = pipe ? new PipeOut(pipe, (b) => { keep(b); note?.(b); }) : new FileStdout(keep);
-  const stderr = new ConsoleStdout(errors.push);
-  const fds: Fd[] = [stdin ? new PipeIn(stdin) : new OpenFile(new File(input)), stdout, stderr];
-  const names = Object.entries(files);
-  if (names.length) fds.push(new PreopenDirectory('.', new Map(names.map(([name, bytes]) => [name, new File(bytes)]))));
-  const exit = await runWasm(module, fds, onStart, args);
-  if (pipe) closeWriter(pipe);
-  if (stdin) closeReader(stdin);
-  onEnd();
+  const hops = WebAssembly.Module.imports(module).filter((i) => i.module === HOPS);
+  return Object.fromEntries(hops.map(({ name }) => [name, hop(name)]));
+}
 
-  let result: CheckResult | null = null;
-  let diff: DiffWindow | null = null;
-  if (exit.trap === null && exit.exit === 0 && expected !== null) {
-    const text = new TextDecoder().decode(join(out, stored));
-    result = check(checker, expected, text, eps);
-    if (!result.ok) diff = diffWindow(expected, text, result.expectedLine, result.actualLine);
+const isException = (err: unknown) => 'Exception' in WebAssembly && err instanceof (WebAssembly.Exception as new () => object);
+
+const describe = (err: unknown, overflowed: boolean): Thrown =>
+  ({ message: String((err as Error)?.message ?? err), overflowed, exception: isException(err) });
+
+export async function runProgram(job: ProgramSetup & { module: WebAssembly.Module }, onStart: () => void, onEnd: () => void): Promise<ProgramResult> {
+  openProgram(job);
+  let instance: WebAssembly.Instance | null = null;
+  let thrown: Thrown | null = null;
+  let wallMs = 0;
+  try {
+    instance = await WebAssembly.instantiate(job.module, {
+      wasi_snapshot_preview1: systemCalls(),
+      [HOPS]: newStacks(job.module, () => instance!.exports),
+    });
+    attach(instance.exports.memory as WebAssembly.Memory);
+    const main = instance.exports._start as () => void;
+    onStart();
+    const startedAt = performance.now();
+    try {
+      await (promising ? promising(main)() : main());
+    } finally {
+      wallMs = Math.round(performance.now() - startedAt);
+    }
+  } catch (err) {
+    const flag = instance?.exports[OVERFLOW_FLAG] as WebAssembly.Global | undefined;
+    thrown = describe(err, flag?.value === 1);
   }
-  return { ...exit, stdout: join(out, Math.min(stored, keepStdout)), stderr: errors.read(), stdoutBytes: outBytes, check: result, diff };
+  const ending = endProgram(thrown);
+  onEnd();
+  const memory = instance?.exports.memory as WebAssembly.Memory | undefined;
+  return { ...ending, ...comparePrinted(), wallMs, memoryBytes: memory?.buffer.byteLength ?? 0, stdout: programStdout(), stderr: programStderr() };
 }

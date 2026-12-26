@@ -1,6 +1,4 @@
 import type { ReactNode } from 'react';
-import { check } from '../../core/checkers';
-import { diffWindow } from '../../core/diff';
 import { formatBytes } from '../../core/format';
 import { LIMITS } from '../../core/limits';
 import { CHECKERS, DEFAULT_SETTINGS, type Checker } from '../../core/problem';
@@ -19,25 +17,26 @@ const COMPARISONS: Record<Checker, ReactNode> = {
   interactive: <>Your own interactor accepts it. See <a href="#interactive">Interactive problems</a>.</>,
 };
 
-const INPUT = '3\n4 7\n10 5\n6 6';
-const EXPECTED = '11\n15\n12';
-const PRINTED = '11\n5\n12\n';
+export const WRONG_ANSWER = {
+  input: '3\n4 7\n10 5\n6 6',
+  expected: '11\n15\n12',
+  printed: '11\n5\n12\n',
+  checkMessage: "2nd token differs: expected '15', found '5'",
+  diff: {
+    rows: [
+      { expectedNo: 1, expected: '11', actualNo: 1, actual: '11', differs: false, anchor: false },
+      { expectedNo: 2, expected: '15', actualNo: 2, actual: '5', differs: true, anchor: true },
+      { expectedNo: 3, expected: '12', actualNo: 3, actual: '12', differs: false, anchor: false },
+    ],
+    expectedLines: 3,
+    actualLines: 3,
+  },
+};
 
-function wrongAnswer(): CaseState {
-  const result = check('tokens', EXPECTED, PRINTED);
-  return {
-    status: 'done',
-    result: {
-      id: 'example',
-      verdict: 'WA',
-      reason: '',
-      checkMessage: result.message,
-      timeMs: 15,
-      memoryKb: 1792,
-      diff: diffWindow(EXPECTED, PRINTED, result.expectedLine, result.actualLine),
-    },
-  };
-}
+const EXAMPLE: CaseState = {
+  status: 'done',
+  result: { id: 'example', verdict: 'WA', reason: '', checkMessage: WRONG_ANSWER.checkMessage, timeMs: 15, memoryKb: 1792, diff: WRONG_ANSWER.diff },
+};
 
 const ignore = () => {};
 
@@ -67,7 +66,7 @@ export function Verdicts() {
       </p>
       <figure className="docs-specimen">
         <div inert>
-          <CaseCard ref={null} index={0} test={{ id: 'example', input: INPUT, expected: EXPECTED }} state={wrongAnswer()} canRemove={false}
+          <CaseCard ref={null} index={0} test={{ id: 'example', input: WRONG_ANSWER.input, expected: WRONG_ANSWER.expected }} state={EXAMPLE} canRemove={false}
             checker="tokens" std="c++23" onChange={ignore} onOpen={ignore} onRemove={ignore} onRun={ignore} onUseOutput={ignore} onAskGcc={ignore} onCancelGcc={ignore} />
         </div>
         <figcaption>A wrong answer. The sentence names the first difference, and the table shows the lines around it.</figcaption>

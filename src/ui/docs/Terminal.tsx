@@ -1,5 +1,5 @@
-import { CODEFORCES_GCC, EXPLORER_HOST, GCC } from '../../core/explorer';
 import { compileCommand, defaultPrefs } from '../../core/prefs';
+import { CODEFORCES_GCC, EXPLORER_HOST, GCC } from '../../engine/contract';
 import { DEFAULT_FONT_SIZE, MOD_KEY } from '../../services/platform';
 import { Command, Keys, Row, Table, Topic } from './parts';
 

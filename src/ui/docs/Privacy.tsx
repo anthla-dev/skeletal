@@ -1,4 +1,4 @@
-import { EXPLORER_HOST } from '../../core/explorer';
+import { EXPLORER_HOST } from '../../engine/contract';
 import { Row, Table, Topic } from './parts';
 import { REPOSITORY } from './repository';
 

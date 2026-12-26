@@ -1,7 +1,7 @@
-import { CODEFORCES_GCC, EXPLORER_HOST } from '../core/explorer';
 import { formatTime } from '../core/format';
 import type { Standard } from '../core/problem';
 import { VERDICT_LABELS, verdictTone } from '../core/verdicts';
+import { CODEFORCES_GCC, EXPLORER_HOST } from '../engine/contract';
 import type { GccCheck } from '../services/gcc-check';
 import { CaseOutcome } from './CaseOutcome';
 

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { startEarly } from './services/early-start';
+import { loadEngine } from './services/engine';
 import { workOffline } from './services/offline';
 import { deleteOldSaves } from './services/old-saves';
 import { DEFAULT_FONT_SIZE, MONO_FONT } from './services/platform';
@@ -23,7 +24,7 @@ const editorFont = Promise.race([
 
 const root = createRoot(document.getElementById('root')!);
 
-editorFont.then(() => {
+Promise.all([loadEngine(), editorFont]).then(() => {
   setupMonaco();
   const workspace = createWorkspace();
   window.addEventListener('beforeunload', (e) => {

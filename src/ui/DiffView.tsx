@@ -1,4 +1,4 @@
-import type { DiffWindow } from '../core/run';
+import type { DiffWindow } from '../engine/contract';
 
 export function DiffView({ diff }: { diff: DiffWindow }) {
   const rows = diff.rows;

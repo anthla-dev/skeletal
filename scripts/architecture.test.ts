@@ -4,21 +4,23 @@ import { fileURLToPath } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { describe, expect, it } from 'vitest';
 
-type Layer = 'core' | 'workers' | 'services' | 'ui' | 'root';
+type Layer = 'engine' | 'core' | 'workers' | 'services' | 'ui' | 'root';
 type Node = { type: string; start: number; [key: string]: unknown };
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'src');
 
 const MAY_IMPORT: Record<Layer, Layer[]> = {
-  core: ['core'],
-  workers: ['core', 'workers'],
-  services: ['core', 'services'],
-  ui: ['core', 'services', 'ui'],
+  engine: ['engine'],
+  core: ['engine', 'core'],
+  workers: ['engine', 'core', 'workers'],
+  services: ['engine', 'core', 'services'],
+  ui: ['engine', 'core', 'services', 'ui'],
   root: ['core', 'services', 'ui'],
 };
 
 const WHY: Record<Layer, string> = {
+  engine: 'engine/ only carries values to and from the Rust code in crates/. Put logic into a crate, or into core/ if it works on objects of the page.',
   core: 'core/ is plain logic that the page, the workers and the Node tests all run. Pass browser values in as parameters, or move the browser part to services/.',
   workers: 'A worker cannot load page code. Move what both sides need into core/.',
   services: 'services/ runs outside React. Expose a store or a callback for ui/ to use instead.',
@@ -27,8 +29,9 @@ const WHY: Record<Layer, string> = {
 };
 
 const PACKAGES: Record<Layer, string[]> = {
+  engine: [],
   core: [],
-  workers: ['@bjorn3/browser_wasi_shim'],
+  workers: [],
   services: [],
   ui: ['react', 'react-dom', 'monaco-editor', '@monaco-editor/react', '@xterm/xterm', '@xterm/addon-fit'],
   root: ['react', 'react-dom'],
@@ -79,7 +82,7 @@ const rel = (path: string) => relative(ROOT, path).split('\\').join('/');
 
 function layerOf(path: string): Layer {
   const first = relative(SRC, path).split(/[\\/]/)[0];
-  return first === 'core' || first === 'workers' || first === 'services' || first === 'ui' ? first : 'root';
+  return first === 'engine' || first === 'core' || first === 'workers' || first === 'services' || first === 'ui' ? first : 'root';
 }
 
 const packageName = (spec: string) => (spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0] ?? spec);
@@ -179,15 +182,15 @@ const where = (f: SourceFile, line: number) => `${f.path}:${line}`;
 const unique = (messages: string[]) => [...new Set(messages)];
 
 describe('architecture', () => {
-  it('keeps src/ to the four layers, the two pages and type declarations', () => {
+  it('keeps src/ to the five layers, the two pages and type declarations', () => {
     const loose = walkFiles(SRC, () => true)
       .filter((p) => layerOf(p) === 'root')
       .map(rel)
       .filter((p) => !PAGES.includes(p) && !p.endsWith('.d.ts'));
-    expect(loose, 'Put each module in core/, workers/, services/ or ui/ (see docs/how-it-works.md).').toEqual([]);
+    expect(loose, 'Put each module in engine/, core/, workers/, services/ or ui/ (see docs/how-it-works.md).').toEqual([]);
   });
 
-  it('only imports downward: core ← workers, core ← services ← ui', () => {
+  it('only imports downward: engine ← core ← workers, core ← services ← ui', () => {
     const violations = product.flatMap((f) => f.references
       .filter((r) => !r.viaUrl)
       .map((r) => ({ r, target: layerOf(join(ROOT, r.to)) }))

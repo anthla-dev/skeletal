@@ -1,5 +1,5 @@
-import { deepen } from '../core/deepen';
 import type { ProgramJob } from '../core/protocol';
+import { deepen } from '../engine/code';
 
 export interface Executable {
   module: WebAssembly.Module;

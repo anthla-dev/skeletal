@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { caseTab } from './case-text';
-import { countDiagnostics, parseDiagnostics } from './diagnostics';
+import { countDiagnostics, placeOf, type Diagnostic } from './diagnostics';
 import { downloadName } from './files';
 import { formatBytes, formatMemory, formatTime, plural } from './format';
 import { LIMITS } from './limits';
@@ -101,17 +101,10 @@ describe('names, sizes and verdicts', () => {
 });
 
 describe('compiler diagnostics', () => {
-  it('keeps errors and warnings about main.cpp with their lines', () => {
-    const log = [
-      "main.cpp:3:9: error: cannot initialize a variable of type 'int' with an lvalue of type 'const char[2]'",
-      '    3 |     int x = "a";',
-      "/work/main.cpp:5:1: warning: unused variable 'y' [-Wunused-variable]",
-      "In file included from main.cpp:1:",
-      "brute.cpp:2:1: error: not ours",
-      "main.cpp:7: fatal error: too many errors emitted",
-    ].join('\n');
-    const d = parseDiagnostics(log);
-    expect(d.map((x) => [x.line, x.column, x.severity])).toEqual([[3, 9, 'error'], [5, 1, 'warning'], [7, 1, 'error']]);
-    expect(countDiagnostics(d)).toEqual({ errors: 2, warnings: 1 });
+  it('are counted by kind, and name their file unless it is main.cpp', () => {
+    const found = (severity: Diagnostic['severity'], line: number, file?: string): Diagnostic => ({ severity, line, column: 1, message: 'm', ...(file && { file }) });
+    const all = [found('error', 3), found('warning', 5, 'lib.h'), found('error', 7)];
+    expect(countDiagnostics(all)).toEqual({ errors: 2, warnings: 1 });
+    expect(all.map(placeOf)).toEqual(['Line 3', 'lib.h, line 5', 'Line 7']);
   });
 });

@@ -1,9 +1,9 @@
 import STDCXX_H from './stdc++.h?raw';
-import { includesPbds, needsTestlib } from '../core/includes';
-import { GCC_HEADERS, LIBRARIES, PROGRAM, RUNTIME, hasExceptions, withGccHeaders } from '../core/toolchain';
-import { isPchError, precompiledFor, withPch } from '../core/pch';
+import { withPch } from '../core/pch';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
-import { addStackCheck } from '../core/stackcheck';
+import { GCC_HEADERS, LIBRARIES, PROGRAM, RUNTIME, hasExceptions, withGccHeaders } from '../core/toolchain';
+import { checkStack, readLog } from '../engine/code';
+import { startEngine } from '../engine/start';
 import { CLANG_FILES, pbdsHeaders, unpack, unpackBytes, type Folder } from './assets';
 import { post } from './post';
 
@@ -46,7 +46,6 @@ let clang: Promise<{ runClang: RunClang }> | null = null;
 const bundleUrl = `${CLANG_FILES}bundle.js`;
 const load = () => (clang ??= import(bundleUrl).catch((err) => { clang = null; throw err; }));
 
-const madeHeaders = new Set(Object.keys(__PCH__.files));
 const PCH_WAIT_MS = 3000;
 
 type Precompiled = { bytes: Uint8Array | null; ready: Promise<Uint8Array | null>; waited: boolean };
@@ -96,11 +95,12 @@ async function pchFor(headers: string | null, runClang: RunClang): Promise<Uint8
 
 self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
   if (e.data.type === 'init') {
+    startEngine(e.data.engine);
     for (const [url, module] of e.data.modules) modules.set(url, module);
     resources = e.data.resources;
     return;
   }
-  const { id, source, files, name, check } = e.data;
+  const { id, source, files, name, check, needsTestlib, needsGccHeaders, precompiled: headersMade } = e.data;
   const t0 = performance.now();
   let dec = new TextDecoder();
   let log = '';
@@ -108,18 +108,18 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
   try {
     const [{ runClang }, prepared, libraries, gcc] = await Promise.all([
       load(),
-      loadFiles({ ...(!check && { [RUNTIME]: __PCH__.runtime }), ...(needsTestlib(source, files) && { 'testlib.h': __HEADERS__['testlib.h'] }) }),
+      loadFiles({ ...(!check && { [RUNTIME]: __PCH__.runtime }), ...(needsTestlib && { 'testlib.h': __HEADERS__['testlib.h'] }) }),
       loadFiles(check ? {} : __LIBRARIES__[hasExceptions(e.data.args) ? 'exceptions' : 'plain']),
-      includesPbds(source, files) ? loadPbds() : null,
+      needsGccHeaders ? loadPbds() : null,
     ]);
     send({ type: 'compiling', id });
     const args = gcc ? withGccHeaders(e.data.args) : e.data.args;
     const headers = { 'stdc++.h': STDCXX_H };
     const inputs = { ...files, bitset: __BITSET_H__, [name]: source, ...prepared, [LIBRARIES]: libraries, ...(gcc && { [GCC_HEADERS]: gcc }) };
-    const pch = await pchFor(precompiledFor(source, args, madeHeaders), runClang);
+    const pch = await pchFor(headersMade, runClang);
     const viaPch = pch && await runClang(withPch(args), { ...inputs, bits: { ...headers, 'stdc++.h.pch': pch } }, { stdout: sink, stderr: sink })
       .catch((err: unknown) => {
-        if (!isPchError(log)) throw err;
+        if (!readLog(log, []).blamesPrecompiledHeaders) throw err;
         log = '';
         dec = new TextDecoder();
         return null;
@@ -129,7 +129,7 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
       send({ type: 'compiled', id, ok: true, wasm: null, log, ms: Math.round(performance.now() - t0), reason: null });
       return;
     }
-    const wasm = addStackCheck(out[PROGRAM]) ?? out[PROGRAM];
+    const wasm = checkStack(out[PROGRAM]) ?? out[PROGRAM];
     send({ type: 'compiled', id, ok: true, wasm, log, ms: Math.round(performance.now() - t0), reason: null }, [wasm.buffer]);
   } catch (err) {
     const isExit = typeof (err as { code?: unknown })?.code === 'number';

@@ -1,0 +1,23 @@
+[package]
+name = "sandbox"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+typescript = ["dep:ts-rs", "judge/typescript", "pipe/typescript"]
+
+[dependencies]
+common.workspace = true
+judge.workspace = true
+pipe.workspace = true
+serde.workspace = true
+ts-rs = { workspace = true, optional = true }
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

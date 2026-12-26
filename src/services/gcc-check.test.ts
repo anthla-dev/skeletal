@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Answer, Build } from '../core/explorer';
 import { freshProblem, withCaseChanged, type Problem } from '../core/problem';
+import type { Reply } from './explorer';
+import { answered as reply, type Said } from './explorer.test-support';
 import { createGccChecks } from './gcc-check';
 import { createStore } from './store';
 
@@ -11,35 +12,37 @@ interface Request {
 }
 
 const fake = vi.hoisted(() => ({
-  asked: [] as { version: string; body: Request; answer: (said: Partial<Answer> | { error: string }) => void }[],
+  asked: [] as { compiler: string; body: Request; answer: (said: Reply | null) => void }[],
   cancelled: 0,
   checked: [] as string[],
 }));
 
-const empty: Answer = { code: 0, stdout: '', stderr: '', timedOut: false, truncated: false, ran: true, ms: 15, build: null };
+const empty: Partial<Said> = { ran: true, ms: 15 };
 
 vi.mock('./explorer', () => ({
-  CANCELLED: 'cancelled',
-  send: ({ gcc }: Build, body: Request) => {
-    let answer: (said: Partial<Answer> | { error: string }) => void = () => {};
-    const result = new Promise((resolve) => { answer = (said) => resolve('error' in said ? said : { ...empty, ...said }); });
-    fake.asked.push({ version: gcc.version, body, answer });
+  send: (compiler: string, body: string) => {
+    let answer: (said: Reply | null) => void = () => {};
+    const said = new Promise<Reply | null>((resolve) => { answer = resolve; });
+    fake.asked.push({ compiler, body: JSON.parse(body) as Request, answer });
     return {
-      result,
+      reply: said,
       cancel: () => {
         fake.cancelled++;
-        answer({ error: 'cancelled' });
+        answer(null);
       },
     };
   },
 }));
 
 vi.mock('./judge', () => ({
-  askChecker: async (_control: unknown, _problem: Problem, _test: unknown, output: string, slow: string | null) => {
+  askChecker: async (_control: unknown, _problem: Problem, _test: unknown, output: string) => {
     fake.checked.push(output);
     if (output.startsWith('broken')) throw new Error('checker.cpp did not compile');
-    if (output.startsWith('right')) return { verdict: slow ? 'SLOW' : 'AC', reason: slow ?? '', checkMessage: 'ok', diff: null };
-    return { verdict: 'WA', reason: 'the checker rejected the answer (exit code 1)', checkMessage: 'no', diff: null };
+    const right = output.startsWith('right');
+    return {
+      exit: right ? 0 : 1, trap: null, wallMs: 5, memoryBytes: 0, timedOut: false, stuck: false, endedAt: 0, error: null, check: null, diff: null,
+      stdoutBytes: 0, stdout: new Uint8Array(0), stderr: new TextEncoder().encode(right ? 'ok' : 'no'),
+    };
   },
 }));
 
@@ -56,10 +59,10 @@ function start(patch: Partial<Problem> = {}, input = '1 2\n', expected = '3') {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
-async function answered(said: Partial<Answer> | { error: string }, patch: Partial<Problem> = {}, expected = '3') {
+async function answered(said: Partial<Said>, patch: Partial<Problem> = {}, expected = '3') {
   const t = start(patch, '1 2\n', expected);
   void t.gcc.ask(t.id);
-  fake.asked.at(-1)!.answer(said);
+  fake.asked.at(-1)!.answer(reply({ ...empty, ...said }));
   await settle();
   return t.said();
 }
@@ -76,7 +79,7 @@ describe('checking a case with the GCC of Codeforces', () => {
     void t.gcc.ask(t.id);
     t.edit({ std: 'c++23' });
     void t.gcc.ask(t.id);
-    expect(fake.asked.map(({ version }) => version)).toEqual(['13.2', '14.2']);
+    expect(fake.asked.map(({ compiler }) => compiler)).toEqual(['g132', 'g142']);
     expect(fake.asked[1]!.body).toMatchObject({
       source: SOURCE,
       files: [{ filename: 'lib.h', contents: '#pragma once\n' }],
@@ -132,7 +135,12 @@ describe('checking a case with the GCC of Codeforces', () => {
   });
 
   it('says why Compiler Explorer didn’t answer', async () => {
-    expect(await answered({ error: 'it is busy' })).toEqual({ id: expect.any(String), verdict: 'IE', reason: 'it is busy' });
+    const t = start();
+    void t.gcc.ask(t.id);
+    fake.asked.at(-1)!.answer({ status: 429, text: '7' });
+    await settle();
+    expect(t.said()).toMatchObject({ id: t.id, verdict: 'IE', reason: 'Compiler Explorer (godbolt.org) is busy; try again in 7 s' });
+    expect(t.said()).not.toHaveProperty('stdout');
   });
 
   it('forgets an answer once it is about something else, and stops asking', async () => {
@@ -157,7 +165,7 @@ describe('checking a case with the GCC of Codeforces', () => {
     }
     const kept = start();
     void kept.gcc.ask(kept.id);
-    fake.asked.at(-1)!.answer({ stdout: '3\n' });
+    fake.asked.at(-1)!.answer(reply({ ...empty, stdout: '3\n' }));
     await settle();
     kept.edit({ name: 'A. Sum', memoryLimitMb: 64 });
     expect(kept.said()?.verdict).toBe('AC');
@@ -172,7 +180,7 @@ describe('checking a case with the GCC of Codeforces', () => {
     expect(fake.cancelled).toBe(1);
     await settle();
     expect(t.check()).toMatchObject({ result: null });
-    fake.asked[1]!.answer({ stdout: '3\n' });
+    fake.asked[1]!.answer(reply({ ...empty, stdout: '3\n' }));
     await settle();
     expect(t.said()?.verdict).toBe('AC');
     void t.gcc.ask(t.id);

@@ -1,5 +1,6 @@
 import { count, formatBytes, plural } from '../core/format';
-import { TURN_BYTES, exchangesOf, type Transcript, type Turn } from '../core/transcript';
+import { exchangesOf } from '../core/transcript';
+import { TURN_BYTES, type Transcript, type Turn } from '../engine/contract';
 
 function Said({ text, bytes }: Turn) {
   if (bytes > TURN_BYTES) return <>{text}… <span className="muted">first {formatBytes(TURN_BYTES)} of {formatBytes(bytes)}</span></>;

@@ -6,7 +6,8 @@ import { hasUndrawnText } from '../../core/case-text';
 import type { Diagnostic } from '../../core/diagnostics';
 import { SOURCE } from '../../core/files';
 import type { EditorPrefs } from '../../core/prefs';
-import { enclosingScopes, type Scope } from '../../core/symbols';
+import { scopesAt } from '../../engine/code';
+import type { Scope } from '../../engine/contract';
 import type { Reveal, Workspace } from '../../services/workspace';
 import { useLatest } from '../hooks/useLatest';
 import { CPP, EDITOR_THEME } from './editor-theme';
@@ -81,7 +82,7 @@ function trackScopes(editor: CodeEditorInstance, report: (scopes: Scope[]) => vo
       const model = editor.getModel();
       const pos = editor.getPosition();
       if (!model || !pos) return;
-      report(model.getLanguageId() === CPP ? enclosingScopes(model.getValue(), model.getOffsetAt(pos)) : []);
+      report(model.getLanguageId() === CPP ? scopesAt(model.getValue(), model.getOffsetAt(pos)) : []);
     });
   };
   editor.onDidChangeCursorSelection(update);

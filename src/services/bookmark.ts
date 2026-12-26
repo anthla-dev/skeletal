@@ -1,4 +1,9 @@
-import { IMPORT_HASH, type PageContents } from '../core/import-link';
+import { IMPORT_HASH } from '../engine/contract';
+
+interface PageContents {
+  text: string;
+  samples: [string, string][];
+}
 
 function readPage(link: string) {
   const statements = [...document.querySelectorAll<HTMLElement>('.problem-statement')];
