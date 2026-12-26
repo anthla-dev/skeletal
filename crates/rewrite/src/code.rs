@@ -7,11 +7,16 @@ pub(crate) const F64: u8 = 0x7C;
 const NO_RESULT: u8 = 0x40;
 
 pub(crate) const UNREACHABLE: u8 = 0x00;
+pub(crate) const NOP: u8 = 0x01;
 pub(crate) const BLOCK: u8 = 0x02;
 pub(crate) const LOOP: u8 = 0x03;
 pub(crate) const IF: u8 = 0x04;
 pub(crate) const ELSE: u8 = 0x05;
+pub(crate) const THROW: u8 = 0x08;
+pub(crate) const THROW_REF: u8 = 0x0A;
 pub(crate) const END: u8 = 0x0B;
+pub(crate) const BRANCH: u8 = 0x0C;
+pub(crate) const RETURN: u8 = 0x0F;
 pub(crate) const CALL: u8 = 0x10;
 pub(crate) const CALL_INDIRECT: u8 = 0x11;
 pub(crate) const RETURN_CALL: u8 = 0x12;
@@ -20,7 +25,7 @@ const SELECT: u8 = 0x1B;
 pub(crate) const TRY_TABLE: u8 = 0x1F;
 pub(crate) const LOCAL_GET: u8 = 0x20;
 const LOCAL_SET: u8 = 0x21;
-const LOCAL_TEE: u8 = 0x22;
+pub(crate) const LOCAL_TEE: u8 = 0x22;
 const GLOBAL_GET: u8 = 0x23;
 pub(crate) const GLOBAL_SET: u8 = 0x24;
 pub(crate) const MEMORY_SIZE: u8 = 0x3F;
@@ -30,11 +35,14 @@ pub(crate) const MEMORY_COPY: u32 = 10;
 pub(crate) const MEMORY_FILL: u32 = 11;
 const FIRST_MEMORY: u32 = 0;
 pub(crate) const I32_CONST: u8 = 0x41;
+pub(crate) const I64_CONST: u8 = 0x42;
+pub(crate) const F64_CONST: u8 = 0x44;
 const I32_DIFFERS: u8 = 0x47;
 const I32_LESS: u8 = 0x48;
 const I32_GREATER_UNSIGNED: u8 = 0x4B;
 pub(crate) const I32_ADD: u8 = 0x6A;
 const I32_SUBTRACT: u8 = 0x6B;
+const I32_SHIFT_RIGHT: u8 = 0x76;
 pub(crate) const REF_FUNC: u8 = 0xD2;
 
 pub(crate) trait Emit {
@@ -160,12 +168,20 @@ impl Code {
         (0..parameters).fold(self, Self::get_local).with(CALL, function.number())
     }
 
+    pub(crate) fn call_through(self, table: u32, of: Index<Type, Rewritten>) -> Self {
+        self.with(CALL_INDIRECT, of.number()).number(table)
+    }
+
     pub(crate) fn add(self) -> Self {
         self.op(I32_ADD)
     }
 
     pub(crate) fn subtract(self) -> Self {
         self.op(I32_SUBTRACT)
+    }
+
+    pub(crate) fn shift_right(self) -> Self {
+        self.op(I32_SHIFT_RIGHT)
     }
 
     pub(crate) fn memory(self, op: u8, align: u32, offset: u32) -> Self {
@@ -228,6 +244,11 @@ pub(crate) fn export(out: &mut Vec<u8>, name: &str, kind: u8, number: u32) {
     out.text(name);
     out.push(kind);
     out.unsigned(number);
+}
+
+pub(crate) fn global(out: &mut Vec<u8>, is_mutable: bool, value: i32) {
+    out.extend_from_slice(&[I32, is_mutable.into()]);
+    out.extend(Code::default().constant(value).end().bytes());
 }
 
 #[cfg(test)]

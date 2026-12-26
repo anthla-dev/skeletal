@@ -4,7 +4,7 @@ mod support;
 
 use arbitrary::Unstructured;
 use proptest::prelude::*;
-use rewrite::{Position, STACK_BYTES, UNMAPPED, deepen, protect, trace_back};
+use rewrite::{Changes, Position, STACK_BYTES, UNMAPPED, block_from, deepen, protect, sample, trace_back};
 use support::{call, is_valid, show};
 use wasm_smith::{Config, Module};
 use wasmi::{Val, ValType};
@@ -104,11 +104,11 @@ fn instructions(module: &[u8]) -> (u32, Vec<(u32, String)>) {
     (start, all)
 }
 
-fn every_instruction_is_found_again(linked: &[u8], ran: &[u8], is_deep: bool) -> Result<(), TestCaseError> {
+fn every_instruction_is_found_again(linked: &[u8], ran: &[u8], made: Changes) -> Result<(), TestCaseError> {
     let (start, before) = instructions(linked);
     let (_, after) = instructions(ran);
     let positions: Vec<_> = after.iter().map(|&(at, _)| Position::Byte(at)).collect();
-    let origins = trace_back(linked, is_deep, &positions).unwrap();
+    let origins = trace_back(linked, made, &positions).unwrap();
     let known: std::collections::BTreeMap<_, _> = before.iter().map(|(at, name)| (at - start, name)).collect();
     let mut found = std::collections::BTreeSet::new();
     for ((_, name), origin) in after.iter().zip(origins) {
@@ -181,12 +181,26 @@ proptest! {
     }
 
     #[test]
+    fn a_sampled_module_does_the_same(seed in seeds()) {
+        let Some(module) = generated(&seed) else { return Ok(()) };
+        let Ok(sampled) = sample(&module) else {
+            prop_assert!(functions(&module).is_empty());
+            return Ok(());
+        };
+        prop_assert_eq!(is_valid(&sampled), Ok(()));
+        compare(&module, &sampled)?;
+    }
+
+    #[test]
     fn every_instruction_of_a_changed_module_knows_where_it_was(seed in seeds()) {
         let Some(linked) = generated(&seed).filter(|module| !instructions(module).1.is_empty()) else { return Ok(()) };
-        let ran = protect(&linked).unwrap_or_else(|_| linked.clone());
-        every_instruction_is_found_again(&linked, &ran, false)?;
-        if let Ok(Some(deep)) = deepen(&ran, STACK_BYTES) {
-            every_instruction_is_found_again(&linked, &deep, true)?;
+        for is_sampled in [false, true] {
+            let first = if is_sampled { sample(&linked).unwrap() } else { linked.clone() };
+            let ran = protect(&first).unwrap_or(first);
+            every_instruction_is_found_again(&linked, &ran, Changes { is_sampled, is_deep: false })?;
+            if let Ok(Some(deep)) = deepen(&ran, STACK_BYTES) {
+                every_instruction_is_found_again(&linked, &deep, Changes { is_sampled, is_deep: true })?;
+            }
         }
     }
 
@@ -197,7 +211,10 @@ proptest! {
         if cut { module.truncate(at) } else { module[at] = byte }
         let _ = protect(&module);
         let _ = deepen(&module, 4000);
-        let _ = trace_back(&module, cut, &[Position::Byte(u32::from(byte) << 4), Position::Function(byte.into())]);
+        let _ = sample(&module);
+        let _ = block_from(&module, u32::from(byte) << 3);
+        let made = Changes { is_sampled: byte % 2 == 0, is_deep: cut };
+        let _ = trace_back(&module, made, &[Position::Byte(u32::from(byte) << 4), Position::Function(byte.into())]);
     }
 
     #[test]
@@ -205,5 +222,6 @@ proptest! {
         let module = [b"\0asm\x01\0\0\0".as_slice(), &bytes].concat();
         let _ = protect(&module);
         let _ = deepen(&module, 4000);
+        let _ = sample(&module);
     }
 }

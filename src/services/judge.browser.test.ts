@@ -31,6 +31,8 @@ function judge(r: Request, onEvent: (event: RunEvent, cancel: () => void) => voi
 const results = (events: RunEvent[]): CaseResult[] =>
   events.flatMap((e) => (e.type === 'caseFinished' ? [e.result] : []));
 
+const sampled = (events: RunEvent[]) => events.flatMap((e) => (e.type === 'sampled' ? [[e.id, e.hot] as const] : []));
+
 const summary = (events: RunEvent[]) => events.find((e) => e.type === 'finished');
 
 const SUM = `#include <bits/stdc++.h>
@@ -69,6 +71,29 @@ int main() { using clock = std::chrono::steady_clock; auto end = clock::now() + 
     const source = 'int main() { volatile unsigned long long x = 0; for (;;) x++; }';
     const [result] = results(await judge(request(source, cases(['', null]), { timeLimitMs: 100 })));
     expect(result?.verdict).toBe('TLE');
+  });
+
+  it('says which lines took the time, once in a run and also in deep recursion', async () => {
+    const source = `#include <bits/stdc++.h>
+#include "slow.h"
+int deep(int left) {
+  if (left > 0) return deep(left - 1) + 1;
+  for (volatile int spin = 0;; spin++) {}
+}
+int main() {
+  int kind; std::cin >> kind;
+  std::vector<int> v(200000, kind);
+  if (kind == 1) std::cout << deep(100000);
+  if (kind == 2) for (;;) v[7] += slow(v);
+}`;
+    const files = { 'slow.h': 'inline int slow(const std::vector<int>& v) {\n  int sum = 0;\n  for (int x : v) sum = (sum ^ x) * 31;\n  return sum;\n}\n' };
+    const events = await judge(request(source, cases(['0', null], ['1', null], ['2', null]), { files, timeLimitMs: 500 }));
+    expect(results(events).map((r) => r.verdict)).toEqual(['RAN', 'TLE', 'TLE']);
+    expect(events.map((e) => e.type).slice(5, 9)).toEqual(['sampling', 'sampled', 'caseStarted', 'caseFinished']);
+    expect(sampled(events)).toEqual([['c1', [{ line: 5, exact: true, percent: 100 }]]]);
+    const [, hot] = sampled(await judge(request(source, cases(['2', null]), { files, timeLimitMs: 500 })))[0] ?? [];
+    expect(hot?.[0]).toMatchObject({ file: 'slow.h', line: 3, exact: true });
+    expect(hot?.[0]?.percent).toBeGreaterThan(80);
   });
 
   it('names the crash: division by zero, a failed assert and a blown stack', async () => {

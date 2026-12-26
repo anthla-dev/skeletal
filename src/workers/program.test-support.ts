@@ -6,7 +6,9 @@ export const setupFor = (input: string): ProgramSetup => ({
   outputLimit: 2 ** 26, keepStdout: 2 ** 26, expected: null, checker: 'tokens', eps: 0,
 });
 
+export const ignored = { onStart: () => {}, onEnd: () => {}, onHot: () => {} };
+
 export async function run(module: WebAssembly.Module, input: string) {
-  const { exit, trap, stdout, wallMs, stack } = await runProgram({ ...setupFor(input), module }, () => {}, () => {});
+  const { exit, trap, stdout, wallMs, stack } = await runProgram({ ...setupFor(input), module }, ignored);
   return { exit, trap, stdout: new TextDecoder().decode(stdout), wallMs, stack };
 }

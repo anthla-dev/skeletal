@@ -55,6 +55,10 @@ export const OVERFLOW_FLAG = "__skeletal_stack_overflow";
 
 export const UNMAPPED = "__skeletal_unmapped";
 
+export const SAMPLER = "__skeletal_sampler";
+
+export const FUEL = "__skeletal_fuel";
+
 export const HOPS = "deep";
 
 export const ENTER = "enter ";
@@ -98,6 +102,10 @@ export type Case = { timeLimitMs: number, checker: Checker, eps: number, expecte
 export type Opinion = { "outcome": Outcome } | { "toCheck": string };
 
 export type Place = { file?: string, line: number, exact: boolean, };
+
+export type Moment = { ms: number, stack: string, };
+
+export type Share = { percent: number, file?: string, line: number, exact: boolean, };
 
 export type Side = "program" | "interactor";
 

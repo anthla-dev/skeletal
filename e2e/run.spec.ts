@@ -68,14 +68,34 @@ int main() {
   const region = (number: number) => page.getByRole('region', { name: `Case ${number}`, exact: true });
   for (const [i, [reason, place]] of crashes.entries()) {
     await expect(region(i + 1).locator('.reason')).toContainText(reason);
-    await expect(region(i + 1).locator('.crash')).toHaveText(place);
+    await expect(region(i + 1).locator('.places')).toHaveText(place);
   }
   await expect(region(6).locator('.reason')).toContainText('exit code 3');
-  await expect(region(6).locator('.crash')).toHaveCount(0);
+  await expect(region(6).locator('.places')).toHaveCount(0);
 
   await region(5).getByRole('button', { name: 'line 4' }).click();
   await expect(page.locator('.editor .active-line-number')).toHaveText('4');
   await expect(page.locator('.editor .monaco-editor').first()).toHaveClass(/focused/);
+});
+
+test('says which line of a slow program took the time, and Safari in which function', async ({ page, browserName }) => {
+  await openProblem(page, {
+    source: `#include <bits/stdc++.h>
+using namespace std;
+int main() {
+  long long n, sum = 0;
+  cin >> n;
+  for (long long i = 0; i < n; i++)
+    sum = (sum * 31 + i) % (i + 7);
+  cout << sum;
+}`,
+    timeLimitMs: 300,
+    tests: [{ input: '1000000000000' }],
+  });
+  await runAll(page);
+  expect(await verdicts(page)).toEqual(['Time limit exceeded']);
+  const place = browserName === 'webkit' ? 'the function at line 3' : 'line 7';
+  await expect(page.locator('.places')).toHaveText(new RegExp(`^\\d+% of the time went to ${place}\\b`));
 });
 
 test('marks a compile error in the editor and shows the compiler’s message', async ({ page }) => {

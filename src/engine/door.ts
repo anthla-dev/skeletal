@@ -8,7 +8,9 @@ interface Engine {
 
   protect: () => Length;
   deepen: (stackBytes: number) => Length;
+  sample: () => Length;
   locateCrash: (isDeep: boolean) => Length;
+  hotLines: (isDeep: boolean) => Length;
   facts: () => Length;
   scopes: () => Length;
   readLog: () => Length;
@@ -27,6 +29,7 @@ interface Engine {
 
   openProgram: () => void;
   stopTooDeep: () => never;
+  sampleNow: () => void;
   endProgram: (hasThrown: boolean) => Length;
   comparePrinted: () => Length;
   programStdout: () => Length;

@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use common::limits;
 use explorer::{Code, Reply};
 use judge::{Case, Ran, Rules, Run, judge_answer, judge_run, judge_too_big};
-use rewrite::{deepen, protect};
+use rewrite::{deepen, protect, sample};
 use source::{enclosing, facts, read_log};
 use statement::{read, read_link};
 
@@ -23,11 +23,24 @@ extern "C" fn deepen_module(stack_bytes: u32) -> i32 {
     deepen(&module, stack_bytes).ok().flatten().map_or(NONE, reply)
 }
 
+#[unsafe(export_name = "sample")]
+extern "C" fn sample_module() -> i32 {
+    let [linked] = letters();
+    sample(&linked).map_or(NONE, |sampled| reply(protect(&sampled).unwrap_or(sampled)))
+}
+
 #[unsafe(export_name = "locateCrash")]
 extern "C" fn locate_crash(is_deep: bool) -> i32 {
     let [linked, stack, names] = letters();
     let names: HashSet<String> = json(&names);
     reply_json(&locate::crash(&linked, is_deep, &crate::door::text(stack), |name| names.contains(name)))
+}
+
+#[unsafe(export_name = "hotLines")]
+extern "C" fn hot_lines(is_deep: bool) -> i32 {
+    let [linked, moments, names] = letters();
+    let names: HashSet<String> = json(&names);
+    reply_json(&locate::hot(&linked, is_deep, &json::<Vec<locate::Moment>>(&moments), |name| names.contains(name)))
 }
 
 fn run() -> Run {

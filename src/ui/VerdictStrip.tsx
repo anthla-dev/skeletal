@@ -19,6 +19,7 @@ function headline({ run, tests, std }: Props) {
     const { number, total } = runningCase(run);
     return { tone: 'pending', title: `Running case ${number} of ${total}`, sub: languageName(std) };
   }
+  if (phase === 'sampling') return { tone: 'pending', title: 'Finding the slow lines', sub: 'It runs again and notes where it is.' };
   if (phase === 'done' && summary) {
     const stats = `${summary.passed} of ${summary.total} accepted. Slowest ${formatTime(summary.maxTimeMs)}, peak ${formatMemory(summary.maxMemoryKb)}.`;
     if (summary.verdict === 'CE') return { tone: 'ce', title: 'Compilation error', sub: compileFailure(run.compile) ?? 'See the compiler output below the editor.' };

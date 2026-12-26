@@ -62,6 +62,9 @@ export function Verdicts() {
         <Row name={<Label of="AC" />}>The output matches.</Row>
       </Table>
       <p>
+        After the first case that takes too long, Skeletal runs your program again for up to three seconds and notes where it is. Links below the verdict then show the lines that took the most time. That works for every problem except interactive ones.
+      </p>
+      <p>
         A case shows <Label of="SKIP" /> if you press <b>Stop</b> before it finishes, or if the run has already taken {LIMITS.runBudgetMs / 60_000} minutes when its turn comes.
       </p>
       <figure className="docs-specimen">

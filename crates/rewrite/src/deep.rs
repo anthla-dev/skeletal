@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use crate::code::{Code, END, Emit, I32, I32_CONST, export, import, length};
+use crate::code::{Code, END, Emit, I32, I32_CONST, export, global, import, length};
 use crate::cycles::{self, Cycle};
 use crate::index::{Function, Global, Index, Original, Rewritten, Type};
 use crate::instructions::{Instruction, Instructions, skip_value_type};
@@ -242,8 +242,8 @@ impl Plan {
         let mut out = Vec::new();
         out.unsigned(count + 2);
         patch.write(&mut out);
-        counter(&mut out, 0);
-        counter(&mut out, self.stack_bytes);
+        global(&mut out, true, 0);
+        global(&mut out, true, i32::try_from(self.stack_bytes).unwrap_or(i32::MAX));
         Ok(out)
     }
 
@@ -312,11 +312,6 @@ impl Plan {
             .end()
             .bytes()
     }
-}
-
-fn counter(out: &mut Vec<u8>, value: u32) {
-    out.extend_from_slice(&[I32, 1]);
-    out.extend(Code::default().constant(i32::try_from(value).unwrap_or(i32::MAX)).end().bytes());
 }
 
 fn hop_name(number: u32) -> String {

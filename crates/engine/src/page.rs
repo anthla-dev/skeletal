@@ -18,6 +18,8 @@ unsafe extern "C" {
     pub(crate) safe fn steady_clock_ms() -> f64;
     #[link_name = "sleepMs"]
     safe fn sleep_ms(ms: f64);
+    #[link_name = "noteSample"]
+    pub(crate) safe fn note_sample();
 
     #[link_name = "sharedSize"]
     safe fn shared_size(memory: u32) -> u32;

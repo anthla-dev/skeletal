@@ -24,17 +24,17 @@ State lives in small stores (`services/store.ts`). `services/workspace.ts` creat
 
 ## The engine
 
-The page, the compile worker and every run worker start the same WebAssembly module, which `npm run build-engine` builds from `crates/`. It is 551 KB, or about 200 KB to download. The page can't open without it, so `index.html` preloads it.
+The page, the compile worker and every run worker start the same WebAssembly module, which `npm run build-engine` builds from `crates/`. It is 580 KB, or about 200 KB to download. The page can't open without it, so `index.html` preloads it.
 
 | Crate | What it does |
 | --- | --- |
 | `common` | The limits, and how JavaScript measures text and writes numbers, since both sides have to agree |
 | `source` | Reads C++, and what the compiler says about it |
-| `rewrite` | Changes a compiled program: the stack check, the empty page at address 0, and the copy for deep recursion |
+| `rewrite` | Changes a compiled program: the stack check, the empty page at address 0, the copy for deep recursion, and the copy that says where it is |
 | `sandbox` | The system a program runs in: its files, streams and clocks, as WASI defines them |
 | `pipe` | The ring buffers and the transcript of interactive problems |
 | `judge` | Compares the output, picks the lines to show, and decides the verdict |
-| `locate` | Finds the line of a crash |
+| `locate` | Finds the line of a crash, and the lines that took the time |
 | `statement` | Reads a Codeforces problem from its text or from an import link |
 | `explorer` | What Compiler Explorer is asked, and what it answers |
 | `terminal` | The terminal's shell |
@@ -163,6 +163,12 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
   - The engine is WebAssembly too, and it stops a program that prints too much from inside a system call. Chrome and Firefox name the engine's file next to its calls, so `locate` can leave them out. Safari doesn't, so there that verdict comes without a line.
   - The compiler's notes are in a format called DWARF, and `locate` reads the part of it that it needs. The usual library for it, `gimli`, would make the engine 114 KB larger, and this makes it 22 KB larger. `gimli` writes the notes that the tests read. LLVM's own `llvm-symbolizer` never disagreed about the 58 programs in `parity/` and `bench/` that compile, at any byte of their code and the library's. Where it knows no line for an instruction of ours, `locate` takes the line before it.
   - An exception that nothing catches has no line, because its calls are gone by the time that is known.
+- **The lines that take the time.** After the first case that is too slow, the judge runs a copy of the program that says where it is (`crates/rewrite/src/sample.rs`). It runs for twice the time limit, but at most 3 s. The verdict is already there by then.
+  - JavaScript can't look into a running program, so the copy has to ask to be looked at. Each stretch of code without a branch takes its cost off a counter. When the counter is used up, the copy calls `src/workers/sampling.ts`, which notes the stack trace and the time since the last one, and sets the counter for about another 0.25 ms. The added calls go through a table of their own, so no function changes its number.
+  - The time of a stretch is shared between its lines by what their instructions cost. A division counts 25 times as much as an addition, and 10 times when it is by a constant, which is roughly what they take. `memset` is a single instruction, so it pays by its size. It is the slowest line of many solutions with many tests, and at first the loop after it was blamed. Time in the library goes to the line that called it.
+  - The shares are estimates. Where a program stays in one loop for a few milliseconds, they differ from its own clock by up to 2 points. But the copy slows code with many branches down more than the rest, so 45% of a program's time in `sort` became 61%.
+  - The programs in `bench/` take 1.7 times as long as such a copy. One sample takes about 15 µs, which isn't counted. Keeping the counter in a local variable, which every function hands on when it calls another, made no difference.
+  - For a program that was stopped, only the second half counts, since what comes first isn't what keeps it from ending.
 - **Exceptions.**
   - `exit()`, too much output and too deep a recursion stop a program from outside. A JavaScript error would do that, but WebAssembly runs the program's destructors for one on its way out, and GCC's programs don't. So the engine notes the reason and runs into an `unreachable` instruction of its own, which nothing in the program can catch.
   - If nothing catches an exception, GCC's programs stop at the `throw`. WebAssembly only looks for a `catch` while it leaves each call, so the destructors have run by the time it finds none. `src/workers/exceptions.cpp` then prints what GCC's programs print, and the verdict names the exception.
