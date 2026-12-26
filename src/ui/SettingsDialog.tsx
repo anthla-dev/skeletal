@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { hasFile } from '../core/files';
-import { VIEWS, allEnabled, defaultLayout, sameLayout, type ViewId } from '../core/layout';
+import { DEFAULT_VIEWS, VIEWS, defaultLayout, sameLayout, sameViews, withViews, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
 import { DEFAULT_COMPILE_COMMAND, FONT_SIZE, TAB_SIZES, samePrefs } from '../core/prefs';
 import { CHECKERS, isChecker, settingsAreDefault } from '../core/problem';
@@ -167,7 +167,7 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
 
         <section className="settings-group" aria-labelledby="settings-editor">
           <GroupHead id="settings-editor" title="Editor" isDefault={samePrefs(prefs, DEFAULT_PREFS)} onReset={resetEditor} what="editor settings" />
-          <p className="settings-note">The defaults are VS Code’s, except for the tab size.</p>
+          <p className="settings-note">The defaults are VS Code’s, except for autocomplete, the minimap and the tab size.</p>
           <label className="check">
             <input type="checkbox" checked={prefs.autocomplete}
               onChange={(e) => onPrefsChange({ autocomplete: e.target.checked })} />
@@ -225,10 +225,10 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
         </section>
 
         <section className="settings-group" aria-labelledby="settings-layout">
-          <GroupHead id="settings-layout" title="Panels" isDefault={allEnabled(views) && sameLayout(layout, defaultLayout(window.innerWidth))}
+          <GroupHead id="settings-layout" title="Panels" isDefault={sameViews(views, DEFAULT_VIEWS) && sameLayout(layout, withViews(defaultLayout(window.innerWidth), DEFAULT_VIEWS))}
             onReset={workspace.resetPanels} what="panels and their layout" />
           <p className="settings-note">
-            Turn off the panels you don’t use; the editor always stays.
+            Turn on the panels you use; the editor always stays.
             Drag a panel’s tab to move it between the left, right and bottom, or right-click it. The arrow on each one folds it away.
           </p>
           {VIEWS.map((view) => (

@@ -74,9 +74,22 @@ async function addFile(page: Page, name: string, text: string) {
   await expect(editorTab(page, name)).toHaveAttribute('aria-selected', 'true');
 }
 
-export async function openEditor(page: Page) {
+export async function openStart(page: Page) {
   await page.goto('/');
   await expect(page.locator('.monaco-editor .view-lines').first()).toBeVisible({ timeout: 60_000 });
+}
+
+export async function turnOnPanels(page: Page) {
+  await page.getByRole('button', { name: 'Settings' }).click();
+  for (const name of [/^Explorer/, /^Test cases/, /^Output/]) await page.getByRole('checkbox', { name }).check();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('tab', { name: 'Terminal' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Reset layout' }).click();
+}
+
+export async function openEditor(page: Page) {
+  await openStart(page);
+  await turnOnPanels(page);
 }
 
 export async function openProblem(page: Page, problem: TestProblem) {

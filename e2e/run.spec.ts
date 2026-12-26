@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
-import { openEditor, openProblem, runAll, test, verdicts } from './support';
+import { openEditor, openProblem, runAll, test, turnOnPanels, verdicts } from './support';
 
 const SUM = `#include <bits/stdc++.h>
 using namespace std;
@@ -94,6 +94,7 @@ test('asks before a reload when there is work to lose, and then starts over', as
   });
   await page.reload();
   expect(asked).toEqual(['beforeunload']);
+  await turnOnPanels(page);
   const input = page.getByRole('region', { name: 'Case 1' }).getByRole('textbox').first();
   await expect(input).toHaveValue('');
   await expect(page.locator('.editor .view-lines')).toContainText('return 0;');

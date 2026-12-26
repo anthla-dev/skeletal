@@ -1,6 +1,6 @@
 # Skeletal
 
-A browser IDE for Codeforces-style problems. Write C++ next to your test cases, press **Run**, and get a verdict for each case with its time, its memory and a diff around the first mismatch.
+A browser IDE for Codeforces-style problems. Write C++ next to your test cases, press **Run**, and get a verdict for each case with its time, its memory and a diff around the first mismatch. The page opens with just the editor and the terminal; turn on the test cases in Settings.
 
 **Try it: [skeletal.pages.dev](https://skeletal.pages.dev)**
 

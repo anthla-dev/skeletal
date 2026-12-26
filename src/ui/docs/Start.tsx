@@ -9,7 +9,7 @@ export function Start() {
       <ol className="docs-steps">
         <li><b>Write your solution</b> in <code>{SOURCE}</code>. A new problem opens with a starting template, which you can change in Settings.</li>
         <li>
-          <b>Add the samples.</b> <a href="#import">Import</a> brings them from Codeforces. Or paste one into <b>Input</b> and its answer into <b>Expected output</b>,
+          <b>Add the samples.</b> First turn on <b>Test cases</b> in Settings. <a href="#import">Import</a> brings them from Codeforces. Or paste one into <b>Input</b> and its answer into <b>Expected output</b>,
           and press <b>Add case</b> for the next, up to {LIMITS.maxCases}.
         </li>
         <li><b>Press Run all cases.</b> The first run also downloads the compiler, about 34 MB. Your browser keeps it for next time.</li>
@@ -30,7 +30,7 @@ export function Start() {
 
       <Topic id="keys" title="Keyboard shortcuts" />
       <Table head={['Keys', 'What they do']}>
-        <Row name={<Keys>{`${MOD_KEY} + Enter`}</Keys>}>Run every case</Row>
+        <Row name={<Keys>{`${MOD_KEY} + Enter`}</Keys>}>Run every case, with <b>Test cases</b> turned on in Settings</Row>
         <Row name={<Keys>{`${MOD_KEY} + Shift + Enter`}</Keys>}>Run only the cases that didn’t pass</Row>
         <Row name={<Keys>{`${MOD_KEY} + S`}</Keys>}>Download the code as a .cpp file</Row>
         <Row name={<Keys>{`${MOD_KEY} + Shift + S`}</Keys>}>Download the whole problem</Row>

@@ -54,9 +54,9 @@ export function startPosition(code: string): { line: number; column: number } | 
 }
 
 export const defaultPrefs = (fontSize: number): EditorPrefs => ({
-  autocomplete: true,
+  autocomplete: false,
   autoClose: true,
-  minimap: true,
+  minimap: false,
   squiggles: true,
   clangd: false,
   fontSize,

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_VIEWS, defaultLayout, isVisible, moveView, reveal, sameLayout, setArea, withViews } from './layout';
+import { DEFAULT_VIEWS, defaultLayout, isVisible, moveView, reveal, sameLayout, sameViews, setArea, withViews } from './layout';
 
 const WIDTH = 1280;
+const ALL_VIEWS = { files: true, cases: true, output: true, terminal: true };
 
 describe('layout', () => {
   it('puts test cases on the right, output with the terminal at the bottom, and a folded Explorer on the left', () => {
@@ -31,6 +32,21 @@ describe('layout', () => {
     }
     expect(sameLayout(l, setArea(l, 'left', { open: true }))).toBe(false);
     expect(sameLayout(l, setArea(l, 'right', { size: 539 }))).toBe(false);
+  });
+
+  it('looks the same after a panel is turned on and off again', () => {
+    const start = withViews(defaultLayout(WIDTH), DEFAULT_VIEWS);
+    for (const view of ['files', 'cases', 'output'] as const) {
+      const on = reveal(withViews(start, { ...DEFAULT_VIEWS, [view]: true }), view);
+      expect(sameLayout(on, start)).toBe(false);
+      expect(sameLayout(withViews(on, DEFAULT_VIEWS), start)).toBe(true);
+    }
+  });
+
+  it('starts with only the terminal turned on, and tells whether the same panels are', () => {
+    expect(DEFAULT_VIEWS).toEqual({ files: false, cases: false, output: false, terminal: true });
+    expect(sameViews(DEFAULT_VIEWS, { ...DEFAULT_VIEWS })).toBe(true);
+    expect(sameViews(DEFAULT_VIEWS, ALL_VIEWS)).toBe(false);
   });
 
   it('moves a view to another area, opens it there and selects the next tab where it left', () => {

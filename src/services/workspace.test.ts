@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { caseTab } from '../core/case-text';
 import type { Code } from '../core/includes';
-import { defaultLayout, isVisible, moveView } from '../core/layout';
+import { VIEWS, defaultLayout, isVisible, moveView } from '../core/layout';
 import { defaultTemplate, startPosition } from '../core/prefs';
 import type { CompileResult, RunEvent } from '../core/run';
 import { createWorkspace } from './workspace';
@@ -76,6 +76,13 @@ const compiled = (ok: boolean): RunEvent => ({
 
 const finished: RunEvent = { type: 'finished', summary: { verdict: 'AC', passed: 1, total: 1, maxTimeMs: 1, maxMemoryKb: 1, firstFailed: null } };
 
+function withEveryPanel() {
+  const w = createWorkspace();
+  for (const view of VIEWS) w.setViewEnabled(view, true);
+  w.resetLayout();
+  return w;
+}
+
 beforeEach(() => {
   fake.runs = [];
   fake.downloads = [];
@@ -93,12 +100,28 @@ describe('workspace', () => {
     const w = createWorkspace();
     expect(w.problem.get().source).toBe(defaultTemplate(2));
     expect(w.editor.get().reveal).toEqual(startPosition(defaultTemplate(2)));
+  });
+
+  it('starts with the terminal as the only panel, and shows the others where they belong once they are turned on', () => {
+    const w = createWorkspace();
+    expect(w.views.get()).toEqual({ files: false, cases: false, output: false, terminal: true });
+    expect([w.layout.get().left.views, w.layout.get().right.views, w.layout.get().bottom.views]).toEqual([[], [], ['terminal']]);
+    expect(isVisible(w.layout.get(), 'terminal')).toBe(true);
+    w.runCases('all');
+    expect(fake.runs).toHaveLength(0);
+    for (const view of ['files', 'cases', 'output'] as const) {
+      w.setViewEnabled(view, true);
+      expect(isVisible(w.layout.get(), view)).toBe(true);
+    }
+    expect([w.layout.get().left.views, w.layout.get().right.views, w.layout.get().bottom.views]).toEqual([['files'], ['cases'], ['terminal', 'output']]);
+    w.resetLayout();
     expect(w.layout.get()).toEqual(defaultLayout(WIDTH));
-    expect(w.views.get()).toEqual({ files: true, cases: true, output: true, terminal: true });
+    w.runCases('all');
+    expect(fake.runs).toHaveLength(1);
   });
 
   it('runs the cases, shows Test cases, and shows Output when the build fails', () => {
-    const w = createWorkspace();
+    const w = withEveryPanel();
     w.layout.set({ ...w.layout.get(), right: { ...w.layout.get().right, open: false }, bottom: { ...w.layout.get().bottom, active: 'terminal' } });
     w.runCases('all');
     expect(fake.runs).toHaveLength(1);
@@ -111,7 +134,7 @@ describe('workspace', () => {
   });
 
   it('cancels the old run when a new one starts and ignores its late events', () => {
-    const w = createWorkspace();
+    const w = withEveryPanel();
     w.runCases('all');
     w.runCases('all');
     expect(fake.runs.map((r) => r.cancelled)).toEqual([true, false]);
@@ -125,7 +148,7 @@ describe('workspace', () => {
   });
 
   it('neither runs nor shows a panel that is turned off', () => {
-    const w = createWorkspace();
+    const w = withEveryPanel();
     w.setViewEnabled('cases', false);
     w.runCases('all');
     expect(fake.runs).toHaveLength(0);
@@ -140,7 +163,7 @@ describe('workspace', () => {
   });
 
   it('stops the run when Test cases is turned off, and shows a panel that is turned back on', () => {
-    const w = createWorkspace();
+    const w = withEveryPanel();
     w.runCases('all');
     w.setViewEnabled('output', false);
     w.setViewEnabled('output', true);
@@ -157,20 +180,24 @@ describe('workspace', () => {
     expect(isVisible(w.layout.get(), 'cases')).toBe(true);
   });
 
-  it('resets the layout around the switches, and resets the panels to everything on', () => {
-    const w = createWorkspace();
+  it('resets the layout around the switches, and resets the panels to the ones it starts with, which stops a run', () => {
+    const w = withEveryPanel();
+    const start = createWorkspace();
+    w.runCases('all');
     w.setViewEnabled('terminal', false);
     w.layout.set(moveView(w.layout.get(), 'output', 'left'));
     w.resetLayout();
     expect(w.layout.get().bottom.views).toEqual(['output']);
     expect(w.views.get().terminal).toBe(false);
+    expect(fake.runs[0]!.cancelled).toBe(false);
     w.resetPanels();
-    expect(w.views.get()).toEqual({ files: true, cases: true, output: true, terminal: true });
-    expect(w.layout.get()).toEqual(defaultLayout(WIDTH));
+    expect(fake.runs[0]!.cancelled).toBe(true);
+    expect(w.views.get()).toEqual(start.views.get());
+    expect(w.layout.get()).toEqual(start.layout.get());
   });
 
   it('starts a new problem: stops the run, clears results and tabs, and tells the terminal', () => {
-    const w = createWorkspace();
+    const w = withEveryPanel();
     w.edit({ name: 'Old', source: 'int main() {}\n' });
     w.newFile();
     w.runCases('all');
@@ -186,7 +213,7 @@ describe('workspace', () => {
   });
 
   it('recovers from an error in the page: keeps the work and the settings, and clears what may have caused it', () => {
-    const w = createWorkspace();
+    const w = withEveryPanel();
     w.edit({ source: 'int main() {}', name: 'A. Broken' });
     w.newFile();
     w.updatePrefs({ fontSize: 20 });
@@ -240,7 +267,7 @@ describe('workspace', () => {
   });
 
   it('adds a case and runs one case, or nothing when it is gone', () => {
-    const w = createWorkspace();
+    const w = withEveryPanel();
     const id = w.addCase();
     expect(w.problem.get().tests.map((t) => t.id)).toEqual([w.problem.get().tests[0]!.id, id]);
     w.runCases({ caseId: 'missing' });
@@ -288,7 +315,7 @@ describe('workspace', () => {
   });
 
   it('copies a case’s output into its expected output only once it has run', () => {
-    const w = createWorkspace();
+    const w = withEveryPanel();
     const id = w.problem.get().tests[0]!.id;
     w.copyOutputToExpected(id);
     expect(w.problem.get().tests[0]!.expected).toBe('');
@@ -356,7 +383,7 @@ describe('workspace', () => {
   });
 
   it('brings back the problem before a new one: once, with its tabs and verdicts', () => {
-    const w = createWorkspace();
+    const w = withEveryPanel();
     expect(w.previous.get()).toBeNull();
     w.newProblem();
     expect(w.previous.get()).toBeNull();
@@ -381,7 +408,7 @@ describe('workspace', () => {
   });
 
   it('brings a problem back without verdicts when a run was cut short, and keeps only the last one', () => {
-    const w = createWorkspace();
+    const w = withEveryPanel();
     w.edit({ source: 'first' });
     w.newProblem();
     w.edit({ source: 'second' });
@@ -396,7 +423,7 @@ describe('workspace', () => {
 
   it('imports a problem as a new one, or around the code that is already there', () => {
     const statement = { name: 'A. Sum', timeLimitMs: 1000, memoryLimitMb: 512, checker: null, eps: null, ioFiles: [], samples: [{ input: '1 2', expected: '3' }] };
-    const w = createWorkspace();
+    const w = withEveryPanel();
     expect([w.hasCode(), w.hasDetails()]).toEqual([false, false]);
     expect(w.importProblem(statement)).toEqual([]);
     expect(w.problem.get()).toMatchObject({ name: 'A. Sum', timeLimitMs: 1000, source: defaultTemplate(2), std: 'c++23', tests: [{ input: '1 2', expected: '3' }] });
@@ -434,7 +461,7 @@ describe('workspace', () => {
   });
 
   it('checks the code as it changes, holds off during a run, and keeps marks only for the current code', () => {
-    const w = createWorkspace();
+    const w = withEveryPanel();
     const error = { line: 2, column: 1, severity: 'error' as const, message: 'expected expression' };
     expect(fake.live.calls).toEqual(['enable true']);
     w.edit({ source: 'int x = ;' });
@@ -509,7 +536,7 @@ describe('workspace', () => {
   });
 
   it('runs clangd when it is turned on, and lets it take over the marks once it is ready', async () => {
-    const w = createWorkspace();
+    const w = withEveryPanel();
     const range = { start: { line: 1, character: 4 }, end: { line: 1, character: 6 } };
     expect(fake.clangd).toHaveLength(0);
     expect(await w.language.hover(1, 1)).toBeNull();

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from './command';
 import { SOURCE, fileRoom, isFileName, nameProblem } from './files';
 import { planCompile } from './gpp';
-import { ALL_VIEWS, AREAS, VIEWS, defaultLayout, moveView, reveal, withViews } from './layout';
+import { AREAS, VIEWS, defaultLayout, moveView, reveal, withViews } from './layout';
 import { LIMITS } from './limits';
 import { compileCommand, defaultPrefs } from './prefs';
 import { freshProblem } from './problem';
@@ -83,7 +83,7 @@ describe('fuzz: moving, showing and turning off panels', () => {
     const r = rng(5);
     const pick = <T>(from: readonly T[]) => from[Math.floor(r() * from.length)]!;
     for (let i = 0; i < 2000; i++) {
-      let enabled = ALL_VIEWS;
+      let enabled = { files: true, cases: true, output: true, terminal: true };
       let l = defaultLayout(1280);
       for (let step = 0; step < 12; step++) {
         const view = pick(VIEWS);
