@@ -1,8 +1,7 @@
 import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
-import { withoutReplies } from '../../core/terminal-replies';
 import { MONO_FONT } from '../../services/platform';
-import { Shell } from '../../services/shell';
+import { startShell } from '../../services/shell';
 import type { Workspace } from '../../services/workspace';
 import { cssColor } from './css';
 
@@ -40,7 +39,7 @@ const terminalTheme = () => ({
 let host: HTMLDivElement | null = null;
 let term: Terminal | null = null;
 let fitAddon: FitAddon | null = null;
-let shell: Shell | null = null;
+let shell: ReturnType<typeof startShell> | null = null;
 let starting: Promise<void> | null = null;
 
 export function getHost(): HTMLDivElement {
@@ -105,7 +104,7 @@ export function start(workspace: Workspace): Promise<void> {
     t.open(getHost());
     term = t;
     fit();
-    const s = new Shell({
+    const s = startShell({
       ...workspace.terminal,
       write: (text) => t.write(text),
       cols: () => t.cols,
@@ -116,8 +115,7 @@ export function start(workspace: Workspace): Promise<void> {
     workspace.views.subscribe(() => {
       if (!workspace.views.get().terminal) s.stop();
     });
-    t.onData((data) => s.receive(withoutReplies(data)));
-    s.start();
+    t.onData(s.receive);
   })();
   return starting;
 }

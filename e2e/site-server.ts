@@ -9,6 +9,7 @@ const TYPES: Record<string, string> = {
   '.mjs': 'text/javascript',
   '.css': 'text/css',
   '.ttf': 'font/ttf',
+  '.wasm': 'application/wasm',
 };
 
 const PAGES: Record<string, string> = { '/': '/index.html', '/docs': '/docs.html' };

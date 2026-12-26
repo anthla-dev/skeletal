@@ -1,6 +1,7 @@
+import { maxMemoryBytes, stackMb } from '../engine/limits';
 import EXCEPTION_FLAGS from './exceptions.flags.json';
 import { SOURCE } from './files';
-import { MB, maxMemoryBytes, stackMb } from './limits';
+import { MB } from './limits';
 import { standardLabel, type Standard } from './problem';
 
 export const CLANG = `Clang ${__CLANG_VERSION__.split('.')[0]}`;

@@ -1,36 +1,10 @@
+import type { Outcome, Transcript } from '../engine/contract';
 import { placeOf, type Diagnostic } from './diagnostics';
 import type { TestCase } from './problem';
-import type { Transcript } from './transcript';
 import { isAccepted, type Verdict } from './verdicts';
 
-export interface DiffRow {
-  expectedNo: number | null;
-  expected: string | null;
-  actualNo: number | null;
-  actual: string | null;
-  differs: boolean;
-  anchor: boolean;
-}
-
-export interface DiffWindow {
-  rows: DiffRow[];
-  expectedLines: number;
-  actualLines: number;
-}
-
-export interface CaseResult {
+export interface CaseResult extends Outcome {
   id: string;
-  verdict: Verdict;
-  reason: string;
-  checkMessage?: string | null;
-  timeMs?: number;
-  memoryKb?: number;
-  stdout?: string;
-  stdoutBytes?: number;
-  stdoutTruncated?: boolean;
-  stderr?: string;
-  stderrTruncated?: boolean;
-  diff?: DiffWindow | null;
   transcript?: Transcript | null;
 }
 

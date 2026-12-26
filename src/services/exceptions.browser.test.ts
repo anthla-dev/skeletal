@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseDiagnostics } from '../core/diagnostics';
 import { TOOLS_CACHE } from '../core/kept-files';
 import type { TestCase } from '../core/problem';
 import type { CaseResult, RunEvent } from '../core/run';
 import { checkArgs, clangArgs } from '../core/toolchain';
+import { readLog } from '../engine/code';
 import { check, compile, filesFor } from './compiler';
 import { startRun } from './judge';
 
@@ -101,10 +101,10 @@ describe('programs with exceptions, in this browser', () => {
     const source = '#include <bits/stdc++.h>\nint main() {\n  try { std::stoi("x"); } catch (const std::exception& e) { int unused; }\n  throw y;\n}\n';
     const checked = await check(source, checkArgs('c++20')).result;
     const built = await compile(source, clangArgs(256, 'c++20')).result;
-    const found = parseDiagnostics(checked?.log ?? '');
+    const found = readLog(checked?.log ?? '', []).messages;
     expect(found.map(({ line, severity }) => [line, severity])).toContainEqual([4, 'error']);
     expect(found.filter(({ severity }) => severity === 'error')).toHaveLength(1);
-    expect(parseDiagnostics(built.log)).toEqual(found);
+    expect(readLog(built.log, []).messages).toEqual(found);
   });
 
   it('start early only once the browser has the files that they need', async () => {

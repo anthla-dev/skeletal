@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { CORE_SLOWDOWN, EXPLORER_HOST } from '../../core/explorer';
 import { CLANG } from '../../core/toolchain';
 import { VERDICT_LABELS } from '../../core/verdicts';
+import { CORE_SLOWDOWN, EXPLORER_HOST } from '../../engine/contract';
 import { Table, Topic } from './parts';
 
 function Difference({ what, here, there }: { what: ReactNode; here: ReactNode; there: ReactNode }) {

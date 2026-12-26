@@ -1,21 +1,13 @@
-import type { ObservedRun } from '../core/classify';
-import { closeReader, closeWriter, createPipe, pipeState, stuck } from '../core/pipe';
 import type { ProgramJob, RunJob, RunnerMessage } from '../core/protocol';
 import type { CaseResult } from '../core/run';
-import { createTranscript, readTranscript, type Transcript } from '../core/transcript';
+import type { Transcript } from '../engine/contract';
+import type { Run } from '../engine/judge';
+import { closeReader, closeWriter, createPipe, createTranscript, readTranscript, watchPipes } from '../engine/shared';
 import type { Control } from './control';
+import { engineModule } from './engine';
 import type { Executable } from './executable';
 
-export type ProgramRun = Omit<ObservedRun, 'memoryKb' | 'stderr'> & {
-  memoryBytes: number;
-  stdout: Uint8Array;
-  stderr: Uint8Array;
-  stdoutBytes: number;
-  check: Extract<RunnerMessage, { type: 'result' }>['check'];
-  diff: CaseResult['diff'];
-  stuck: boolean;
-  endedAt: number;
-};
+export type ProgramRun = Run & { diff: CaseResult['diff'] };
 
 interface Program {
   done: Promise<ProgramRun>;
@@ -38,7 +30,7 @@ const blankRun: ProgramRun = {
   stdout: empty, stderr: empty, stdoutBytes: 0, check: null, diff: null, stuck: false, endedAt: 0,
 };
 
-function startProgram(job: RunJob, timing: Timing): Program {
+function startProgram(job: Omit<RunJob, 'engine'>, timing: Timing): Program {
   const w = new Worker(new URL('../workers/run.worker.ts', import.meta.url), { type: 'module' });
   let stop: Program['stop'] = () => {};
   const done = new Promise<ProgramRun>((resolve) => {
@@ -74,7 +66,7 @@ function startProgram(job: RunJob, timing: Timing): Program {
       }
     };
     w.onerror = (e) => finish({ error: e.message || 'the runner worker crashed' });
-    w.postMessage(job);
+    w.postMessage({ ...job, engine: engineModule() } satisfies RunJob);
   });
   return { done, stop: (why) => stop(why) };
 }
@@ -115,14 +107,13 @@ async function interactOnce(control: Control, modules: Interaction<WebAssembly.M
     i.stop(why);
   };
   control.abort = () => stopBoth({ error: 'cancelled' });
-  let before = [pipeState(toInteractor), pipeState(toProgram)] as const;
+  const watched = watchPipes(toInteractor, toProgram);
   const poll = setInterval(() => {
-    const after = [pipeState(toInteractor), pipeState(toProgram)] as const;
-    if (stuck([...before], [...after])) stopBoth({ stuck: true });
-    before = after;
+    if (watched.areStuck()) stopBoth({ stuck: true });
   }, IDLE_POLL_MS);
   const [program, interactor] = await Promise.all([p.done, i.done]);
   clearInterval(poll);
+  watched.stop();
   control.abort = null;
   return { program, interactor, transcript: readTranscript(log) };
 }

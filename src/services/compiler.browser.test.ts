@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseDiagnostics } from '../core/diagnostics';
+import type { Files } from '../core/files';
 import { checkArgs, clangArgs } from '../core/toolchain';
+import { readLog } from '../engine/code';
 import { check, compile } from './compiler';
 
 const BROKEN = `#include <bits/stdc++.h>
@@ -21,13 +22,15 @@ int main() { std::cout << 1 << '\\n'; }`;
 
 const build = (source: string) => compile(source, clangArgs(256, 'c++23')).result;
 
+const messagesOf = (log: string | undefined, files: Files = {}) => readLog(log ?? '', Object.keys(files)).messages;
+
 describe('the compile queue, with the real compiler in this browser', () => {
   it('checks code without building it and finds the same problems a build does', async () => {
     const checked = await check(BROKEN, checkArgs('c++23')).result;
     const built = await build(BROKEN);
     expect(checked?.wasm).toBeNull();
-    expect(parseDiagnostics(checked?.log ?? '')).toEqual(parseDiagnostics(built.log));
-    expect(parseDiagnostics(checked?.log ?? '').map((d) => [d.line, d.severity])).toEqual([[3, 'warning'], [5, 'error']]);
+    expect(messagesOf(checked?.log)).toEqual(messagesOf(built.log));
+    expect(messagesOf(checked?.log).map((d) => [d.line, d.severity])).toEqual([[3, 'warning'], [5, 'error']]);
   });
 
   it('keeps the warnings of code it has already built', async () => {
@@ -35,7 +38,7 @@ describe('the compile queue, with the real compiler in this browser', () => {
     const first = await build(warns);
     const again = await build(warns);
     expect([first.cached, again.cached]).toEqual([false, true]);
-    expect(parseDiagnostics(again.log).map((d) => [d.line, d.severity])).toEqual([[2, 'warning']]);
+    expect(messagesOf(again.log).map((d) => [d.line, d.severity])).toEqual([[2, 'warning']]);
     expect(again.log).toBe(first.log);
   });
 
@@ -57,7 +60,7 @@ describe('the compile queue, with the real compiler in this browser', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     const built = await build(`${OK}\n\n\n`);
     expect(built.ok).toBe(true);
-    expect(parseDiagnostics((await quick.result)?.log ?? '')).toHaveLength(2);
+    expect(messagesOf((await quick.result)?.log)).toHaveLength(2);
   });
 
   describe('with files that the code includes', () => {
@@ -77,15 +80,15 @@ describe('the compile queue, with the real compiler in this browser', () => {
       const files = { 'lib.h': '#pragma once\ninline int one() { int unused; return 1; }\ninline int twice(int x) { return x * y; }\n' };
       const built = await buildWith(files);
       expect(built.ok).toBe(false);
-      const found = parseDiagnostics(built.log, files).map((d) => [d.file, d.line, d.severity]);
+      const found = messagesOf(built.log, files).map((d) => [d.file, d.line, d.severity]);
       expect(found).toEqual([['lib.h', 2, 'warning'], ['lib.h', 3, 'error']]);
       const checked = await check(USES, checkArgs('c++23'), files).result;
-      expect(parseDiagnostics(checked?.log ?? '', files).map((d) => [d.file, d.line, d.severity])).toEqual(found);
+      expect(messagesOf(checked?.log, files).map((d) => [d.file, d.line, d.severity])).toEqual(found);
     });
 
     it('says which file is missing, on the line that includes it', async () => {
       const built = await buildWith({ 'other.h': '' });
-      expect(parseDiagnostics(built.log).map((d) => [d.file, d.line, d.message])).toEqual([[undefined, 2, "'lib.h' file not found"]]);
+      expect(messagesOf(built.log).map((d) => [d.file, d.line, d.message])).toEqual([[undefined, 2, "'lib.h' file not found"]]);
     });
 
     it('can’t be broken by files named like its own', async () => {

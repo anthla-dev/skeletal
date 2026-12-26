@@ -11,7 +11,7 @@
     "isolatedModules": true,
     "noUnusedLocals": true,
     "noUncheckedIndexedAccess": true,
-    "types": ["node"]
+    "types": ["node", "vite/client"]
   },
   "include": ["vite.config.ts", "playwright.config.ts", "scripts/*.ts", "e2e/**/*.ts", "bench/**/*.ts", "parity/**/*.ts"]
 }

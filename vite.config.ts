@@ -7,11 +7,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { bitsetHeader } from './scripts/bitset';
 import { offlineSite } from './scripts/offline';
+import { preloadEngine } from './scripts/preload';
 import { siteHeaders } from './scripts/site-headers';
 import { zstdDecoder } from './scripts/zstd';
 
 const clangVersion = JSON.parse(readFileSync('node_modules/@yowasp/clang/package.json', 'utf8')).version;
+const inNode = { environment: 'node' as const, setupFiles: ['scripts/start-engine.ts'] };
 const inChromium = {
+  setupFiles: ['scripts/start-engine.browser.ts'],
   testTimeout: 180_000,
   fileParallelism: false,
   browser: {
@@ -54,8 +57,8 @@ const headersOnEveryAnswer: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react(), offlineSite(), headersOnEveryAnswer],
-  optimizeDeps: { include: ['react', 'react-dom/client', '@bjorn3/browser_wasi_shim'], rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
+  plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react(), preloadEngine(), offlineSite(), headersOnEveryAnswer],
+  optimizeDeps: { include: ['react', 'react-dom/client'], rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
   define: {
     __CLANG_VERSION__: JSON.stringify(clangVersion),
     __CLANGD_VERSION__: JSON.stringify(clangdVersion),
@@ -73,11 +76,11 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'node', environment: 'node', include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'], exclude: ['src/**/*.browser.test.ts', 'src/**/*.compile.test.ts'] },
+        test: { name: 'node', ...inNode, include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'], exclude: ['src/**/*.browser.test.ts', 'src/**/*.compile.test.ts'] },
       },
       {
         extends: true,
-        test: { name: 'compile', environment: 'node', include: ['src/**/*.compile.test.ts'] },
+        test: { name: 'compile', ...inNode, include: ['src/**/*.compile.test.ts'] },
       },
       {
         extends: true,

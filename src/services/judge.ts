@@ -1,16 +1,14 @@
-import { withoutColors } from '../core/ansi';
-import { classify, slowness } from '../core/classify';
-import { decisionOf } from '../core/decision';
-import { parseDiagnostics } from '../core/diagnostics';
 import { CHECKER, INTERACTOR, SOURCE, fileText } from '../core/files';
-import { tail } from '../core/format';
 import { asFile, judgeFiles } from '../core/judge-files';
-import { LIMITS, MB, clamp, killAfterMs, programMemoryKb, stackMb } from '../core/limits';
+import { LIMITS, clamp } from '../core/limits';
 import type { Problem, TestCase } from '../core/problem';
 import type { ProgramJob } from '../core/protocol';
 import type { CaseResult, RunEvent, RunSummary } from '../core/run';
 import { clangArgs } from '../core/toolchain';
-import { isAccepted, isFailure, overallVerdict, type Verdict } from '../core/verdicts';
+import { isAccepted, isFailure, overallVerdict } from '../core/verdicts';
+import { readLog } from '../engine/code';
+import { judgeRun, judgeTooBig } from '../engine/judge';
+import { killAfterMs } from '../engine/limits';
 import { compile, compileFile } from './compiler';
 import { Stopped, cancel, newControl, type Control } from './control';
 import { load, type Executable } from './executable';
@@ -23,7 +21,6 @@ export interface RunHandle {
 }
 
 const SEND_STDOUT = 256 * 1024;
-const JUDGE_MESSAGE_CHARS = 2000;
 const COMPILE_LOG_CHARS = 256 * 1024;
 const PRIME_MS = 100;
 const SETTLE_MS = 150;
@@ -73,90 +70,29 @@ function loadWarm(control: Control, key: string | null, wasm: Uint8Array, reques
   return load(wasm, (bytes, deepJob) => warmUp(control, key && `${key} ${deepJob ? 'deep' : 'plain'}`, bytes, deepJob ?? caseJob(request, first), killAfterMs(request.timeLimitMs)));
 }
 
-interface Judged {
-  verdict: Verdict;
-  reason: string;
-  checkMessage: string | null;
-  diff: CaseResult['diff'];
-}
-
-const judged = (verdict: Verdict, reason: string, checkMessage: string | null = null): Judged => ({ verdict, reason, checkMessage, diff: null });
-
-const accepted = (slow: string | null, message: string | null) => (slow ? judged('SLOW', slow, message) : judged('AC', '', message));
-
-function checkedVerdict(raw: ProgramRun, failed: ReturnType<typeof classify>, slow: string | null, test: TestCase): Judged {
-  if (failed) return judged(failed.verdict, failed.reason);
-  if (test.expected === null) return judged('RAN', `no expected output to compare against${slow ? `; ${slow}` : ''}`);
-  if (!raw.check) return judged('IE', 'the output was not compared');
-  return raw.check.ok ? accepted(slow, raw.check.message) : { ...judged('WA', '', raw.check.message), diff: raw.diff };
-}
-
-export function judgeVerdict(name: 'interactor' | 'checker', judge: ProgramRun, slow: string | null): Judged {
-  const said = new TextDecoder().decode(name === 'checker' && !judge.stderr.length ? judge.stdout : judge.stderr);
-  const message = withoutColors(said).trim().slice(0, JUDGE_MESSAGE_CHARS) || null;
-  if (judge.error === 'cancelled') return judged('SKIP', 'cancelled');
-  if (judge.error) return judged('IE', `the ${name} failed: ${judge.error}`, message);
-  if (judge.timedOut) return judged('IE', `the ${name} ran past the time limit`, message);
-  if (judge.trap) return judged('IE', `the ${name} crashed: ${judge.trap.message}`, message);
-  switch (decisionOf(judge.exit)) {
-    case 'accepted': return accepted(slow, message);
-    case 'rejected': return judged('WA', `the ${name} rejected the answer (exit code ${judge.exit})`, message);
-    case 'partial': return judged('WA', `the ${name} gave the answer only a part of the points (exit code ${judge.exit})`, message);
-    case 'failed': return judged('IE', `the ${name} exited with code ${judge.exit}`, message);
-  }
-}
-
-function interactiveVerdict(raw: ProgramRun, judge: ProgramRun, failed: ReturnType<typeof classify>, slow: string | null): Judged {
-  if (raw.stuck || judge.stuck) {
-    return judged('ILE', 'your program and the interactor were both waiting for the other; flush after each line you print (endl or fflush(stdout))');
-  }
-  const verdict = judgeVerdict('interactor', judge, slow);
-  const cameFirst = verdict.verdict === 'WA' && judge.endedAt <= raw.endedAt;
-  return failed && !cameFirst ? judged(failed.verdict, failed.reason) : verdict;
-}
-
 interface Helpers {
   interactor: Executable | null;
   checker: Executable | null;
 }
 
 async function judgeCase(control: Control, program: Executable, { interactor, checker }: Helpers, request: RunRequest, test: TestCase): Promise<CaseResult> {
-  const { program: raw, interactor: judge, transcript } = interactor
+  const { program: ran, interactor: helper, transcript } = interactor
     ? await interact(control, { program, interactor }, helperJob(request), judgeFiles(test), caseTiming(request))
     : { program: await run(control, program, caseJob(request, test), caseTiming(request)), interactor: null, transcript: null };
-  const decoder = new TextDecoder();
-  const stdout = decoder.decode(raw.stdout.subarray(0, SEND_STDOUT));
-  const stderr = decoder.decode(raw.stderr);
-  const memoryKb = programMemoryKb(raw.memoryBytes, request.memoryLimitMb);
-  const failed = classify({ ...raw, memoryKb, stderr }, request.timeLimitMs, request.memoryLimitMb);
-  const slow = slowness(raw.wallMs, request.timeLimitMs, request.checker);
-  const { verdict, reason, checkMessage, diff } = judge ? interactiveVerdict(raw, judge, failed, slow)
-    : checker && !failed ? judgeVerdict('checker', await runChecker(control, checker, request, test, raw.stdout), slow)
-      : checkedVerdict(raw, failed, slow, test);
-  const [shownStderr, stderrTruncated] = tail(stderr, LIMITS.shownStderrChars);
-  return {
-    id: test.id,
-    verdict,
-    reason,
-    checkMessage,
-    timeMs: raw.wallMs,
-    memoryKb,
-    stdout: stdout.slice(0, LIMITS.shownStdoutChars),
-    stdoutBytes: raw.stdoutBytes,
-    stdoutTruncated: stdout.length > LIMITS.shownStdoutChars || raw.stdout.length < raw.stdoutBytes,
-    stderr: shownStderr,
-    stderrTruncated,
-    diff,
-    transcript,
-  };
+  const rules = { timeLimitMs: request.timeLimitMs, memoryLimitMb: request.memoryLimitMb, checker: request.checker, hasExpected: test.expected !== null };
+  const shown = { ...ran, stdout: ran.stdout.subarray(0, SEND_STDOUT) };
+  let outcome = judgeRun(rules, shown, helper);
+  if (!outcome && checker) outcome = judgeRun(rules, shown, await runChecker(control, checker, request, test, ran.stdout));
+  if (!outcome) throw new Error('the checker did not decide');
+  return { id: test.id, ...outcome, diff: outcome.verdict === 'WA' ? ran.diff : null, transcript };
 }
 
 type HelperRequest = Pick<Problem, 'std' | 'source' | 'files' | 'memoryLimitMb' | 'checker'>;
 
-export async function askChecker(control: Control, problem: Problem, test: TestCase, output: string, slow: string | null): Promise<Judged> {
+export async function askChecker(control: Control, problem: Problem, test: TestCase, output: string): Promise<ProgramRun> {
   const { checker } = await compileHelpers(control, problem);
   if (!checker) throw new Error('the problem has no checker');
-  return judgeVerdict('checker', await runChecker(control, checker, problem, test, asFile(output)), slow);
+  return runChecker(control, checker, problem, test, asFile(output));
 }
 
 async function compileHelpers(control: Control, request: HelperRequest): Promise<Helpers> {
@@ -198,7 +134,8 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
     control.abort = null;
     if (control.cancelled) throw new Stopped();
     const output = compiled.log.slice(0, COMPILE_LOG_CHARS);
-    const tooBig = !compiled.ok && /maximum memory too small, (\d+) bytes needed/.exec(output);
+    const { messages, memoryNeeded } = readLog(output, Object.keys(request.files));
+    const tooBig = compiled.ok || memoryNeeded === null ? null : judgeTooBig(memoryNeeded, request.memoryLimitMb);
     emit({
       type: 'compiled',
       result: {
@@ -207,15 +144,13 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
         timeMs: compiled.ms,
         output,
         reason: tooBig ? null : compiled.reason,
-        diagnostics: parseDiagnostics(output, request.files),
+        diagnostics: messages,
       },
     });
     if (tooBig) {
-      const needMb = Math.ceil(Number(tooBig[1]) / MB) - stackMb(request.memoryLimitMb);
-      const reason = `global and static data need about ${needMb} MB, more than the ${request.memoryLimitMb} MB limit (large global arrays)`;
       for (const test of request.tests) {
         emit({ type: 'caseStarted', id: test.id });
-        record({ id: test.id, verdict: 'MLE', reason, timeMs: 0, memoryKb: needMb * 1024 });
+        record({ id: test.id, ...tooBig });
       }
       return finish();
     }

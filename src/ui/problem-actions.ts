@@ -1,6 +1,6 @@
-import { IMPORT_HASH, readImportHash } from '../core/import-link';
 import { PROBLEM_FILE_ENDING } from '../core/problem-file';
-import type { Statement } from '../core/statement';
+import { IMPORT_HASH, type Statement } from '../engine/contract';
+import { readLink } from '../engine/statement';
 import { pickFile } from '../services/pick-file';
 import type { Workspace } from '../services/workspace';
 
@@ -20,7 +20,7 @@ export const importProblem = (workspace: Workspace, statement: Statement, keepCo
 
 export function importFromAddress(workspace: Workspace) {
   if (!location.hash.startsWith(IMPORT_HASH)) return;
-  const statement = readImportHash(location.hash);
+  const statement = readLink(location.hash);
   history.replaceState(null, '', location.pathname + location.search);
   const message = statement ? bring(workspace, statement) : UNREADABLE_LINK;
   setTimeout(() => say(message), DRAWN_MS);

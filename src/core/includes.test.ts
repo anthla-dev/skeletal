@@ -1,31 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { codeOf, includedFiles, includesPbds, needsTestlib, sameCode, sameFiles } from './includes';
+import type { Files } from './files';
+import { codeOf, readCode, sameCode, sameFiles } from './includes';
 import { freshProblem } from './problem';
 
 describe('the files a program includes', () => {
+  const included = (source: string, files: Files) => readCode(source, files).files;
+
   it('are found through other files too, and nothing else is', () => {
     const files = { 'a.h': '#include "b.h"\n#include <vector>\n', 'b.h': '  #  include "./a.h"\n', 'c.h': '', in1: '#include "c.h"' };
-    expect(includedFiles('#include "a.h"\n#include "missing.h"\n// #include "c.h"\n', files)).toEqual({ 'a.h': files['a.h'], 'b.h': files['b.h'] });
-    expect(includedFiles('int main() {}', files)).toEqual({});
+    expect(included('#include "a.h"\n#include "missing.h"\n// #include "c.h"\n', files)).toEqual({ 'a.h': files['a.h'], 'b.h': files['b.h'] });
+    expect(included('int main() {}', files)).toEqual({});
   });
 
   it('never include a name that only objects have', () => {
-    expect(includedFiles('#include "constructor"\n#include "toString"\n', {})).toEqual({});
+    expect(included('#include "constructor"\n#include "toString"\n', {})).toEqual({});
   });
 
-  it('can call for pb_ds, in any of them', () => {
-    expect(includesPbds('#include <bits/stdc++.h>\n#include <ext/pb_ds/assoc_container.hpp>\n', {})).toBe(true);
-    expect(includesPbds('  # include <bits/extc++.h>\n', {})).toBe(true);
-    expect(includesPbds('#include "tree.h"\n', { 'tree.h': '#include <ext/pb_ds/tree_policy.hpp>\n' })).toBe(true);
-    expect(includesPbds('// #include <ext/pb_ds/tree_policy.hpp>\n#include <ext/rope>\n', {})).toBe(false);
-  });
-
-  it('can call for testlib.h, in any of them, unless the problem has its own', () => {
-    expect(needsTestlib('#include "testlib.h"\n', {})).toBe(true);
-    expect(needsTestlib('  # include <testlib.h>\n', {})).toBe(true);
-    expect(needsTestlib('#include "a.h"\n', { 'a.h': '#include "./testlib.h"\n' })).toBe(true);
-    expect(needsTestlib('#include "testlib.h"\n', { 'testlib.h': '' })).toBe(false);
-    expect(needsTestlib('// #include "testlib.h"\n#include "mytestlib.h"\n', {})).toBe(false);
+  it('count as part of the code, wherever something is used', () => {
+    const files = { 'a.h': '#include "tree.h"\nvoid f() { throw 1; }\n', 'tree.h': '#include <ext/pb_ds/tree_policy.hpp>\n', 'other.h': '#include "testlib.h"\n' };
+    expect(readCode('#include <bits/stdc++.h>\n#include "a.h"\n', files)).toMatchObject({
+      usesExceptions: true, usesPbDs: true, usesTestlib: false, startsWithStandardHeaders: true,
+    });
+    expect(readCode('#include "other.h"\n#include <bits/stdc++.h>\n', files)).toMatchObject({
+      usesExceptions: false, usesPbDs: false, usesTestlib: true, startsWithStandardHeaders: false,
+    });
   });
 
   it('are the same only with the same names and text, in any order', () => {

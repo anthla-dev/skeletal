@@ -6,10 +6,12 @@ import { LIMITS } from '../../core/limits';
 import { compileCommand, defaultPrefs } from '../../core/prefs';
 import { CHECKERS } from '../../core/problem';
 import { VERDICT_LABELS } from '../../core/verdicts';
+import { judgeAnswer } from '../../engine/judge';
 import { PAUSE_MS } from '../../services/live-check';
 import { DocsPage } from './DocsPage';
 import { REPOSITORY } from './repository';
 import { TIMINGS, ratio } from './timings';
+import { WRONG_ANSWER } from './Verdicts';
 
 const REPOSITORY_FILES = Object.keys(import.meta.glob(['/*.md', '/docs/*.md', '/bench/programs/*']));
 
@@ -56,6 +58,13 @@ describe('the documentation page', () => {
   it('charts every program in the benchmark, each within the time allowance', () => {
     expect(TIMINGS.map(({ program }) => program).sort()).toEqual(CORPUS.map(({ name }) => name).sort());
     expect(TIMINGS.filter((timing) => ratio(timing) > LIMITS.timeAllowance)).toEqual([]);
+  });
+
+  it('shows a wrong answer just as Skeletal would', () => {
+    const { expected, printed, checkMessage, diff } = WRONG_ANSWER;
+    const answer = JSON.stringify({ code: 0, didExecute: true, stdout: printed.trimEnd().split('\n').map((text) => ({ text })) });
+    const opinion = judgeAnswer({ timeLimitMs: 2000, checker: 'tokens', eps: 0, expected }, 200, answer, null);
+    expect(opinion).toMatchObject({ outcome: { verdict: 'WA', checkMessage, diff } });
   });
 
   it('says how long the editor waits before it checks the code', () => {

@@ -1,27 +1,25 @@
-import { ConsoleStdout, File, OpenFile, WASI } from '@bjorn3/browser_wasi_shim';
 import { describe, expect, it } from 'vitest';
-import { HOPS, deepen, entryOf } from './deepen';
-import { addStackCheck } from './stackcheck';
-import { buildProgram as build } from './toolchain.test-support';
+import { buildProgram as build } from '../core/toolchain.test-support';
+import { setupFor } from '../workers/program.test-support';
+import { checkStack, deepen } from './code';
+import { ENTER, HOPS } from './contract';
+import { attach, endProgram, openProgram, programStdout, systemCalls } from './program';
 
 type Call = (...args: unknown[]) => unknown;
 
 async function run(wasm: Uint8Array, input: string) {
-  let stdout = '';
   let hops = 0;
-  const runtime = new WASI([], [], [
-    new OpenFile(new File(new TextEncoder().encode(input))),
-    new ConsoleStdout((b) => { stdout += new TextDecoder().decode(b); }),
-    new ConsoleStdout(() => {}),
-  ]);
   const module = await WebAssembly.compile(wasm as BufferSource);
   const deep = Object.fromEntries(WebAssembly.Module.imports(module).filter((i) => i.module === HOPS).map(({ name }) => [name, (...args: unknown[]) => {
     hops++;
-    return (instance.exports[entryOf(name)] as Call)(...args);
+    return (instance.exports[`${ENTER}${name}`] as Call)(...args);
   }]));
-  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: runtime.wasiImport as never, [HOPS]: deep });
-  const exit = runtime.start(instance as never);
-  return { stdout, exit, hops, entries: Object.keys(deep).length };
+  openProgram(setupFor(input));
+  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: systemCalls(), [HOPS]: deep });
+  attach(instance.exports.memory as WebAssembly.Memory);
+  expect(instance.exports._start).toThrow('unreachable');
+  const { exit, trap } = endProgram({ message: 'unreachable', overflowed: false, exception: false });
+  return { stdout: new TextDecoder().decode(programStdout()), exit, trap, hops, entries: Object.keys(deep).length };
 }
 
 const EVERY_KIND = `#include <bits/stdc++.h>
@@ -71,11 +69,11 @@ describe('deep recursion', () => {
   });
 
   it('runs every kind of recursion the same when it continues on another stack', async () => {
-    const plain = addStackCheck(await build(EVERY_KIND))!;
+    const plain = checkStack(await build(EVERY_KIND))!;
     const few = await run(plain, '300\n');
     const deep = deepen(plain, 4000)!;
     const same = await run(deep, '300\n');
-    expect({ stdout: same.stdout, exit: same.exit }).toEqual({ stdout: few.stdout, exit: 3 });
+    expect({ stdout: same.stdout, exit: same.exit, trap: same.trap }).toEqual({ stdout: few.stdout, exit: 3, trap: null });
     expect(same.hops).toBeGreaterThan(50);
     expect(few.hops).toBe(0);
   }, 120_000);

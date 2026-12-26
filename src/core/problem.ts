@@ -1,9 +1,9 @@
+import type { Checker, Standard } from '../engine/contract';
 import { caseOf } from './case-text';
 import { SOURCE, fileRoom, fileText, hasFile, nameProblem, type Files } from './files';
 import { LIMITS } from './limits';
 
-export type Standard = 'c++20' | 'c++23';
-export type Checker = 'tokens' | 'tokens_ci' | 'float' | 'lines' | 'exact' | 'custom' | 'interactive';
+export type { Checker, Standard };
 
 export const STANDARDS: readonly { id: Standard; label: string }[] = [
   { id: 'c++23', label: 'C++23' },

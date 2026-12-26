@@ -1,6 +1,7 @@
-import { parseDiagnostics, type Diagnostic } from '../core/diagnostics';
+import type { Diagnostic } from '../core/diagnostics';
 import { sameCode, type Code } from '../core/includes';
 import { checkArgs } from '../core/toolchain';
+import { readLog } from '../engine/code';
 import { check } from './compiler';
 
 interface Checked extends Code {
@@ -37,7 +38,7 @@ export function createLiveCheck(report: (checked: Checked) => void) {
       if (result) {
         lastMs = result.ms;
         done = target;
-        if (!result.reason && sameCode(target, wanted)) report({ ...target, diagnostics: parseDiagnostics(result.log, target.files) });
+        if (!result.reason && sameCode(target, wanted)) report({ ...target, diagnostics: readLog(result.log, Object.keys(target.files)).messages });
       }
       schedule();
     });

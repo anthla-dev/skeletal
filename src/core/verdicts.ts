@@ -1,4 +1,6 @@
-export type Verdict = 'AC' | 'SLOW' | 'WA' | 'TLE' | 'ILE' | 'MLE' | 'OLE' | 'RE' | 'CE' | 'RAN' | 'IE' | 'SKIP';
+import type { Verdict } from '../engine/contract';
+
+export type { Verdict };
 
 export const VERDICT_LABELS: Record<Verdict, string> = {
   AC: 'Accepted',

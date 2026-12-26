@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parse } from './command';
 import { SOURCE, fileRoom, isFileName, nameProblem } from './files';
-import { planCompile } from './gpp';
 import { AREAS, VIEWS, defaultLayout, moveView, reveal, withViews } from './layout';
 import { LIMITS } from './limits';
 import { compileCommand, defaultPrefs } from './prefs';
 import { freshProblem } from './problem';
-import { enclosingScopes } from './symbols';
 import { visibleTabs } from './tabs';
 
 function rng(seed: number) {
@@ -25,35 +22,6 @@ function randomText(r: () => number, max = 60) {
   for (let i = 0; i < n; i++) s += ALPHABET[Math.floor(r() * ALPHABET.length)];
   return s;
 }
-
-describe('fuzz: the command line parser', () => {
-  it('never throws and only ever names real file names for redirects', () => {
-    const r = rng(1);
-    for (let i = 0; i < 20000; i++) {
-      const out = parse(randomText(r));
-      if ('error' in out) continue;
-      for (const step of out) {
-        expect(step.command.argv.length).toBeGreaterThan(0);
-        if (step.command.stdout) expect(typeof step.command.stdout.file).toBe('string');
-      }
-    }
-  });
-});
-
-describe('fuzz: g++ flags', () => {
-  it('never throws, never writes over a source, and passes every other argument on', () => {
-    const r = rng(2);
-    for (let i = 0; i < 20000; i++) {
-      const argv = Array.from({ length: Math.floor(r() * 8) }, () => ALPHABET[Math.floor(r() * ALPHABET.length)]!);
-      const plan = planCompile('g++', argv, ['brute.cpp', 'in1']);
-      if ('error' in plan) continue;
-      expect([SOURCE, 'brute.cpp']).toContain(plan.source);
-      expect([SOURCE, 'brute.cpp']).not.toContain(plan.output);
-      expect(isFileName(plan.output)).toBe(true);
-      expect(plan.args.every((a) => argv.includes(a))).toBe(true);
-    }
-  });
-});
 
 describe('size limits', () => {
   it('gives a file only the room the others leave', () => {
@@ -107,35 +75,5 @@ describe('fuzz: the compile command', () => {
   it('is always one line, with nothing the terminal would take for a key', () => {
     const r = rng(11);
     for (let i = 0; i < 20000; i++) expect(compileCommand({ ...defaultPrefs(14), compileCommand: randomText(r) })).toMatch(/^\P{Cc}+$/u);
-  });
-});
-
-describe('stress: breadcrumbs on hostile code', () => {
-  const time = (fn: () => void) => {
-    const t0 = performance.now();
-    fn();
-    return performance.now() - t0;
-  };
-
-  it('never throws on random code at random cursor positions', () => {
-    const r = rng(6);
-    for (let i = 0; i < 5000; i++) {
-      const src = randomText(r, 200);
-      expect(() => enclosingScopes(src, Math.floor(r() * (src.length + 2)))).not.toThrow();
-    }
-  });
-
-  it.each([
-    ['many unclosed calls', 'void f() {\n' + 'g('.repeat(100_000)],
-    ['one long signature', 'int ' + 'a,'.repeat(100_000) + ') {'],
-    ['parentheses then a brace', '('.repeat(50_000) + ')'.repeat(50_000) + ' {'],
-    ['spaces and colons', 'x' + ' :: x'.repeat(50_000) + '() {'],
-    ['deep nesting', '{'.repeat(200_000)],
-    ['a long string', 'int main() { auto s = "' + 'a'.repeat(1_000_000) + '"; '],
-    ['calls that never match a signature', 'a('.repeat(50_000) + ')x {'],
-    ['a signature with many closing parentheses', 'f(' + ')'.repeat(100_000) + 'x {'],
-    ['struct words everywhere', 'struct a '.repeat(50_000) + '( {'],
-  ])('stays fast on %s', (_name, src) => {
-    expect(time(() => enclosingScopes(src, src.length))).toBeLessThan(500);
   });
 });
