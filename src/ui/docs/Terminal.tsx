@@ -61,7 +61,7 @@ export function Terminal() {
       <ul>
         <li>The default flags are for finding mistakes, not for speed. Typical programs took about 4 times as long as with <code>-O2</code> alone, and one took 135 times as long. Use small inputs here, and <b>Run</b> for big ones.</li>
         <li>They also use more stack. With 8 MB of it, a DFS overflowed at about 11,000 calls, which Codeforces allows.</li>
-        <li>A program is stopped after 20 seconds or 32 KB of output. Those are Compiler Explorer’s limits.</li>
+        <li>A program is stopped after 20 seconds, 32 KB of output or 200 MB of memory. It gets half a processor core, so it can take twice as long as on a whole one. Those are Compiler Explorer’s limits.</li>
         <li>The program can’t wait for more input while it runs, so interactive problems don’t work here.</li>
       </ul>
     </>

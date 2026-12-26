@@ -135,6 +135,11 @@ Shared memory needs the cross-origin isolation headers in `public/_headers`. cla
 
 `services/gcc-check.ts` sends one case to Compiler Explorer, to GCC 13.2 for C++20 or 14.2 for C++23 (`CODEFORCES_GCC` in `core/explorer.ts`), and compares the output here with the same functions as **Run**. A custom checker also runs here. When Codeforces updates its compilers, change the ids there and the table in the documentation, and record the programs in `parity/` again.
 
+Compiler Explorer gives a program less than Codeforces does. The limits are in `etc/nsjail/user-execution.cfg` in its repository, so look there again if a verdict seems wrong.
+
+- **Half a processor core**, as 500 ms in every second. A program that needs 1.9 s of a whole core takes about 3.1 s there, and none takes over twice its time (`CORE_SLOWDOWN` in `core/explorer.ts`). Only past that is the time limit surely exceeded. Up to there, a right answer is accepted, but slow.
+- **200 MiB of memory**, less than the 256 MB of many problems. A program that needs more is killed, which is exit code 137 (`KILLED`). That doesn't show that it breaks the problem's own limit, so it gets no verdict.
+
 An answer belongs to the code, the case and the settings it was made with. `isCurrent` decides that whenever the problem changes: an answer about something else goes away, and a request on its way is cancelled.
 
 ## The terminal

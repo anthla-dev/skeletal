@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { EXPLORER_HOST } from '../../core/explorer';
+import { CORE_SLOWDOWN, EXPLORER_HOST } from '../../core/explorer';
 import { CLANG } from '../../core/toolchain';
+import { VERDICT_LABELS } from '../../core/verdicts';
 import { Table, Topic } from './parts';
 
 function Difference({ what, here, there }: { what: ReactNode; here: ReactNode; there: ReactNode }) {
@@ -40,8 +41,11 @@ export function Codeforces() {
 
       <Topic id="gcc" title="Check with GCC" />
       <p>
-        Press <b>Check with GCC</b> below a case to see what the version on Codeforces makes of it. It gets the same verdicts as <b>Run</b>, except that the time is of native code, so it has to stay within the limit itself.
-        Your code and the case’s input go to <a href={`https://${EXPLORER_HOST}`}>Compiler Explorer</a> for that, which runs them on Linux. It keeps 32 KB of output, so a case that prints more gets no verdict. It doesn’t say how much memory a program took, and it can’t run interactive problems.
+        Press <b>Check with GCC</b> below a case to see what the version on Codeforces makes of it. It gets the same verdicts as <b>Run</b>, except that the time is of native code on half a processor core.
+        So Skeletal says <b>{VERDICT_LABELS.TLE}</b> only past {CORE_SLOWDOWN} times the limit, and <b>{VERDICT_LABELS.SLOW}</b> between the limit and that.
+      </p>
+      <p>
+        Your code and the case’s input go to <a href={`https://${EXPLORER_HOST}`}>Compiler Explorer</a> for that, which runs them on Linux. It keeps 32 KB of output and gives a program 200 MB of memory, so a case that needs more of either gets no verdict. It doesn’t say how much memory a program took, and it can’t run interactive problems.
       </p>
 
       <Topic id="others" title="Other languages and submitting" />

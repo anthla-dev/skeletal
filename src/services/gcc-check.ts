@@ -1,7 +1,7 @@
 import { withoutColors } from '../core/ansi';
 import { check } from '../core/checkers';
 import { diffWindow } from '../core/diff';
-import { CODEFORCES_GCC, EXPLORER_HOST, OUTPUT_CUT, runRequest, signalMessage, type Answer } from '../core/explorer';
+import { CODEFORCES_GCC, CORE_SLOWDOWN, EXPLORER_HOST, KILLED, MEMORY_CUT, OUTPUT_CUT, runRequest, signalMessage, type Answer } from '../core/explorer';
 import { SOURCE } from '../core/files';
 import { formatTime, tail } from '../core/format';
 import { codeOf } from '../core/includes';
@@ -45,12 +45,15 @@ async function judgeAnswer(control: Control, problem: Problem, test: TestCase, a
   };
   if (answer.truncated) return verdict('IE', OUTPUT_CUT, printed);
   if (answer.timedOut) return verdict('TLE', `${EXPLORER_HOST} stopped the program because it took too long`, printed);
+  if (code === KILLED) return verdict('IE', MEMORY_CUT, printed);
   if (code !== 0) return verdict('RE', signalMessage(code) ?? `exit code ${code}`, printed);
-  if (ms !== null && ms > problem.timeLimitMs) return verdict('TLE', `took ${formatTime(ms)} there, over the time limit of ${formatTime(problem.timeLimitMs)}`, printed);
-  if (problem.checker === 'custom') return { ...await askChecker(control, problem, test, stdout), id: test.id, ...printed };
-  if (!test.expected?.trim()) return verdict('RAN', 'no expected output to compare against', printed);
+  const took = ms ?? 0;
+  if (took > CORE_SLOWDOWN * problem.timeLimitMs) return verdict('TLE', `took ${formatTime(took)} there, over ${CORE_SLOWDOWN} times the time limit of ${formatTime(problem.timeLimitMs)}`, printed);
+  const slow = took > problem.timeLimitMs ? `took ${formatTime(took)} there, over the time limit of ${formatTime(problem.timeLimitMs)}; programs get half a processor core there, so it may still be fast enough` : null;
+  if (problem.checker === 'custom') return { ...await askChecker(control, problem, test, stdout, slow), id: test.id, ...printed };
+  if (!test.expected?.trim()) return verdict('RAN', `no expected output to compare against${slow ? `; ${slow}` : ''}`, printed);
   const { ok, message, expectedLine, actualLine } = check(problem.checker, test.expected, stdout, problem.eps);
-  if (ok) return verdict('AC', '', { ...printed, checkMessage: message });
+  if (ok) return verdict(slow ? 'SLOW' : 'AC', slow ?? '', { ...printed, checkMessage: message });
   return verdict('WA', '', { ...printed, checkMessage: message, diff: diffWindow(test.expected, stdout, expectedLine, actualLine) });
 }
 
