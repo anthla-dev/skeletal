@@ -1,5 +1,5 @@
+import EXCEPTION_FLAGS from '../../cpp/exceptions.flags.json';
 import { maxMemoryBytes, stackMb } from '../engine/limits';
-import EXCEPTION_FLAGS from './exceptions.flags.json';
 import { SOURCE } from './files';
 import { MB } from './limits';
 import { standardLabel, type Standard } from './problem';

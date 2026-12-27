@@ -1,4 +1,4 @@
-import STDCXX_H from './stdc++.h?raw';
+import STDCXX_H from '../../cpp/stdc++.h?raw';
 import { fileText, hasFile, type Files } from '../core/files';
 import { CLANGD_DIR, frameReader, isHeader, type LspMessage } from '../core/lsp';
 import type { ClangdMessage, ClangdRequest } from '../core/protocol';

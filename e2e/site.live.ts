@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { expect } from '@playwright/test';
-import { siteHeaders } from '../scripts/site-headers';
-import { openEditor, openProblem, runAll, test, verdicts } from './support';
+import { openEditor, openProblem, runAll, siteHeaders, test, verdicts } from './support';
 
 const PROPAGATION_MS = 240_000;
 

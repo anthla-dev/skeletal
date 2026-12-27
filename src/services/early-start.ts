@@ -1,6 +1,6 @@
 import { SOURCE } from '../core/files';
 import { codeOf } from '../core/includes';
-import { TOOLS_CACHE } from '../core/kept-files';
+import { TOOLS_CACHE } from '../engine/contract';
 import type { Problem } from '../core/problem';
 import { clangArgs } from '../core/toolchain';
 import { compile, filesFor, isLoaded } from './compiler';

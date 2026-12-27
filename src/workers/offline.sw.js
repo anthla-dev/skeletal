@@ -1,27 +1,10 @@
-declare const SITE: { version: string; files: string[]; tools: string[]; toolsCache: string };
-
-interface Lifecycle extends Event {
-  waitUntil: (work: Promise<unknown>) => void;
-}
-
-interface Fetching extends Lifecycle {
-  request: Request;
-  respondWith: (response: Promise<Response>) => void;
-}
-
-interface Scope {
-  clients: { claim: () => Promise<void> };
-  addEventListener: ((type: 'install' | 'activate', listener: (e: Lifecycle) => void) => void) & ((type: 'fetch', listener: (e: Fetching) => void) => void);
-}
-
-const sw = self as unknown as Scope;
 const SITE_CACHES = 'skeletal-site-';
 const SITE_CACHE = SITE_CACHES + SITE.version;
 const PAGES = ['/', '/docs'];
 const ASSET = /\/assets\/[\w.-]+/g;
 const PATIENCE_MS = 3000;
 
-const kept = (path: string) => caches.match(path, { cacheName: SITE_CACHE });
+const kept = (path) => caches.match(path, { cacheName: SITE_CACHE });
 
 async function keepSite() {
   const cache = await caches.open(SITE_CACHE);
@@ -45,24 +28,24 @@ async function dropOldFiles() {
 
 async function takeOver() {
   await dropOldFiles();
-  await sw.clients.claim();
+  await self.clients.claim();
 }
 
-async function openPage(request: Request, page: string): Promise<Response> {
+async function openPage(request, page) {
   const fresh = fetch(request);
   const answer = await Promise.race([
     fresh.catch(() => null),
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), PATIENCE_MS)),
+    new Promise((resolve) => setTimeout(() => resolve(null), PATIENCE_MS)),
   ]);
   if (answer && answer.status < 500) return answer;
   return (await kept(page)) ?? fresh;
 }
 
-const openFile = async (request: Request, path: string) => (await kept(path)) ?? fetch(request);
+const openFile = async (request, path) => (await kept(path)) ?? fetch(request);
 
-sw.addEventListener('install', (e) => e.waitUntil(keepSite()));
-sw.addEventListener('activate', (e) => e.waitUntil(takeOver()));
-sw.addEventListener('fetch', (e) => {
+self.addEventListener('install', (e) => e.waitUntil(keepSite()));
+self.addEventListener('activate', (e) => e.waitUntil(takeOver()));
+self.addEventListener('fetch', (e) => {
   const { request } = e;
   const { origin, pathname } = new URL(request.url);
   if (request.method !== 'GET' || origin !== location.origin) return;

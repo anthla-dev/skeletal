@@ -19,6 +19,7 @@ const none: Finder = () => [];
 const FINDERS: Record<string, Finder> = {
   '.ts': script,
   '.tsx': script,
+  '.js': script,
   '.mjs': script,
   '.cpp': slashes,
   '.h': slashes,
@@ -63,6 +64,7 @@ describe('comments', () => {
   it.each([
     ['a.ts', 'const a = 1;\nconst b = 2; // two'],
     ['a.d.ts', 'declare const a: string;\n/** A */'],
+    ['a.js', 'const a = 1;\nconst b = 2; // two'],
     ['a.tsx', 'export const A = () => (\n  <p>{/* a */}</p>\n);'],
     ['a.cpp', 'int a = 1;\nconst char* b = "x"; /* b */'],
     ['stdc++.h', '#pragma once\n#include <map> // maps'],

@@ -11,10 +11,11 @@ engine ← core ← services ← ui
 
 | Folder | What goes there | What it may import |
 | --- | --- | --- |
-| `crates/` | The engine, in Rust: what reads text from outside, changes or runs a program, or decides a verdict | Other crates |
+| `crates/` | The engine, in Rust: what reads text from outside, changes or runs a program, or decides a verdict. And `crates/site`, which builds the site | Other crates |
+| `cpp/` | The C++ that becomes a part of the visitor's own program, and the flags it needs | |
 | `src/engine/` | The typed door to it, which only carries values to and from the Rust code | Only `engine/` |
-| `src/core/` | Plain logic on the page's own objects: the problem, the layout, the compiler's flags. It uses no browser API, so the page, the workers and Node all run it. | `engine/` |
-| `src/workers/` | Clang, clangd, and running one program | `engine/` and `core/` |
+| `src/core/` | Plain logic on the page's own objects: the problem, the layout, the compiler's flags. It uses no browser API, so the page, the workers and Node all run it. | `engine/` and `cpp/` |
+| `src/workers/` | Clang, clangd, and running one program | `engine/`, `core/` and `cpp/` |
 | `src/services/` | What the page does outside React: stores, the compile queue, the judge, the requests to Compiler Explorer. Only this layer starts workers. | `engine/` and `core/` |
 | `src/ui/` | React components. Effects live in `ui/hooks/`, and Monaco and xterm in `ui/widgets/`. | `engine/`, `core/`, `services/` and those libraries |
 
@@ -24,7 +25,7 @@ State lives in small stores (`services/store.ts`). `services/workspace.ts` creat
 
 ## The engine
 
-The page, the compile worker and every run worker start the same WebAssembly module, which `npm run build-engine` builds from `crates/`. It is 580 KB, or about 200 KB to download. The page can't open without it, so `index.html` preloads it.
+The page, the compile worker and every run worker start the same WebAssembly module, which `cargo site engine` builds from `crates/`. It is 580 KB, or about 200 KB to download. The page can't open without it, so `index.html` preloads it.
 
 | Crate | What it does |
 | --- | --- |
@@ -48,11 +49,31 @@ The page, the compile worker and every run worker start the same WebAssembly mod
 - **`unsafe`.** Only `crates/engine` may use it, for the calls that pass an address. Every other crate forbids it. Clippy also refuses `unwrap`, `panic!` and indexing outside of tests, because strangers write most of the input. If the engine fails all the same, it throws a JavaScript error with the reason.
 - **Size against speed.** Only the crates with loops over much data are built for speed. With all of them, the module would be a third larger.
 
+## The build
+
+`crates/site` makes what the site needs next to its own code. `cargo site` is short for running it (`.cargo/config.toml`), and the npm scripts do that.
+
+| Command | What it does |
+| --- | --- |
+| `cargo site engine` | Builds the engine. That's all that the tests in Node need. |
+| `cargo site prepare` | Also gets the compiler, clangd, their headers and their libraries ready in `public/` |
+| `cargo site finish` | Adds what depends on everything else in `dist/`: the service worker, and the preload of the engine |
+
+- **Recipes.** Each file has a recipe, and its name ends in a hash of all that goes into it: the compiler's version, the flags, the source. So nothing is made twice, a change makes only the files it affects again, and no browser can take a new file for an old one. A file that no recipe makes any more is deleted. In CI, a build starts from the files of the last one.
+- **At the same time.** No recipe waits for another, so there are as many at work as there are processors. From nothing, with four of them, that takes 65 s, and it took 122 s one after another. The precompiled headers take the longest. Telling V8 to optimize the compiler sooner didn't make them any faster.
+- **What the page has to know**, such as the names of those files, is in `target/site/made.json`, and Vite puts it into the code. It also has the headers from `public/_headers`, for the local servers and the end-to-end tests.
+- **JavaScript** is left where a library asks for it. `@yowasp/clang` is a package for JavaScript, so `crates/site/src/clang.mjs` hands it the files and takes back what it made. Vite reads `vite.config.js`.
+- **Programs of the system.** `curl`, `tar` and `git` do the downloads. They are on every system that builds Skeletal, and a Rust crate that downloads over HTTPS (`ureq`) would bring 37 others along.
+- **`wasm-opt`** isn't used. It would make the download of the engine 2% smaller.
+
 ## Why these languages
 
-- **Rust** has what reads bytes or text that anyone may have written, runs a program, or decides a verdict. It is fast at that: the stack check takes 3 ms on a typical program and took 45 in TypeScript, and comparing two million lines takes 0.07 s and took 0.4. Its types and its tools also find mistakes that hide well. The move turned up two in the pipes: a reader could be told that the output had ended and miss a line written just before, and a writer could wait forever for a reader that had just left.
-- **C++** has what becomes a part of the visitor's own program: `src/workers/fast-io.cpp`, `exceptions.cpp` and `stdc++.h`, and `scripts/pb_ds/`. The linker puts them in place of functions of libc++, so they take and return libc++'s own types.
-- **TypeScript** has what works on the browser's own objects: React, Monaco, xterm.js, workers, `fetch` and the caches. Rust would reach each of them through JavaScript anyway, one call at a time, and without the types that those libraries come with. Problem files are read there too: the browser turns JSON straight into the strings that the page shows, and a file can have 256 MB of it. And starting a program on a new stack stays there, because only JavaScript can ask for one. The build scripts drive npm packages.
+Rust is the default. C++ is for what is linked into the visitor's program, and JavaScript for what only a script can do in the browser or in a library. The page itself is still TypeScript. It moves to Rust one part at a time, so nothing new is written in TypeScript.
+
+- **Rust** has what reads bytes or text that anyone may have written, runs a program, or decides a verdict, and what builds the site. It is fast at that: the stack check takes 3 ms on a typical program and took 45 in TypeScript, and comparing two million lines takes 0.07 s and took 0.4. Its types and its tools also find mistakes that hide well. The move turned up two in the pipes: a reader could be told that the output had ended and miss a line written just before, and a writer could wait forever for a reader that had just left.
+- **C++** has what becomes a part of the visitor's own program, in `cpp/`. The linker puts `fast-io.cpp` and `exceptions.cpp` in place of functions of libc++, so they take and return libc++'s own types.
+- **TypeScript** has what works on the browser's own objects: React, Monaco, xterm.js, workers, `fetch` and the caches. Rust would reach each of them through JavaScript anyway, one call at a time, and without the types that those libraries come with. Problem files are read there too: the browser turns JSON straight into the strings that the page shows, and a file can have 256 MB of it. And starting a program on a new stack stays there, because only JavaScript can ask for one.
+- **JavaScript** has the service worker, because a browser starts one only from a script, and the few lines of the build that a library asks for.
 
 One language for the whole engine means one module, one set of types and one toolchain. So before another one comes in, it has to do something on the code that is here that these can't, and the difference has to be measured. These would also have fitted some of it:
 
@@ -78,7 +99,7 @@ The code, the cases and the settings live in memory and end with the page. So no
 
 After one visit the site opens without a connection. Two caches in the browser's Cache Storage make that work, and both hold only files of the site (`scripts/architecture.test.ts` checks who may touch them).
 
-- **The site's own files.** `scripts/offline.ts` makes `sw.js` during the build, from `src/workers/offline.sw.ts` and the list of files. This service worker keeps one complete set of them for each version.
+- **The site's own files.** `cargo site finish` makes `sw.js` at the end of the build, from `src/workers/offline.sw.js` and the list of files. This service worker keeps one complete set of them for each version.
   - Pages come from the network first. The kept copy opens only if the network fails, answers with a server error, or takes over 3 s. So a new version shows at once, and a mistake in the worker can't pin anyone to an old one.
   - The other files have a hash in their name, so they come from the cache. So **Run** still works in a tab that was open during a deploy, although the server may no longer have the workers it loads.
   - A new set is thrown away if a page in it needs a file that isn't on the list, which happens while a deploy is spreading. The browser tries again on the next visit.
@@ -121,20 +142,20 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
 ## Compiling
 
 - **Toolchain.** The compiler is `@yowasp/clang`: Clang and LLD built as WebAssembly. Its main file is 74 MB and Cloudflare Pages takes at most 25 MiB, so the build packs each file and the browser unpacks it. The files end in `.bin`, because some servers add a header of their own to files they know as compressed.
-- **zstd.** `scripts/pack.ts` packs with zstd, which makes the download of a first run 34 MB instead of the 47 MB of gzip. Browsers can't unpack it by themselves, so `workers/zstd.ts` runs zstd's own decoder as WebAssembly (59 KB, from the `zstddec` package). A decoder in plain JavaScript took 2.8 s for those files, and this one takes 0.5 s, like the browser's gzip.
-  - CI packs at level 19, which takes about 3 minutes, and keeps the result for the next run. Your machine uses level 9, which takes seconds and makes the files about 14% larger.
+- **zstd.** `crates/site/src/pack.rs` packs with zstd, which makes the download of a first run 34 MB instead of the 47 MB of gzip. Browsers can't unpack it by themselves, so `workers/zstd.ts` runs zstd's own decoder as WebAssembly (59 KB, from the `zstddec` package). A decoder in plain JavaScript took 2.8 s for those files, and this one takes 0.5 s, like the browser's gzip. The one in Rust, `ruzstd`, needs almost three times as long.
+  - CI packs at level 19, which adds about 40 s to a build from nothing, and keeps the result for the next run. Your machine uses level 9, which takes seconds and makes the files about 13% larger. For the largest file, level 22 would save less than another 0.1%, and a window of 128 MB instead of 8 another 1.6%.
   - `unpack` tells the two formats apart by their first bytes, because browsers may still have the gzip files from before under the same addresses.
-- **Precompiled header.** Reading the standard headers took most of each compile, so the build precompiles `src/workers/stdc++.h` for C++20 and C++23. Code that starts with `#include <bits/stdc++.h>` uses it, and compiles in about 1 s instead of 7. Comments may come first, and so may the pragmas that Clang ignores (`Start` in `crates/source/src/facts.rs`). If Clang turns the header down, the code is compiled from source.
-- **Libraries.** The compiler package's own libc++ is built to be small, and `std::sort` on 3 million numbers took 600 ms with it. The same version from wasi-sdk 32 is built to be fast and takes 130 ms, in Firefox too. Printing 2 million lines went from 117 to 60 ms, and a recursive function from 177 to 99 ms in Chrome, which puts more of its calls inside each other now. `scripts/prepare-libraries.mjs` downloads it, checks the SHA-256 and leaves out the debug information, which makes it 0.3 MB. The linker looks for libraries in `lib/` first, so it finds this one before the package's. The C library stays: `scanf`, `printf`, `malloc` and `qsort` were as fast as in wasi-sdk.
+- **Precompiled header.** Reading the standard headers took most of each compile, so the build precompiles `cpp/stdc++.h` for C++20 and C++23. Code that starts with `#include <bits/stdc++.h>` uses it, and compiles in about 1 s instead of 7. Comments may come first, and so may the pragmas that Clang ignores (`Start` in `crates/source/src/facts.rs`). If Clang turns the header down, the code is compiled from source.
+- **Libraries.** The compiler package's own libc++ is built to be small, and `std::sort` on 3 million numbers took 600 ms with it. The same version from wasi-sdk 32 is built to be fast and takes 130 ms, in Firefox too. Printing 2 million lines went from 117 to 60 ms, and a recursive function from 177 to 99 ms in Chrome, which puts more of its calls inside each other now. `crates/site/src/libraries.rs` downloads it, checks the SHA-256 and leaves out the debug information, which makes it 0.3 MB. The linker looks for libraries in `lib/` first, so it finds this one before the package's. The C library stays: `scanf`, `printf`, `malloc` and `qsort` were as fast as in wasi-sdk.
 - **Exceptions.** Code that uses `try`, `catch` or `throw` is built with them (`crates/source` looks past comments and strings). Other code is built without, so it still runs in browsers from before mid-2025, which lack the instructions for exceptions.
   - They need libraries of their own: libc++, libc++abi and libunwind from wasi-sdk 34, 0.4 MB to download.
   - No wasi-sdk has libraries that are both for exceptions and as old as the compiler's headers, 22.1 against 23.1. Strings, streams, locales and exceptions have the same layout in both. `vector`, `deque` and `mt19937` don't, but no function in the library takes one. Compare them again when either version changes.
   - The precompiled header has to fit too, so there is a second one for each standard, of 14 to 16 MB. It is only downloaded once some code needs it.
-  - Clang still makes an older kind of these instructions unless told otherwise. `core/exceptions.flags.json` asks for the ones in the WebAssembly standard.
+  - Clang still makes an older kind of these instructions unless told otherwise. `cpp/exceptions.flags.json` asks for the ones in the WebAssembly standard.
 - **Early start.** Loading the compiler takes over a second. If the browser already has its files, the page builds the open code in the background once it is drawn and in view (`services/early-start.ts`), so the first **Run** is as fast as later ones. It looks for them in the cache first, so it never downloads anything on a first visit.
 - **ThinLTO.** Without link-time optimization, a zero-filled 38 MiB global array took 37 s to build. Full LTO fixed that but cut the deepest recursion by a quarter, so builds use `-flto=thin`.
 - **Included files.** `readCode` in `core/includes.ts` follows `#include "…"` lines, and only the files it finds go to the compiler, so changing a test input doesn't cause a new build. The checks and clangd use it too. The terminal does the same in Rust (`included` in `crates/source`). Files named like the build's own, such as `main.wasm`, can't replace them.
-- **`pb_ds`.** Only GCC has it, so `scripts/prepare-headers.mjs` takes it from the sources of GCC 14.2, at one fixed commit. `scripts/pb_ds/` stands in for the parts of GCC's library that it needs. Code that includes it gets both in a folder of their own (`-isystem gcc`), which adds about half a second to a build. In a program with exceptions it throws its own, such as `join_error`. The headers are under GPL 3 with the GCC Runtime Library Exception, and both texts are delivered with them.
+- **`pb_ds`.** Only GCC has it, so `crates/site/src/pb_ds.rs` takes it from the sources of GCC 14.2, at one fixed commit. `cpp/pb_ds/` stands in for the parts of GCC's library that it needs. Code that includes it gets both in a folder of their own (`-isystem gcc`), which adds about half a second to a build. In a program with exceptions it throws its own, such as `join_error`. The headers are under GPL 3 with the GCC Runtime Library Exception, and both texts are delivered with them.
 - **One queue.** Builds and the checks made as you type share a worker (`services/compiler.ts`). A build skips the checks queued before it. If a check is running, the build waits when the precompiled header applies, which takes at most about 0.2 s. Otherwise it stops the worker, since a restart costs 0.6 s and the check could take 3 s. The loaded compiler is handed to the next worker, so it isn't downloaded again.
 
 ## Running
@@ -144,7 +165,7 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
   - Longer means at least 10 ms, and twice as long as any case before. Once a case has run for 100 ms, the program counts as warm. So small samples don't wait for anything, and the last eight programs stay warm for the next run.
   - At first only the first case ran beforehand. If that was a small sample, it warmed nothing up. The next case took up to 2.9 times as long, and a second run was fast again, so a right solution could get Time limit exceeded and then pass unchanged.
   - 100 ms are enough. In 20 programs, the first full run took at most 12% longer than the third, also where the heavy part starts late. That was with two processors, although Chrome lets the stopped run compute for up to 2 more seconds.
-- **Fast `cin` and `cout`.** libc++ reads and prints numbers 10 to 70 times slower in WebAssembly than native. `src/workers/fast-io.cpp` replaces `>>` and `<<` for numbers, and the linker swaps them in with `--wrap`. Reading 700,000 integers went from 2.6 s to 35 ms. Anything unusual, such as hex or a width, still goes to libc++, and `core/fast-io.compile.test.ts` checks that the results are the same. A `double` is read the way GCC reads it, because libc++ also takes the letters of hex numbers, so it fails on `1.5apples`, where GCC reads 1.5.
+- **Fast `cin` and `cout`.** libc++ reads and prints numbers 10 to 70 times slower in WebAssembly than native. `cpp/fast-io.cpp` replaces `>>` and `<<` for numbers, and the linker swaps them in with `--wrap`. Reading 700,000 integers went from 2.6 s to 35 ms. Anything unusual, such as hex or a width, still goes to libc++, and `core/fast-io.compile.test.ts` checks that the results are the same. A `double` is read the way GCC reads it, because libc++ also takes the letters of hex numbers, so it fails on `1.5apples`, where GCC reads 1.5.
 - **Stack overflow.** The stack grows down towards address 0. An overflow wrapped around to the top of memory and crashed the whole tab, so `crates/rewrite/src/protect.rs` changes each program to check the stack pointer whenever it moves. The stack ends 128 bytes early, because a function that calls nothing may use that much below the pointer without moving it.
 - **Null pointers.** On Windows and Linux nothing is at the first 64 KB of addresses, so a null pointer crashes a program. In WebAssembly it is ordinary memory, so a solution could write through one and still be accepted. `crates/rewrite/src/null_page.rs` takes those 64 KB away.
   - Every address that the program uses gets 65,536 subtracted from it. An address below that wraps around to the end of the 4 GB that WebAssembly can address. No program has memory there, so the check that the browser makes anyway stops it. Every other address works as before, and system calls subtract the same in `programMemory`.
@@ -173,7 +194,7 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
   - For a program that was stopped, only the second half counts, since what comes first isn't what keeps it from ending.
 - **Exceptions.**
   - `exit()`, too much output and too deep a recursion stop a program from outside. A JavaScript error would do that, but WebAssembly runs the program's destructors for one on its way out, and GCC's programs don't. So the engine notes the reason and runs into an `unreachable` instruction of its own, which nothing in the program can catch.
-  - If nothing catches an exception, GCC's programs stop at the `throw`. WebAssembly only looks for a `catch` while it leaves each call, so the destructors have run by the time it finds none. `src/workers/exceptions.cpp` then prints what GCC's programs print, and the verdict names the exception.
+  - If nothing catches an exception, GCC's programs stop at the `throw`. WebAssembly only looks for a `catch` while it leaves each call, so the destructors have run by the time it finds none. `cpp/exceptions.cpp` then prints what GCC's programs print, and the verdict names the exception.
   - An exception skips the end of each call it leaves, where the copy for deep recursion takes that call off its count. So in that copy a function with a `catch` notes the count when it starts and puts it back when it catches something. Otherwise its stack would seem emptier than it is, and a deeper recursion would overflow it.
   - One `throw` takes about 0.3 µs in Chrome and 15 µs in Firefox. Firefox also gets slower with depth: an exception that passes 5,000 calls with something to destroy takes about a second there.
 - **Buffering.** Standard output looks like a file to the program, so the C library buffers it as it would under a judge.
@@ -182,7 +203,7 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
 
 After each case, `checker.cpp` runs in a worker of its own on `input.txt`, `output.txt` and `answer.txt`, and `crates/judge` reads its exit code as `testlib.h` means it. An interactor gets the same files and arguments, and can write `output.txt`, which `registerInteraction` insists on. The checker gets 1 GB of memory and 30 s, whatever the problem's limits are, because it isn't the program being judged.
 
-`scripts/prepare-headers.mjs` downloads `testlib.h` from one fixed commit when the site is built, checks its SHA-256 and changes four places in it: two `try` blocks and one `throw`, so that checkers can be built without exceptions, and `PC_BASE_EXIT_CODE`, so that part of the points can't look like another result. If a new version has nothing to change there, the build fails. The compiler gets the file only when code includes it, and a file named `testlib.h` in the problem comes first.
+`crates/site/src/testlib.rs` downloads `testlib.h` from one fixed commit when the site is built, checks its SHA-256 and changes four places in it: two `try` blocks and one `throw`, so that checkers can be built without exceptions, and `PC_BASE_EXIT_CODE`, so that part of the points can't look like another result. If a new version has nothing to change there, the build fails. The compiler gets the file only when code includes it, and a file named `testlib.h` in the problem comes first.
 
 `testlib.h` is slow to compile: a checker took 17 s without a precompiled header, and 10 s with one. Code that starts with `testlib.h` uses the precompiled `<bits/stdc++.h>`, which has all the headers it includes. It also skips Clang's own optimization passes (`quickBuild` in `core/toolchain.ts`), because the linker runs them again on the parts that are used. That takes 6 s, and the program is kept for later runs.
 
@@ -198,7 +219,7 @@ Rust's atomic operations work only on a module's own memory, and this memory bel
 
 **The transcript** is a second piece of shared memory (`crates/pipe/src/transcript.rs`), so it can be read after a worker was ended. Each side notes what it prints, with a number from a common counter, before it writes to the pipe, so an answer always has a higher number than its question. The page reads it before it stops an idle pair. Stopping closes the pipes, which wakes both programs, and Chrome lets them print the rest that was never flushed. What a side prints without being interrupted is one message. The last 256 of each side are kept, and the first 1 KB of each. 100,000 round trips take as long as without it, about 1.3 s.
 
-Shared memory needs the cross-origin isolation headers in `public/_headers`. clangd's threads need them too. Safari doesn't start a worker if they are missing from the answer that its file hasn't changed. Cloudflare sends them there, and `headersOnEveryAnswer` in `vite.config.ts` makes the local servers do the same.
+Shared memory needs the cross-origin isolation headers in `public/_headers`. clangd's threads need them too. Safari doesn't start a worker if they are missing from the answer that its file hasn't changed. Cloudflare sends them there, and `headersOnEveryAnswer` in `vite.config.js` makes the local servers do the same.
 
 ## clangd
 
@@ -233,7 +254,7 @@ GCC13=/path/to/g++-13.2 GCC14=/path/to/g++-14.2 node parity/record.ts NAME
 
 Both versions are on conda-forge as `gxx_linux-64`. When a difference goes away, take it out of `src/ui/docs/Codeforces.tsx` too.
 
-`src/workers/stdc++.h` stands in for GCC's `<bits/stdc++.h>`. It includes what GCC's does, except for threads, the file system, and a few headers that libc++ lacks or contests don't need. It turns on the old names that libc++ hides, such as `random_shuffle`, and defines `__gcd` and `__lg`, which are GCC's own and common in contest code. `scripts/bitset.ts` does the same for `_Find_first` and `_Find_next`: it adds them to libc++'s `<bitset>`, and stops the build if that header has changed too much.
+`cpp/stdc++.h` stands in for GCC's `<bits/stdc++.h>`. It includes what GCC's does, except for threads, the file system, and a few headers that libc++ lacks or contests don't need. It turns on the old names that libc++ hides, such as `random_shuffle`, and defines `__gcd` and `__lg`, which are GCC's own and common in contest code. `cpp/bitset-find.h` does the same for `_Find_first` and `_Find_next`: the build adds it to libc++'s `<bitset>`, and stops if that header has changed too much.
 
 ## Keyboard and screen readers
 
@@ -257,14 +278,15 @@ Two things on it don't update themselves:
 
 ## The bundle
 
-Two plugins in `vite.config.ts` change what comes from Monaco:
+Two plugins in `vite.config.js` change what comes from Monaco:
 
 - `drop-unused-monaco` leaves out the languages and services Skeletal doesn't use. The build went from 100 files and 14.9 MB to 10 files and 5.2 MB.
 - `use-npm-dompurify` replaces Monaco's own copy of DOMPurify 3.4.17, which has two known `SAFE_FOR_TEMPLATES` bypasses, with the version under `overrides` in `package.json`. Remove the plugin and the override once Monaco ships 3.5.0 or later.
 
 ## Testing
 
-- `npm run test:rust` takes about a minute, and most of it is looking for input that breaks a rule. `proptest` makes that up, such as keys for the terminal or system calls with any arguments. `crates/rewrite/tests/generated.rs` changes random modules from `wasm-smith`, and compares what they do before and after in an interpreter. `null_page.rs` next to it does that for every instruction that reads or writes memory.
+- `npm run test:rust` takes 11 s once it is built, and most of it is looking for input that breaks a rule. `proptest` makes that up, such as keys for the terminal or system calls with any arguments. `crates/rewrite/tests/generated.rs` changes random modules from `wasm-smith`, and compares what they do before and after in an interpreter. `null_page.rs` next to it does that for every instruction that reads or writes memory.
+- The crates are lightly optimized for tests too (`profile.dev` in `Cargo.toml`), or those 11 s would be 58. Building takes longer that way, so from nothing it comes out about even.
 - `npm test` takes a few seconds, and uses the real engine. The tests that compile real programs take about two minutes, so they are named `*.compile.test.ts` and run with `npm run test:compile`. `scripts/architecture.test.ts` checks the names. `npm run test:parity` takes about a minute and a half. Every pull request and every deploy runs all four.
 - `npm run lint:rust` runs rustfmt and Clippy. It looks at `crates/engine` a second time for WebAssembly, because that code exists only there.
 - GitHub runs everything with Node 26. The types are those of Node 22, the oldest version that is supported, so the type check fails if a script uses something newer. When that version goes up, change `engines` and `@types/node` in `package.json` together. Dependabot leaves them alone.
