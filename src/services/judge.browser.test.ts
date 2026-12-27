@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LIMITS } from '../core/limits';
 import type { TestCase } from '../core/problem';
 import type { CaseResult, RunEvent } from '../core/run';
 import { clangArgs } from '../core/toolchain';
@@ -297,9 +298,17 @@ int main() {
       expect(result?.checkMessage).toBe('wrong answer: more than 3 queries');
     });
 
-    it('reports the program’s own runtime error', async () => {
-      const events = await judge(interactive('#include <bits/stdc++.h>\nint main() { std::cout << "? 1" << std::endl; std::abort(); }', cases(['42 10', null])));
-      expect(results(events)[0]?.verdict).toBe('RE');
+    it('reports the program’s own runtime error, however soon the interactor ends after it', async () => {
+      const often = cases(...Array.from({ length: LIMITS.maxCases }, (): [string, null] => ['42 10', null]));
+      const events = await judge(interactive('#include <bits/stdc++.h>\nint main() { std::cout << "? 1" << std::endl; std::abort(); }', often));
+      expect(results(events).map((r) => r.verdict)).toEqual(often.map(() => 'RE'));
+    });
+
+    it('keeps the interactor’s rejection, however soon the program crashes after it', async () => {
+      const often = cases(...Array.from({ length: LIMITS.maxCases }, (): [string, null] => ['42 1', null]));
+      const asksOn = '#include <bits/stdc++.h>\nint main() { for (std::string s;;) { std::cout << "? 1" << std::endl; if (!(std::cin >> s)) std::abort(); } }';
+      const events = await judge(interactive(asksOn, often));
+      expect(results(events).map((r) => [r.verdict, r.checkMessage])).toEqual(often.map(() => ['WA', 'wrong answer: more than 1 queries']));
     });
 
     const said = (result: CaseResult | undefined) => result?.transcript?.turns.map(({ from, text }) => `${from} ${text}`);

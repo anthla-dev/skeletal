@@ -25,6 +25,8 @@ const IDLE_POLL_MS = 100;
 
 const empty = new Uint8Array(0);
 
+let ended = 0;
+
 const blankRun: ProgramRun = {
   exit: 0, trap: null, wallMs: 0, memoryBytes: 0, timedOut: false, error: null,
   stdout: empty, stderr: empty, stdoutBytes: 0, check: null, diff: null, stuck: false, endedAt: 0,
@@ -36,16 +38,16 @@ function startProgram(job: Omit<RunJob, 'engine'>, timing: Timing): Program {
   const done = new Promise<ProgramRun>((resolve) => {
     let startedAt = 0;
     let endedAt = 0;
-    let ended = false;
+    let isDone = false;
     const finish = (r: Partial<ProgramRun>) => {
-      if (ended) return;
-      ended = true;
+      if (isDone) return;
+      isDone = true;
       clearTimeout(timer);
       w.terminate();
       if (job.stdout) closeWriter(job.stdout);
       if (job.stdin) closeReader(job.stdin);
       const cut = (r.timedOut || r.stuck) && startedAt ? { wallMs: Math.round(performance.now() - startedAt) } : {};
-      resolve({ ...blankRun, ...cut, ...r, endedAt: endedAt || performance.now() });
+      resolve({ ...blankRun, ...cut, ...r, endedAt: endedAt || ++ended });
     };
     stop = finish;
     let timer = setTimeout(() => finish({ error: `the program did not start within ${START_TIMEOUT_MS / 1000} s` }), START_TIMEOUT_MS);
@@ -59,7 +61,7 @@ function startProgram(job: Omit<RunJob, 'engine'>, timing: Timing): Program {
           : setTimeout(() => finish({}), timing.stopAfterMs);
       } else if (m.type === 'finished') {
         clearTimeout(timer);
-        endedAt = performance.now();
+        endedAt = ++ended;
         timer = setTimeout(() => finish({ error: `comparing the output took longer than ${CHECK_TIMEOUT_MS / 1000} s` }), CHECK_TIMEOUT_MS);
       } else {
         finish(m);

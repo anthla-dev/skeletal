@@ -60,8 +60,8 @@ export async function runProgram(job: ProgramSetup & { module: WebAssembly.Modul
     const flag = instance?.exports[OVERFLOW_FLAG] as WebAssembly.Global | undefined;
     thrown = describe(err, flag?.value === 1);
   }
-  const ending = endProgram(thrown);
   onEnd();
+  const ending = endProgram(thrown);
   const memory = instance?.exports.memory as WebAssembly.Memory | undefined;
   return { ...ending, ...comparePrinted(), wallMs, memoryBytes: memory?.buffer.byteLength ?? 0, stdout: programStdout(), stderr: programStderr() };
 }
