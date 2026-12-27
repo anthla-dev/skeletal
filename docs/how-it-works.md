@@ -84,6 +84,7 @@ After one visit the site opens without a connection. Two caches in the browser's
   - A new set is thrown away if a page in it needs a file that isn't on the list, which happens while a deploy is spreading. The browser tries again on the next visit.
   - The old set goes when no tab uses it any more.
 - **The compiler and clangd.** `unpack` in `workers/assets.ts` keeps each file unpacked when it is first used. If a kept file can't be read or compiled, it is downloaded again. If there is no room, everything works as before, from the network.
+- **Right after a deploy.** A new page can reach a visitor a moment before all of its files do. So if the engine, a file of the compiler, or the script of the worker that builds or runs is missing, the page asks for it five more times within about 15 s (`core/once-there.ts`). Without a connection it doesn't wait. If a worker's script is missing, the browser only reports an error without a message, so the worker is started again.
 - **No navigation preload.** With it, Firefox shows its own error page when there is no connection, although the worker has an answer.
 
 [Deploying](deploying.md#switching-offline-use-off) says how to switch all of this off.

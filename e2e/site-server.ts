@@ -17,6 +17,7 @@ const PAGES: Record<string, string> = { '/': '/index.html', '/docs': '/docs.html
 export class SiteServer {
   static readonly address = 'http://127.0.0.1:4174';
   readonly changed = new Map<string, string | null>();
+  readonly missing = new Map<string, number>();
   pages: 'open' | 'failing' | 'silent' = 'open';
   private readonly server = createServer((request, response) => void this.answer(new URL(request.url ?? '/', SiteServer.address).pathname, response));
 
@@ -46,6 +47,11 @@ export class SiteServer {
   }
 
   private async read(file: string): Promise<string | Buffer | null> {
+    const missing = this.missing.get(file) ?? 0;
+    if (missing > 0) {
+      this.missing.set(file, missing - 1);
+      return null;
+    }
     const changed = this.changed.get(file);
     if (changed !== undefined) return changed;
     try {

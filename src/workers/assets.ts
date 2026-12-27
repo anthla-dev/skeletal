@@ -1,4 +1,5 @@
 import { TOOLS_CACHE } from '../core/kept-files';
+import { fetchOnceThere } from '../core/once-there';
 import { unzstd } from './zstd';
 
 const SIZE = 'x-skeletal-size';
@@ -25,8 +26,16 @@ function unpacker(start: Uint8Array): TransformStream<Uint8Array, Uint8Array> {
   return new TransformStream();
 }
 
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export const importOnceThere = <T>(url: string): Promise<T> => import(url).catch(async () => {
+  const answer = await fetchOnceThere(realFetch, url, pause, { method: 'HEAD' }).catch(() => null);
+  if (!answer?.ok) throw new Error(NO_DOWNLOAD);
+  return import(`${url}?again`);
+});
+
 async function download(url: string, headers: Record<string, string>, init?: RequestInit): Promise<Response> {
-  const res = await realFetch(`${url}.bin`, init).catch(() => null);
+  const res = await fetchOnceThere(realFetch, `${url}.bin`, pause, init).catch(() => null);
   if (!res) throw new Error(NO_DOWNLOAD);
   if (!res.ok || !res.body) throw new Error(`could not download ${url}.bin (HTTP ${res.status})`);
   const reader = res.body.getReader();
