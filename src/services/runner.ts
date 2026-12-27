@@ -1,9 +1,10 @@
+import { WAITS_MS } from '../core/once-there';
 import type { ProgramJob, RunJob, RunnerMessage } from '../core/protocol';
 import type { CaseResult } from '../core/run';
 import type { Span, Transcript } from '../engine/contract';
 import type { Run } from '../engine/judge';
 import { closeReader, closeWriter, createPipe, createTranscript, readTranscript, watchPipes } from '../engine/shared';
-import type { Control } from './control';
+import { pause, type Control } from './control';
 import { engineModule } from './engine';
 import type { Executable } from './executable';
 
@@ -36,17 +37,17 @@ const blankRun: ProgramRun = {
 };
 
 function startProgram(job: Omit<RunJob, 'engine'>, killAfterMs: number): Program {
-  const w = new Worker(new URL('../workers/run.worker.ts', import.meta.url), { type: 'module' });
   let stop: Program['stop'] = () => {};
   const done = new Promise<ProgramRun>((resolve) => {
     let startedAt = 0;
     let endedAt = 0;
     let isDone = false;
+    let w: Worker | null = null;
     const finish = (r: Partial<ProgramRun>) => {
       if (isDone) return;
       isDone = true;
       clearTimeout(timer);
-      w.terminate();
+      w?.terminate();
       if (job.stdout) closeWriter(job.stdout);
       if (job.stdin) closeReader(job.stdin);
       const cut = (r.timedOut || r.stuck) && startedAt ? { wallMs: Math.round(performance.now() - startedAt) } : {};
@@ -54,7 +55,7 @@ function startProgram(job: Omit<RunJob, 'engine'>, killAfterMs: number): Program
     };
     stop = finish;
     let timer = setTimeout(() => finish({ error: `the program did not start within ${START_TIMEOUT_MS / 1000} s` }), START_TIMEOUT_MS);
-    w.onmessage = (e: MessageEvent<RunnerMessage>) => {
+    const onMessage = (e: MessageEvent<RunnerMessage>) => {
       const m = e.data;
       if (m.type === 'started') {
         clearTimeout(timer);
@@ -68,8 +69,19 @@ function startProgram(job: Omit<RunJob, 'engine'>, killAfterMs: number): Program
         finish(m);
       }
     };
-    w.onerror = (e) => finish({ error: e.message || 'the runner worker crashed' });
-    w.postMessage({ ...job, engine: engineModule() } satisfies RunJob);
+    const waits = [...WAITS_MS];
+    const start = () => {
+      if (isDone) return;
+      w = new Worker(new URL('../workers/run.worker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = onMessage;
+      w.onerror = (e) => {
+        const wait = e.message || startedAt || !navigator.onLine ? undefined : waits.shift();
+        if (wait === undefined) finish({ error: e.message || 'the runner worker crashed' });
+        else setTimeout(start, wait);
+      };
+      w.postMessage({ ...job, engine: engineModule() } satisfies RunJob);
+    };
+    start();
   });
   return { done, stop: (why) => stop(why) };
 }
@@ -84,8 +96,6 @@ async function runOnce(control: Control, module: WebAssembly.Module, job: Progra
   return ran;
 }
 
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 const longestRuns = new WeakMap<WebAssembly.Module, number>();
 
 async function runWarm(control: Control, module: WebAssembly.Module, job: ProgramJob, killAfterMs: number): Promise<ProgramRun> {
@@ -95,7 +105,7 @@ async function runWarm(control: Control, module: WebAssembly.Module, job: Progra
     longestRuns.set(module, Math.max(longest, ran.wallMs));
     const isWarmEnough = !ran.timedOut && ran.wallMs < Math.max(QUICK_MS, 2 * longest);
     if (isWarmEnough || ran.error || overflowed(ran)) return ran;
-    await pause(SETTLE_MS);
+    await pause(SETTLE_MS, control);
     if (control.cancelled) return { ...ran, error: 'cancelled' };
   }
   return runOnce(control, module, job, killAfterMs);

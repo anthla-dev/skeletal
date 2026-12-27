@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const served = new Map<string, () => Promise<Response>>();
 const downloads: string[] = [];
+const modes: (RequestCache | undefined)[] = [];
 const kept = new Map<string, Response>();
 let room = true;
 
@@ -16,8 +17,9 @@ const files = {
 };
 
 vi.stubGlobal('self', { location: { origin: 'https://site.test' } });
-vi.stubGlobal('fetch', async (url: string) => {
+vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   downloads.push(url);
+  modes.push(init?.cache);
   return (served.get(url) ?? (() => Promise.resolve(new Response('', { status: 404 }))))();
 });
 const { unpack, unpackBytes } = await import('./assets');
@@ -31,6 +33,8 @@ beforeEach(() => {
   served.clear();
   kept.clear();
   downloads.length = 0;
+  modes.length = 0;
+  vi.useRealTimers();
   room = true;
   vi.stubGlobal('caches', { open: async () => files });
 });
@@ -113,8 +117,25 @@ describe('the compiler files', () => {
     expect(kept.size).toBe(0);
   });
 
-  it('say why they are missing', async () => {
-    await expect(unpackBytes(URL_OF)).rejects.toThrow('could not download https://site.test/tool.wasm.bin (HTTP 404)');
+  it('are asked for again while they are missing, and not from the browser’s cache', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const arrived = text(unpackBytes(URL_OF));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(modes).toEqual([undefined, 'reload', 'reload']);
+    serve('contents');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await arrived).toBe('contents');
+    expect(modes).toHaveLength(4);
+  });
+
+  it('say why they are missing, after about 15 seconds or at once without a connection', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const missing = expect(unpackBytes(URL_OF)).rejects.toThrow('could not download https://site.test/tool.wasm.bin (HTTP 404)');
+    await vi.advanceTimersByTimeAsync(15_400);
+    expect(modes).toHaveLength(5);
+    await vi.advanceTimersByTimeAsync(100);
+    await missing;
+    expect(modes).toHaveLength(6);
     served.set(`${URL_OF}.bin`, () => Promise.reject(new TypeError('Failed to fetch')));
     await expect(unpackBytes(URL_OF)).rejects.toThrow('couldn’t download the compiler. Check your connection, then try again.');
   });

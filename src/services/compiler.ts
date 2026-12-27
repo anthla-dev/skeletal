@@ -1,12 +1,13 @@
 import { runsExceptions } from '../core/exceptions';
 import { SOURCE, fileText, type Files } from '../core/files';
 import { readCode, type Code } from '../core/includes';
+import { onceThere } from '../core/once-there';
 import { headersFor, precompiledFor } from '../core/pch';
 import type { Problem } from '../core/problem';
 import type { CompileOrder, CompilerMessage, CompilerRequest, Program } from '../core/protocol';
 import { clangArgs, hasExceptions, quickBuild, withExceptions } from '../core/toolchain';
 import { readLog } from '../engine/code';
-import { Stopped, cancel, newControl, type Control } from './control';
+import { Stopped, cancel, newControl, pause, type Control } from './control';
 import { engineModule } from './engine';
 import { load, type Executable } from './executable';
 
@@ -32,6 +33,7 @@ interface CheckJob {
 
 const TIMEOUT_MS = 60_000;
 const TOO_OLD = 'this browser is too old for try, catch and throw; Chrome 137, Firefox 131 and Safari 18.4 can run them';
+const NOT_LOADED = 'couldn’t load the compiler. Check your connection, then try again.';
 const CACHED_PROGRAMS = 16;
 
 let worker: Worker | null = null;
@@ -105,14 +107,16 @@ function build(w: Worker, control: Control, key: string | null, order: CompileOr
       }
       resolve(r);
     };
+    let hasAnswered = false;
     const onMessage = (e: MessageEvent<CompilerMessage>) => {
       const m = e.data;
+      hasAnswered = true;
       if ((m.type !== 'compiling' && m.type !== 'compiled') || m.id !== id) return;
       if (m.type === 'compiling') {
         timer = setTimeout(() => done(failure(`compiling took longer than ${TIMEOUT_MS / 1000} s`, TIMEOUT_MS)), TIMEOUT_MS);
       } else done({ ok: m.ok, key: m.ok ? key : null, program: m.program, log: m.log, ms: m.ms, reason: m.reason, cached: false });
     };
-    const onError = (e: ErrorEvent) => done(failure(e.message || 'the compiler worker crashed'));
+    const onError = (e: ErrorEvent) => done(failure(e.message || (hasAnswered ? 'the compiler worker crashed' : NOT_LOADED)));
     control.abort = () => done(failure('cancelled'));
     w.addEventListener('message', onMessage);
     w.addEventListener('error', onError);
@@ -127,7 +131,11 @@ async function compileNow(control: Control, order: CompileOrder): Promise<Compil
   if (control.cancelled) return failure('cancelled');
   const hit = programs.get(key);
   if (hit) return { ok: true, key, ...hit, ms: 0, reason: null, cached: true };
-  const result = await build((worker ??= startWorker()), control, key, order);
+  const result = await onceThere(
+    async () => (control.cancelled ? failure('cancelled') : build((worker ??= startWorker()), control, key, order)),
+    ({ reason }) => reason !== NOT_LOADED || !navigator.onLine,
+    (ms) => pause(ms, control),
+  );
   if (result.ok && result.program) {
     programs.set(key, { program: result.program, log: result.log });
     if (programs.size > CACHED_PROGRAMS) programs.delete(programs.keys().next().value!);

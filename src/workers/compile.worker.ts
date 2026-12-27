@@ -4,10 +4,10 @@ import type { CompilerMessage, CompilerRequest } from '../core/protocol';
 import { GCC_HEADERS, LIBRARIES, PROGRAM, RUNTIME, hasExceptions, withGccHeaders } from '../core/toolchain';
 import { protect, readLog } from '../engine/code';
 import { startEngine } from '../engine/start';
-import { CLANG_FILES, pbdsHeaders, unpack, unpackBytes, type Folder } from './assets';
+import { CLANG_FILES, importOnceThere, pbdsHeaders, unpack, unpackBytes, type Folder } from './assets';
 import { post } from './post';
 
-type RunClang = (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<string, Uint8Array>>;
+type RunClang = (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<typeof PROGRAM, Uint8Array>>;
 const send = (message: CompilerMessage, transfer: Transferable[] = []) => post(message, transfer);
 
 const realFetch = globalThis.fetch.bind(globalThis);
@@ -44,7 +44,7 @@ WebAssembly.compileStreaming = async (source: Response | PromiseLike<Response>) 
 
 let clang: Promise<{ runClang: RunClang }> | null = null;
 const bundleUrl = `${CLANG_FILES}bundle.js`;
-const load = () => (clang ??= import(bundleUrl).catch((err) => { clang = null; throw err; }));
+const load = () => (clang ??= importOnceThere<{ runClang: RunClang }>(bundleUrl).catch((err: unknown) => { clang = null; throw err; }));
 
 const PCH_WAIT_MS = 3000;
 

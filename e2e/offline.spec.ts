@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { RETIRED } from '../scripts/offline';
 import { SiteServer } from './site-server';
@@ -180,4 +182,21 @@ test('can be switched off for everyone', async ({ page }) => {
   await update(page);
   await expect.poll(() => page.evaluate(async () => [(await navigator.serviceWorker.getRegistrations()).length, (await window.caches.keys()).length])).toEqual([0, 0]);
   await openEditor(page);
+});
+
+test.describe('right after a deploy', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('a run waits for files that aren’t there yet, from the engine to the compiler', async ({ page }) => {
+    const [clang = ''] = readdirSync('dist/clang');
+    for (const [folder, file] of [['assets', /^engine-/], ['assets', /^compile\.worker-/], ['assets', /^run\.worker-/], [`clang/${clang}`, /^bundle\.js$/], [`clang/${clang}`, /^fast-io-/]] as const) {
+      const found = readdirSync(join('dist', folder)).filter((name) => file.test(name));
+      expect(found).toHaveLength(1);
+      site.missing.set(`/${folder}/${found[0]}`, 2);
+    }
+    await openProblem(page, { source: SUM(''), tests: [{ input: '3000000000 4', expected: '3000000004' }] });
+    await runAll(page);
+    expect(await verdicts(page)).toEqual(['Accepted']);
+    expect([...site.missing.values()]).toEqual([0, 0, 0, 0, 0]);
+  });
 });
