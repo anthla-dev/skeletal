@@ -53,7 +53,7 @@ The page, the compile worker and every run worker start the same WebAssembly mod
 - **C++** has what becomes a part of the visitor's own program: `src/workers/fast-io.cpp`, `exceptions.cpp` and `stdc++.h`, and `scripts/pb_ds/`. The linker puts them in place of functions of libc++, so they take and return libc++'s own types.
 - **TypeScript** has what works on the browser's own objects: React, Monaco, xterm.js, workers, `fetch` and the caches. Rust would reach each of them through JavaScript anyway, one call at a time, and without the types that those libraries come with. Problem files are read there too: the browser turns JSON straight into the strings that the page shows, and a file can have 256 MB of it. And starting a program on a new stack stays there, because only JavaScript can ask for one. The build scripts drive npm packages.
 
-One language for the whole engine means one module, one set of types and one toolchain. These would also have fitted some of it:
+One language for the whole engine means one module, one set of types and one toolchain. So before another one comes in, it has to do something on the code that is here that these can't, and the difference has to be measured. These would also have fitted some of it:
 
 | Language | Its strength here | Why not |
 | --- | --- | --- |
@@ -62,6 +62,7 @@ One language for the whole engine means one module, one set of types and one too
 | Haskell | The strictest types | GHC's WebAssembly backend is still a [preview](https://haskell.org/ghc/docs/latest/html/users_guide/wasm.html) with an installer of its own, and each module brings a runtime along. |
 | Ada, SPARK | Proofs that code keeps its contracts | WebAssembly needs GNAT-LLVM, and a full runtime library for it is still [an open task](https://forum.ada-lang.io/t/creation-of-a-gnat-ada-runtime-for-wasm/4523). |
 | F# | Types for the judge and the parsers | It brings the .NET runtime along, which is several times the size of this whole engine. |
+| TLA+ | Checks that two sides can't get in each other's way, in whatever order they run | It would describe the pipes a second time, and the two can drift apart. `loom` tries the orders on the Rust code itself. A program that had just asked its question could be called idle, and `loom` found the order that does it in under a second. |
 
 ## Nothing is saved
 
@@ -164,9 +165,9 @@ After each case, `checker.cpp` runs in a worker of its own on `input.txt`, `outp
 
 ## Interactive problems
 
-`main.cpp` and the interactor run at the same time, joined by two 64 KB ring buffers in shared memory (`crates/pipe`). A program that reads from an empty pipe or writes to a full one sleeps in `Atomics.wait`. Every 100 ms the page checks whether both are asleep and nothing has moved; if so, the case gets Idleness limit exceeded.
+`main.cpp` and the interactor run at the same time, joined by two 64 KB ring buffers in shared memory (`crates/pipe`). A program that reads from an empty pipe or writes to a full one sleeps in `Atomics.wait`. Every 100 ms the page checks whether both are asleep. If two checks in a row find that, and nothing has moved in between, the case gets Idleness limit exceeded. One check isn't enough: it reads one pipe after the other, and a program may ask its question in between. Then the interactor still seems to wait, although it has something to read.
 
-Rust's atomic operations work only on a module's own memory, and this memory belongs to two workers. So each step is one of JavaScript's `Atomics` functions, and `crates/pipe` decides which comes when. The tests give it other memories: one that two real threads share, and one from [loom](https://github.com/tokio-rs/loom), which runs a test once for every order in which two threads can take their steps, with up to three interruptions.
+Rust's atomic operations work only on a module's own memory, and this memory belongs to two workers. So each step is one of JavaScript's `Atomics` functions, and `crates/pipe` decides which comes when. The tests give it other memories: one that two real threads share, and one from [loom](https://github.com/tokio-rs/loom), which runs a test once for every order in which threads can take their steps, with up to three interruptions, or two when the page watches as a third.
 
 **The transcript** is a second piece of shared memory (`crates/pipe/src/transcript.rs`), so it can be read after a worker was ended. Each side notes what it prints, with a number from a common counter, before it writes to the pipe, so an answer always has a higher number than its question. What a side prints without being interrupted is one message. The last 256 of each side are kept, and the first 1 KB of each. 100,000 round trips take as long as without it, about 1.3 s.
 
