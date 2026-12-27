@@ -78,7 +78,7 @@ pub fn typescript() -> String {
 
     contract.shared::<locate::Place>();
     contract.shared::<locate::Moment>();
-    contract.shared::<locate::Share>();
+    contract.shared::<locate::Span>();
 
     contract.shared::<pipe::Side>();
     contract.shared::<pipe::Turn>();

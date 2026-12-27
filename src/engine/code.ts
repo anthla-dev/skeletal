@@ -1,4 +1,4 @@
-import { STACK_BYTES, type Facts, type Log, type Moment, type Place, type Scope, type Share } from './contract';
+import { STACK_BYTES, type Facts, type Log, type Moment, type Place, type Scope, type Span } from './contract';
 import { engine, put, replyBytes, replyOf } from './door';
 
 export function protect(program: Uint8Array): Uint8Array | null {
@@ -21,9 +21,9 @@ export function sample(linked: Uint8Array): Uint8Array | null {
   return replyBytes(engine().sample());
 }
 
-export function hotLines(linked: Uint8Array, isDeep: boolean, moments: Moment[], fileNames: string[]): Share[] {
+export function hotLines(linked: Uint8Array, isDeep: boolean, moments: Moment[], fileNames: string[]): Span[] {
   put(linked, moments, fileNames);
-  return replyOf<Share[]>(engine().hotLines(isDeep));
+  return replyOf<Span[]>(engine().hotLines(isDeep));
 }
 
 export function factsOf(source: string): Facts {

@@ -3,7 +3,7 @@
 mod support;
 
 use gimli::LineEncoding;
-use locate::{Moment, Place, Share, hot};
+use locate::{Moment, Place, Span, hot};
 use rewrite::{Changes, Position, trace_back};
 use support::{Function, Spot, Written, write};
 
@@ -69,34 +69,43 @@ const fn exactly(line: u32) -> Place<'static> {
 #[test]
 fn a_block_shares_its_time_by_cost_and_the_library_leaves_it_to_its_caller() {
     let program = program();
-    let shares = hot(&program.module, false, &moments(&program), |name| name == "main.cpp");
-    let [division, call] = [Share { place: exactly(11), percent: 44 }, Share { place: exactly(12), percent: 48 }];
-    assert_eq!(shares, [call, division]);
+    let spans = hot(&program.module, false, &moments(&program), |name| name == "main.cpp");
+    assert_eq!(spans, [Span { place: exactly(11), to: 12 }]);
+    let [library, main, call] = [IN_THE_LIBRARY, IN_MAIN, CALL].map(|at| seen_in_the_copy(&program, at));
+    let mostly = |ms_in_the_library| {
+        let library = Moment { ms: ms_in_the_library, stack: chrome(&[library, call]) };
+        let moments = [Moment { ms: 17.0, stack: chrome(&[main]) }, library];
+        hot(&program.module, false, &moments, |name| name == "main.cpp")
+    };
+    assert_eq!(mostly(51.0), [Span { place: exactly(11), to: 12 }]);
+    assert_eq!(mostly(51.1), [Span { place: exactly(12), to: 12 }]);
 }
 
 #[test]
 fn time_that_no_line_of_ours_explains_counts_as_well() {
     let program = program();
-    let lost = Moment { ms: 25.0, stack: chrome(&[seen_in_the_copy(&program, IN_THE_LIBRARY)]) };
-    let moments: Vec<_> = moments(&program).into_iter().chain([lost]).collect();
-    let shares = hot(&program.module, false, &moments, |name| name == "main.cpp");
-    assert_eq!(shares.iter().map(|share| share.percent).collect::<Vec<_>>(), [24, 22]);
+    let named = |ms| {
+        let lost = Moment { ms, stack: chrome(&[seen_in_the_copy(&program, IN_THE_LIBRARY)]) };
+        let moments: Vec<_> = moments(&program).into_iter().chain([lost]).collect();
+        hot(&program.module, false, &moments, |name| name == "main.cpp").len()
+    };
+    assert_eq!((named(21.0), named(21.1)), (1, 0));
 }
 
 #[test]
 fn safari_says_only_in_which_function() {
     let program = program();
-    let shares = |calls: &[u32]| {
+    let spans = |calls: &[u32]| {
         let engine_and_calls = std::iter::once(&1).chain(calls).map(|call| format!("{call}@wasm-function[{call}]\n"));
         let stack = format!("note@http://localhost/sampling.ts:9:1\n{}", engine_and_calls.collect::<String>());
         hot(&program.module, false, &[Moment { ms: 4.0, stack }], |name| name == "main.cpp")
             .iter()
-            .map(|share| (share.place.line, share.place.exact, share.percent))
+            .map(|span| (span.place.line, span.place.exact, span.to))
             .collect::<Vec<_>>()
     };
-    assert_eq!(shares(&[1]), [(10, false, 100)]);
-    assert_eq!(shares(&[0, 1]), [(10, false, 100)]);
-    assert_eq!(shares(&[0]), []);
+    assert_eq!(spans(&[1]), [(10, false, 10)]);
+    assert_eq!(spans(&[0, 1]), [(10, false, 10)]);
+    assert_eq!(spans(&[0]), []);
 }
 
 #[test]

@@ -1,10 +1,10 @@
 import { Fragment } from 'react';
 import { lineOf } from '../core/diagnostics';
-import type { Place, Share } from '../engine/contract';
+import type { Place, Span } from '../engine/contract';
 
 type Jump = (line: number, file?: string) => void;
 
-const Line = ({ place, onJump }: { place: Place; onJump: Jump }) => (
+const Line = ({ place, onJump }: { place: Place | Span; onJump: Jump }) => (
   <>
     {!place.exact && 'the function at '}
     <button type="button" className="place" onClick={() => onJump(place.line, place.file)}>{lineOf(place)}</button>
@@ -29,14 +29,15 @@ export function CrashPlaces({ places, onJump }: { places: Place[]; onJump: Jump 
   );
 }
 
-export function HotLines({ hot, onJump }: { hot: Share[]; onJump: Jump }) {
+export function HotLines({ hot, onJump }: { hot: Span[]; onJump: Jump }) {
   if (!hot.length) return null;
   return (
     <p className="places">
-      {hot.map((share, i) => (
+      Most of the time went to{' '}
+      {hot.map((span, i) => (
         <Fragment key={i}>
           {i > 0 && (i === hot.length - 1 ? ' and ' : ', ')}
-          {share.percent}% {i === 0 && 'of the time went '}to <Line place={share} onJump={onJump} />
+          <Line place={span} onJump={onJump} />
         </Fragment>
       ))}
       .

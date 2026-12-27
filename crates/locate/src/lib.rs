@@ -3,6 +3,7 @@
 mod cursor;
 mod entries;
 mod rows;
+mod spans;
 mod trace;
 
 use std::collections::BTreeMap;
@@ -14,10 +15,11 @@ use serde::{Deserialize, Serialize};
 
 use entries::{Sections, Unit, read_units};
 use rows::File;
+use spans::heaviest;
+
+pub use spans::Span;
 
 const MOST: usize = 4;
-const MOST_SHARES: usize = 3;
-const WORTH_SAYING: u32 = 10;
 const HERE: &str = ".";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -35,14 +37,6 @@ pub struct Place<'a> {
 pub struct Moment {
     pub ms: f64,
     pub stack: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct Share<'a> {
-    #[serde(flatten)]
-    pub place: Place<'a>,
-    pub percent: u32,
 }
 
 struct Lines<'a, F> {
@@ -107,7 +101,7 @@ fn origins_of(linked: &[u8], made: Changes, stacks: &[Vec<Position>]) -> Option<
     Some(origins)
 }
 
-pub fn hot<'a>(linked: &'a [u8], is_deep: bool, moments: &[Moment], is_ours: impl Fn(&str) -> bool) -> Vec<Share<'a>> {
+pub fn hot<'a>(linked: &'a [u8], is_deep: bool, moments: &[Moment], is_ours: impl Fn(&str) -> bool) -> Vec<Span<'a>> {
     let stacks: Vec<_> = moments.iter().map(|moment| trace::positions_below_the_engine(&moment.stack)).collect();
     let made = Changes { is_deep, is_sampled: true };
     let known = Lines::read(linked, is_ours).zip(origins_of(linked, made, &stacks));
@@ -133,21 +127,5 @@ pub fn hot<'a>(linked: &'a [u8], is_deep: bool, moments: &[Moment], is_ours: imp
             *spent.entry(caller).or_default() += left;
         }
     }
-    largest(spent, total)
-}
-
-fn largest(mut spent: BTreeMap<Place, f64>, total: f64) -> Vec<Share> {
-    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "it is between 0 and 100")]
-    let percent = |ms: f64| (100.0 * ms / total).round() as u32;
-    let mut shares = Vec::new();
-    while shares.len() < MOST_SHARES {
-        let Some((&place, &ms)) = spent.iter().max_by(|(_, one), (_, other)| one.total_cmp(other)) else { break };
-        let share = Share { place, percent: percent(ms) };
-        if share.percent < WORTH_SAYING {
-            break;
-        }
-        spent.remove(&place);
-        shares.push(share);
-    }
-    shares
+    heaviest(&spent, total)
 }

@@ -36,7 +36,7 @@ describe('run state', () => {
     expect(runningCase(s)).toEqual({ number: 2, total: 2 });
     s = play(s, { type: 'caseFinished', result: result('b', 'TLE') }, { type: 'sampling' });
     expect([s.phase, isBusy(s)]).toEqual(['sampling', true]);
-    s = play(s, { type: 'sampled', id: 'b', hot: [{ line: 3, exact: true, percent: 90 }] });
+    s = play(s, { type: 'sampled', id: 'b', hot: [{ line: 3, to: 5, exact: true }] });
     expect(s.phase).toBe('running');
     expect(s.cases.b).toMatchObject({ status: 'done', result: { verdict: 'TLE', hot: [{ line: 3 }] } });
     expect(applyRunEvent(forgetCase(s, 'b'), { type: 'sampled', id: 'b', hot: [] }).cases).toEqual({ a: s.cases.a });

@@ -22,6 +22,8 @@ const CALLING: u32 = 4;
 const CALLING_THE_SYSTEM: u32 = 1000;
 const DIVIDING: u32 = 25;
 const DIVIDING_BY_A_CONSTANT: u32 = 10;
+const DIVIDING_FLOATS: u32 = 16;
+const WORKING_ON_FLOATS: u32 = 3;
 const BYTES_IN_A_STEP: u32 = 16;
 
 struct Costs {
@@ -39,7 +41,9 @@ impl Costs {
         match op {
             NOP | BLOCK | LOOP | TRY_TABLE | ELSE | END | LOCAL_GET..=LOCAL_TEE | I32_CONST..=F64_CONST => 0,
             0x6D..=0x70 | 0x7F..=0x82 if matches!(before, I32_CONST | I64_CONST) => DIVIDING_BY_A_CONSTANT,
-            0x6D..=0x70 | 0x7F..=0x82 | 0x91 | 0x95 | 0x9F | 0xA3 => DIVIDING,
+            0x6D..=0x70 | 0x7F..=0x82 => DIVIDING,
+            0x91 | 0x95 | 0x9F | 0xA3 => DIVIDING_FLOATS,
+            0x8B..=0xA6 => WORKING_ON_FLOATS,
             CALL | RETURN_CALL if self.leaves(instruction) => CALLING_THE_SYSTEM,
             CALL | CALL_INDIRECT | RETURN_CALL | RETURN_CALL_INDIRECT => CALLING,
             _ => 1,

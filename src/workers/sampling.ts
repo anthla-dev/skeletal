@@ -1,6 +1,6 @@
 import type { Sampling } from '../core/protocol';
 import { hotLines } from '../engine/code';
-import { FUEL, type Moment, type Share } from '../engine/contract';
+import { FUEL, type Moment, type Span } from '../engine/contract';
 import { sampleWith } from '../engine/program';
 
 const EVERY_MS = 0.25;
@@ -10,7 +10,7 @@ const MOST_FUEL = 2 ** 30;
 const ENDLESS_FUEL = 2 ** 31 - 1;
 const FEW_SAMPLES = 20;
 
-export function startSampling(exports: WebAssembly.Exports, isDeep: boolean, { linked, fileNames, fromMs, forMs }: Sampling, onEnough: (hot: Share[]) => void): () => Share[] {
+export function startSampling(exports: WebAssembly.Exports, isDeep: boolean, { linked, fileNames, fromMs, forMs }: Sampling, onEnough: (hot: Span[]) => void): () => Span[] {
   const fuel = exports[FUEL] as WebAssembly.Global;
   const spent = new Map<string, number>();
   let count = 0;

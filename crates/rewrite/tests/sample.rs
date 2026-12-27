@@ -37,6 +37,9 @@ const PROGRAM: &str = r#"
     (memory.fill (i32.const 0) (i32.const 7) (local.get $size))
     (memory.copy (i32.const 8) (i32.const 0) (local.get $size))
     (global.set $out (i32.load8_u (i32.const 9))))
+  (func (export "floats") (param $given i32)
+    (global.set $out (i32.trunc_f64_s
+      (f64.sqrt (f64.div (f64.add (f64.convert_i32_s (local.get $given)) (f64.const 1)) (f64.const 2))))))
   (func (export "enter away"))
   (func (export "asks") (param i32)
     (call $away)
@@ -75,6 +78,11 @@ fn every_way_out_of_a_function_pays_for_what_ran() {
 fn one_instruction_pays_for_all_the_memory_it_goes_through_and_for_a_call_outside() {
     assert_eq!(spent("fills", [0, 15, 16, 1600]), [0, 0, 1, 100].map(|steps| 2 * steps + 2));
     assert_eq!(spent("asks", [5]), [1000 + 1]);
+}
+
+#[test]
+fn decimal_numbers_pay_more_than_whole_ones() {
+    assert_eq!(spent("floats", [7]), [1 + 3 + 16 + 16 + 1 + 1]);
 }
 
 #[test]

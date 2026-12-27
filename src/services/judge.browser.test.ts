@@ -90,10 +90,9 @@ int main() {
     const events = await judge(request(source, cases(['0', null], ['1', null], ['2', null]), { files, timeLimitMs: 500 }));
     expect(results(events).map((r) => r.verdict)).toEqual(['RAN', 'TLE', 'TLE']);
     expect(events.map((e) => e.type).slice(5, 9)).toEqual(['sampling', 'sampled', 'caseStarted', 'caseFinished']);
-    expect(sampled(events)).toEqual([['c1', [{ line: 5, exact: true, percent: 100 }]]]);
-    const [, hot] = sampled(await judge(request(source, cases(['2', null]), { files, timeLimitMs: 500 })))[0] ?? [];
-    expect(hot?.[0]).toMatchObject({ file: 'slow.h', line: 3, exact: true });
-    expect(hot?.[0]?.percent).toBeGreaterThan(80);
+    expect(sampled(events)).toEqual([['c1', [{ line: 5, to: 5, exact: true }]]]);
+    const again = await judge(request(source, cases(['2', null]), { files, timeLimitMs: 500 }));
+    expect(sampled(again)).toEqual([['c0', [{ file: 'slow.h', line: 3, to: 3, exact: true }]]]);
   });
 
   it('names the crash: division by zero, a failed assert and a blown stack', async () => {

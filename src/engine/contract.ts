@@ -105,7 +105,7 @@ export type Place = { file?: string, line: number, exact: boolean, };
 
 export type Moment = { ms: number, stack: string, };
 
-export type Share = { percent: number, file?: string, line: number, exact: boolean, };
+export type Span = { to: number, file?: string, line: number, exact: boolean, };
 
 export type Side = "program" | "interactor";
 

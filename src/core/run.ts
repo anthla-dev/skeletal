@@ -1,4 +1,4 @@
-import type { Outcome, Place, Share, Transcript } from '../engine/contract';
+import type { Outcome, Place, Span, Transcript } from '../engine/contract';
 import { placeOf, type Diagnostic } from './diagnostics';
 import type { TestCase } from './problem';
 import { isAccepted, type Verdict } from './verdicts';
@@ -7,7 +7,7 @@ export interface CaseResult extends Outcome {
   id: string;
   transcript?: Transcript | null;
   crash?: Place[];
-  hot?: Share[];
+  hot?: Span[];
 }
 
 export interface CompileResult {
@@ -33,7 +33,7 @@ export type RunEvent =
   | { type: 'caseStarted'; id: string }
   | { type: 'caseFinished'; result: CaseResult }
   | { type: 'sampling' }
-  | { type: 'sampled'; id: string; hot: Share[] }
+  | { type: 'sampled'; id: string; hot: Span[] }
   | { type: 'finished'; summary: RunSummary }
   | { type: 'failed'; message: string };
 

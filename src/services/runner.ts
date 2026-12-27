@@ -1,13 +1,13 @@
 import type { ProgramJob, RunJob, RunnerMessage } from '../core/protocol';
 import type { CaseResult } from '../core/run';
-import type { Share, Transcript } from '../engine/contract';
+import type { Span, Transcript } from '../engine/contract';
 import type { Run } from '../engine/judge';
 import { closeReader, closeWriter, createPipe, createTranscript, readTranscript, watchPipes } from '../engine/shared';
 import type { Control } from './control';
 import { engineModule } from './engine';
 import type { Executable } from './executable';
 
-export type ProgramRun = Run & { diff: CaseResult['diff']; stack: string; isDeep: boolean; hot: Share[] };
+export type ProgramRun = Run & { diff: CaseResult['diff']; stack: string; isDeep: boolean; hot: Span[] };
 
 interface Program {
   done: Promise<ProgramRun>;

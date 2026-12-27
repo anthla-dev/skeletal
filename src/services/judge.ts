@@ -7,7 +7,7 @@ import type { CaseResult, RunEvent, RunSummary } from '../core/run';
 import { clangArgs } from '../core/toolchain';
 import { isAccepted, isFailure, overallVerdict, type Verdict } from '../core/verdicts';
 import { locateCrash, readLog, sample } from '../engine/code';
-import type { Place, Share } from '../engine/contract';
+import type { Place, Span } from '../engine/contract';
 import { judgeRun, judgeTooBig } from '../engine/judge';
 import { killAfterMs } from '../engine/limits';
 import { compile, compileFile } from './compiler';
@@ -97,7 +97,7 @@ async function judgeCase(control: Control, program: Executable, { interactor, ch
 
 const TOO_SLOW: readonly Verdict[] = ['TLE', 'SLOW'];
 
-async function hotLinesOf(control: Control, { linked }: Program, request: RunRequest, test: TestCase, wasStopped: boolean): Promise<Share[]> {
+async function hotLinesOf(control: Control, { linked }: Program, request: RunRequest, test: TestCase, wasStopped: boolean): Promise<Span[]> {
   const wasm = sample(linked);
   if (!wasm) return [];
   const forMs = Math.min(2 * request.timeLimitMs, MOST_SAMPLING_MS);

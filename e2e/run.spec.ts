@@ -95,7 +95,7 @@ int main() {
   await runAll(page);
   expect(await verdicts(page)).toEqual(['Time limit exceeded']);
   const place = browserName === 'webkit' ? 'the function at line 3' : 'line 7';
-  await expect(page.locator('.places')).toHaveText(new RegExp(`^\\d+% of the time went to ${place}\\b`));
+  await expect(page.locator('.places')).toHaveText(`Most of the time went to ${place}.`);
 });
 
 test('marks a compile error in the editor and shows the compiler’s message', async ({ page }) => {

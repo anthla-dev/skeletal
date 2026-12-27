@@ -9,7 +9,10 @@ type Line = Pick<Diagnostic, 'file' | 'line'>;
 
 export const placeOf = ({ file, line }: Line) => (file ? `${file}, line ${line}` : `Line ${line}`);
 
-export const lineOf = ({ file, line }: Line) => (file ? `line ${line} of ${file}` : `line ${line}`);
+export function lineOf({ file, line, to = line }: Line & { to?: number }): string {
+  const lines = to > line ? `lines ${line}–${to}` : `line ${line}`;
+  return file ? `${lines} of ${file}` : lines;
+}
 
 export function countDiagnostics(diagnostics: readonly Diagnostic[]) {
   let errors = 0;

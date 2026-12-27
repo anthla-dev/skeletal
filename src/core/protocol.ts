@@ -1,4 +1,4 @@
-import type { Ending, Printed, Share } from '../engine/contract';
+import type { Ending, Printed, Span } from '../engine/contract';
 import type { ProgramSetup } from '../engine/program';
 import type { Files } from './files';
 import type { LspMessage } from './lsp';
@@ -44,12 +44,12 @@ export interface RunJob extends ProgramSetup {
 
 export type ProgramJob = Omit<ProgramSetup, 'args' | 'stdin' | 'stdout' | 'transcript' | 'files'> & Partial<Pick<ProgramSetup, 'args' | 'files'>> & { sampling?: Sampling };
 
-export type ProgramResult = Ending & Printed & { wallMs: number; memoryBytes: number; stdout: Uint8Array; stderr: Uint8Array; stack: string; hot: Share[] };
+export type ProgramResult = Ending & Printed & { wallMs: number; memoryBytes: number; stdout: Uint8Array; stderr: Uint8Array; stack: string; hot: Span[] };
 
 export type RunnerMessage =
   | { type: 'started' }
   | { type: 'finished' }
-  | { type: 'hot'; hot: Share[] }
+  | { type: 'hot'; hot: Span[] }
   | ({ type: 'result' } & ProgramResult);
 
 export type ClangdRequest =

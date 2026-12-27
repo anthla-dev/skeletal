@@ -1,5 +1,5 @@
 import type { ProgramResult, Sampling } from '../core/protocol';
-import { ENTER, HOPS, MOST_STACKS, OVERFLOW_FLAG, type Share, type Thrown } from '../engine/contract';
+import { ENTER, HOPS, MOST_STACKS, OVERFLOW_FLAG, type Span, type Thrown } from '../engine/contract';
 import { attach, comparePrinted, endProgram, memoryBytes, openProgram, programStderr, programStdout, stopTooDeep, systemCalls, type ProgramSetup } from '../engine/program';
 import { startSampling } from './sampling';
 
@@ -47,7 +47,7 @@ const describe = (err: unknown, overflowed: boolean): Thrown =>
 interface Listener {
   onStart: () => void;
   onEnd: () => void;
-  onHot: (hot: Share[]) => void;
+  onHot: (hot: Span[]) => void;
 }
 
 export async function runProgram(job: ProgramSetup & { module: WebAssembly.Module; sampling?: Sampling }, { onStart, onEnd, onHot }: Listener): Promise<ProgramResult> {
@@ -56,7 +56,7 @@ export async function runProgram(job: ProgramSetup & { module: WebAssembly.Modul
   let thrown: Thrown | null = null;
   let stack = '';
   let wallMs = 0;
-  let hot = (): Share[] => [];
+  let hot = (): Span[] => [];
   try {
     instance = await WebAssembly.instantiate(job.module, {
       wasi_snapshot_preview1: systemCalls(),
