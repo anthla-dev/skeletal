@@ -1,13 +1,9 @@
-import { FIRST_INPUT, SOURCE } from '../engine/contract';
+import { CHECKER, FIRST_INPUT, INTERACTOR, SOURCE } from '../engine/contract';
 import { LIMITS } from './limits';
 
-export { FIRST_INPUT, SOURCE };
+export { CHECKER, FIRST_INPUT, INTERACTOR, SOURCE };
 
 export type Files = Record<string, string>;
-
-export const INTERACTOR = 'interactor.cpp';
-
-export const CHECKER = 'checker.cpp';
 
 export const isFileName = (name: string) => /^[\w.+-]{1,64}$/.test(name) && name !== '.' && name !== '..' && name !== '__proto__';
 

@@ -1,21 +1,6 @@
-import type { Verdict } from '../engine/contract';
+import { VERDICT_LABELS, type Verdict } from '../engine/contract';
 
-export type { Verdict };
-
-export const VERDICT_LABELS: Record<Verdict, string> = {
-  AC: 'Accepted',
-  SLOW: 'Accepted, but slow',
-  WA: 'Wrong answer',
-  TLE: 'Time limit exceeded',
-  ILE: 'Idleness limit exceeded',
-  MLE: 'Memory limit exceeded',
-  OLE: 'Output limit exceeded',
-  RE: 'Runtime error',
-  CE: 'Compilation error',
-  RAN: 'Ran without a check',
-  IE: 'Judge error',
-  SKIP: 'Stopped',
-};
+export { VERDICT_LABELS, type Verdict };
 
 export const verdictTone = (v: Verdict) => v.toLowerCase();
 

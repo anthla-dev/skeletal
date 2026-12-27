@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::Serialize;
+use serde_json::json;
 use ts_rs::{Config, TS};
 
 struct Contract {
@@ -18,7 +19,7 @@ impl Contract {
 
     fn constant(&mut self, name: &str, value: &impl Serialize) {
         let value = serde_json::to_string_pretty(value).unwrap_or_default();
-        let kind = if value.starts_with('{') { " as const" } else { "" };
+        let kind = if value.starts_with(['{', '[']) { " as const" } else { "" };
         self.lines.push(format!("export const {name} = {value}{kind};"));
     }
 
@@ -35,16 +36,28 @@ pub fn typescript() -> String {
     let mut contract = Contract::new();
 
     contract.constant("LIMITS", &common::limits::LIMITS);
+    contract.constant("REPOSITORY", &common::REPOSITORY);
     contract.constant("SOURCE", &common::files::SOURCE);
+    contract.constant("CHECKER", &common::files::CHECKER);
+    contract.constant("INTERACTOR", &common::files::INTERACTOR);
     contract.constant("FIRST_INPUT", &common::files::FIRST_INPUT);
     contract.constant("TOOLS_CACHE", &common::files::TOOLS_CACHE);
+    let examples = [
+        (common::files::CHECKER, common::files::CHECKER_EXAMPLE),
+        (common::files::INTERACTOR, common::files::INTERACTOR_EXAMPLE),
+    ];
+    contract.constant("EXAMPLES", &BTreeMap::from(examples));
 
     let on_codeforces: BTreeMap<_, _> =
         explorer::Standard::ALL.map(|standard| (standard.name(), standard.on_codeforces())).into();
     contract.constant("EXPLORER_HOST", &explorer::HOST);
-    contract.constant("CORE_SLOWDOWN", &explorer::CORE_SLOWDOWN);
-    contract.constant("GCC", &explorer::GCC);
     contract.constant("CODEFORCES_GCC", &on_codeforces);
+
+    let checkers = judge::Checker::ALL.map(|checker| json!({ "id": checker, "label": checker.label() }));
+    contract.constant("CHECKERS", &checkers);
+    contract.constant("VERDICT_LABELS", &BTreeMap::from(judge::Verdict::ALL.map(|verdict| (verdict, verdict.label()))));
+    contract.constant("DEFAULT_SETTINGS", &judge::DEFAULT_SETTINGS);
+    contract.constant("DEFAULT_COMPILE_COMMAND", &terminal::DEFAULT_COMMAND);
 
     contract.constant("IMPORT_HASH", &statement::LINK_START);
 
@@ -65,6 +78,7 @@ pub fn typescript() -> String {
     contract.shared::<explorer::Code>();
 
     contract.shared::<judge::Checker>();
+    contract.shared::<judge::Settings>();
     contract.part::<judge::Comparison>();
     contract.part::<judge::DiffRow>();
     contract.shared::<judge::DiffWindow>();

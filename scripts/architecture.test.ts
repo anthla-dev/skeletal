@@ -27,7 +27,7 @@ const WHY: Record<Layer, string> = {
   workers: 'A worker cannot load page code. Move what both sides need into core/.',
   services: 'services/ runs outside React. Expose a store or a callback for ui/ to use instead.',
   ui: 'ui/ reaches the workers only through services/.',
-  root: 'main.tsx and docs.tsx only wire the layers together.',
+  root: 'main.tsx only wires the layers together.',
 };
 
 const PACKAGES: Record<Layer, string[]> = {
@@ -44,7 +44,7 @@ const WIDGET_PACKAGES = ['monaco-editor', '@monaco-editor/react', '@xterm/xterm'
 const EFFECTS = ['useEffect', 'useLayoutEffect', 'useInsertionEffect'];
 const STORAGE = ['localStorage', 'sessionStorage', 'indexedDB'];
 const KEEPS_FILES = ['src/services/early-start.ts', 'src/workers/assets.ts'];
-const PAGES = ['src/main.tsx', 'src/docs.tsx'];
+const PAGES = ['src/main.tsx', 'src/docs.js', 'src/docs.css'];
 const COMPILES = 'src/core/toolchain.test-support.ts';
 const PAGE_GLOBALS = [
   'window', 'document', 'navigator', 'self', 'globalThis', 'localStorage', 'sessionStorage', 'indexedDB', 'caches', 'fetch', 'Worker',

@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Files } from '../core/files';
+import { LIMITS } from '../core/limits';
 import type { Standard } from '../core/problem';
-import { PAUSE_MS, createLiveCheck } from './live-check';
+import { createLiveCheck } from './live-check';
+
+const PAUSE_MS = LIMITS.checkPauseMs;
 
 const fake = vi.hoisted(() => ({
   checks: [] as { source: string; args: string[]; files: unknown; cancelled: boolean; finish: (result: unknown) => void }[],

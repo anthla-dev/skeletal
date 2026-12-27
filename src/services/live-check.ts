@@ -1,5 +1,6 @@
 import type { Diagnostic } from '../core/diagnostics';
 import { sameCode, type Code } from '../core/includes';
+import { LIMITS } from '../core/limits';
 import { checkArgs } from '../core/toolchain';
 import { readLog } from '../engine/code';
 import { check } from './compiler';
@@ -7,8 +8,6 @@ import { check } from './compiler';
 interface Checked extends Code {
   diagnostics: Diagnostic[];
 }
-
-export const PAUSE_MS = 500;
 
 export function createLiveCheck(report: (checked: Checked) => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -23,7 +22,7 @@ export function createLiveCheck(report: (checked: Checked) => void) {
     clearTimeout(timer);
     timer = undefined;
     if (!on || held || job || !wanted || sameCode(wanted, done)) return;
-    timer = setTimeout(start, Math.max(PAUSE_MS, lastMs));
+    timer = setTimeout(start, Math.max(LIMITS.checkPauseMs, lastMs));
   };
 
   function start() {

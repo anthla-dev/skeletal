@@ -20,6 +20,16 @@ int main() {
 }
 `;
 
+const WRONG_SUMS = `#include <iostream>
+int main() { std::cout << "11\\n5\\n12\\n"; }
+`;
+
+const outline = (page: Page) => page.locator('section.case').evaluate((card) => [card, ...card.querySelectorAll('*')].map((part) => ({
+  tag: part.tagName,
+  attributes: [...part.attributes].map(({ name, value }) => `${name}=${value}`).sort(),
+  text: [...part.childNodes].flatMap((node) => node instanceof Text ? node.data : []).join('').trim().replace(/^[\d.]+ (ms|KB|MB)$/, 'measured'),
+})));
+
 const tabs = (page: Page) => page.getByRole('navigation', { name: 'Sections' });
 const currentTab = (page: Page) => tabs(page).locator('[aria-current]');
 const example = (page: Page, name: string) => page.getByRole('figure', { name });
@@ -57,14 +67,41 @@ test('once the editor is closed, its docs tab can become the editor', async ({ p
 });
 
 test('a link to a topic lands on it, and the tabs follow the reader', async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener('scroll', () => { document.documentElement.dataset.scrolled = `${document.documentElement.dataset.scrolled ?? ''}.`; });
+  });
   await page.goto('/docs#command');
   await expect(page.getByRole('heading', { name: 'Your g++ command' })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.dataset.scrolled), 'it should jump there, not slide').toMatch(/^\.{1,3}$/);
   await expect(currentTab(page)).toHaveText('Terminal');
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await expect(currentTab(page)).toHaveText('Questions');
   await page.evaluate(() => scrollTo(0, 0));
   await expect(currentTab(page)).toHaveCount(0);
 });
+
+test('the wrong answer on the page looks just like a real one', async ({ page }) => {
+  await page.goto('/docs');
+  const shown = await outline(page);
+  await openProblem(page, { source: WRONG_SUMS, tests: [{ input: '3\n4 7\n10 5\n6 6', expected: '11\n15\n12' }] });
+  await runAll(page);
+  expect(await outline(page)).toEqual(shown);
+});
+
+for (const { computer, platform, modifier, tabKeys } of [
+  { computer: 'a Mac', platform: 'MacIntel', modifier: '⌘', tabKeys: ['Ctrl', 'Shift', 'M'] },
+  { computer: 'any other computer', platform: 'Win32', modifier: 'Ctrl', tabKeys: ['Ctrl', 'M'] },
+]) {
+  test(`the page names the keys of ${computer}`, async ({ page }) => {
+    await page.addInitScript((value) => {
+      Object.defineProperties(navigator, { platform: { value }, userAgentData: { value: undefined } });
+    }, platform);
+    await page.goto('/docs');
+    const keysTo = (action: string) => page.getByRole('row', { name: action }).locator('kbd:visible').allTextContents();
+    expect(await keysTo('Download the whole problem')).toEqual([modifier, 'Shift', 'S']);
+    expect(await keysTo('Make Tab leave the editor')).toEqual(tabKeys);
+  });
+}
 
 test('nothing on the page is wider than a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });

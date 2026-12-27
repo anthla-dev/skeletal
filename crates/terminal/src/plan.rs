@@ -104,6 +104,12 @@ mod tests {
     }
 
     #[test]
+    fn the_command_to_start_with_compiles_the_code_in_the_editor() {
+        let flags = "-std=c++20 -O2 -Wall -Wextra -Wshadow -DLOCAL -D_GLIBCXX_DEBUG -fsanitize=address,undefined -g";
+        assert_eq!(planned(crate::DEFAULT_COMMAND.trim_start_matches("g++"), &[]), Ok(made("main.cpp", "main", flags)));
+    }
+
+    #[test]
     fn other_code_in_the_editor_compiles_too_one_file_at_a_time() {
         assert_eq!(planned("brute.cpp -o brute", &["brute.cpp", "in1"]), Ok(made("brute.cpp", "brute", "")));
         for (line, files, message) in [
