@@ -6,22 +6,20 @@ use crate::commands;
 use crate::files::Result;
 use crate::hash::sha256;
 
-const TRIES: u32 = 3;
+const TRIES: u32 = 6;
 
 pub(crate) const PAUSE: Duration = Duration::from_secs(1);
 
-pub(crate) fn retry<T>(from: &str, pause: Duration, action: impl Fn() -> Result<T>) -> Result<T> {
-    let mut tried = 1;
-    loop {
+pub(crate) fn retry<T>(from: &str, mut pause: Duration, action: impl Fn() -> Result<T>) -> Result<T> {
+    for _ in 1..TRIES {
         match action() {
-            Err(_) if tried < TRIES => {
-                thread::sleep(pause * tried);
-                tried += 1;
-            }
-            Err(problem) => return Err(format!("could not download {from}: {problem}").into()),
+            Err(problem) => eprintln!("{from} did not arrive, trying again in {} s: {problem}", pause.as_secs()),
             done => return done,
         }
+        thread::sleep(pause);
+        pause *= 2;
     }
+    action().map_err(|problem| format!("could not download {from}: {problem}").into())
 }
 
 fn checked(file: Vec<u8>, expected: &str) -> Result<Vec<u8>> {
@@ -51,12 +49,12 @@ mod tests {
     }
 
     #[test]
-    fn a_download_that_fails_is_tried_twice_more() {
+    fn a_download_that_fails_is_tried_five_times_more() {
         assert_eq!(tries_until(1).0.unwrap(), 1);
-        assert_eq!(tries_until(3).0.unwrap(), 3);
-        let (failed, tried) = tries_until(4);
+        assert_eq!(tries_until(6).0.unwrap(), 6);
+        let (failed, tried) = tries_until(7);
         assert_eq!(failed.unwrap_err().to_string(), "could not download https://a.b/c: HTTP 503");
-        assert_eq!(tried, 3);
+        assert_eq!(tried, 6);
     }
 
     #[test]

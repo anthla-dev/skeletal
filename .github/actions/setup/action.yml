@@ -1,5 +1,5 @@
 name: Set up
-description: Install Rust, Node and the locked dependencies, and restore the compiler files
+description: Install Rust, Node and the locked dependencies, and get the compiler files ready
 
 runs:
   using: composite
@@ -26,3 +26,5 @@ runs:
           public/clangd
         key: compilers-${{ hashFiles('node_modules/@yowasp/clang/package.json', 'node_modules/@decompme/clangd-wasm-core/package.json', 'cpp/**', 'crates/site/**') }}
         restore-keys: compilers-
+    - run: cargo site prepare
+      shell: bash
