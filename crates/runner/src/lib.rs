@@ -3,4 +3,3 @@
 
 mod run;
 mod script;
-mod wasi;

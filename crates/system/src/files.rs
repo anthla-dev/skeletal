@@ -1,4 +1,6 @@
 use std::collections::BTreeMap;
+use std::ops::Range;
+use std::rc::Rc;
 
 use crate::abi::{Errno, Kind, opening};
 
@@ -11,14 +13,46 @@ impl Node {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
+pub struct Contents {
+    bytes: Rc<Vec<u8>>,
+    part: Option<Range<usize>>,
+}
+
+impl From<Vec<u8>> for Contents {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self { bytes: bytes.into(), part: None }
+    }
+}
+
+impl Contents {
+    pub fn part(&self, part: Range<usize>) -> Self {
+        Self { bytes: Rc::clone(&self.bytes), part: Some(part) }
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        match &self.part {
+            Some(part) => self.bytes.get(part.clone()).unwrap_or_default(),
+            None => &self.bytes,
+        }
+    }
+
+    fn bytes_mut(&mut self) -> &mut Vec<u8> {
+        if self.part.is_some() {
+            *self = self.bytes().to_vec().into();
+        }
+        Rc::make_mut(&mut self.bytes)
+    }
+}
+
+#[derive(Debug, Clone)]
 enum Entry {
-    File(Vec<u8>),
+    File(Contents),
     Directory { parent: Node, children: BTreeMap<String, Node> },
 }
 
-#[derive(Debug)]
-pub(crate) struct Files {
+#[derive(Debug, Clone)]
+pub struct Files {
     entries: Vec<Entry>,
     most_bytes: usize,
 }
@@ -53,17 +87,33 @@ fn parts(path: &str) -> Found<Vec<&str>> {
 impl Files {
     pub(crate) const ROOT: Node = Node(0);
 
-    pub(crate) fn new(files: Vec<(String, Vec<u8>)>, most_bytes: usize) -> Self {
-        let mut all =
-            Self { entries: vec![Entry::Directory { parent: Self::ROOT, children: BTreeMap::new() }], most_bytes };
-        for (name, contents) in files {
-            let node = all.unnamed(contents);
-            all.name(Self::ROOT, &name, node);
-        }
-        all
+    pub fn new(most_bytes: usize) -> Self {
+        Self { entries: vec![Entry::Directory { parent: Self::ROOT, children: BTreeMap::new() }], most_bytes }
     }
 
-    pub(crate) fn unnamed(&mut self, contents: Vec<u8>) -> Node {
+    pub fn put(&mut self, path: &str, contents: impl Into<Contents>) {
+        let node = self.unnamed(contents.into());
+        let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let folder = self.folder(folder);
+        self.name(folder, name, node);
+    }
+
+    fn folder(&mut self, path: &str) -> Node {
+        path.split('/').filter(|part| !part.is_empty()).fold(Self::ROOT, |at, part| {
+            let known = self.children(at).ok().and_then(|children| children.get(part).copied());
+            known.filter(|&node| self.kind(node) == Kind::Directory).unwrap_or_else(|| {
+                let made = self.add(Entry::Directory { parent: at, children: BTreeMap::new() });
+                self.name(at, part, made);
+                made
+            })
+        })
+    }
+
+    pub fn get(&self, path: &str) -> Option<&[u8]> {
+        self.read(self.find(Self::ROOT, path).ok()?, 0, usize::MAX).ok()
+    }
+
+    pub(crate) fn unnamed(&mut self, contents: Contents) -> Node {
         self.add(Entry::File(contents))
     }
 
@@ -132,7 +182,7 @@ impl Files {
                 if place.must_be_directory {
                     return Err(Errno::IsDirectory);
                 }
-                let node = self.unnamed(Vec::new());
+                let node = self.unnamed(Vec::new().into());
                 self.name(place.directory, place.name, node);
                 node
             }
@@ -234,14 +284,14 @@ impl Files {
 
     fn contents(&mut self, node: Node) -> Found<&mut Vec<u8>> {
         match self.entries.get_mut(node.0) {
-            Some(Entry::File(contents)) => Ok(contents),
+            Some(Entry::File(contents)) => Ok(contents.bytes_mut()),
             _ => Err(Errno::IsDirectory),
         }
     }
 
     pub(crate) fn size(&self, node: Node) -> u64 {
         match self.entries.get(node.0) {
-            Some(Entry::File(contents)) => contents.len() as u64,
+            Some(Entry::File(contents)) => contents.bytes().len() as u64,
             _ => 0,
         }
     }
@@ -254,7 +304,7 @@ impl Files {
 
     pub(crate) fn read(&self, node: Node, at: u64, most: usize) -> Found<&[u8]> {
         let Some(Entry::File(contents)) = self.entries.get(node.0) else { return Err(Errno::IsDirectory) };
-        let rest = usize::try_from(at).ok().and_then(|at| contents.get(at..)).unwrap_or_default();
+        let rest = usize::try_from(at).ok().and_then(|at| contents.bytes().get(at..)).unwrap_or_default();
         Ok(rest.get(..most).unwrap_or(rest))
     }
 
@@ -273,7 +323,10 @@ mod tests {
     use super::*;
 
     fn files() -> Files {
-        Files::new(vec![("input.txt".into(), b"1 2\n".to_vec()), ("output.txt".into(), Vec::new())], 100)
+        let mut files = Files::new(100);
+        files.put("input.txt", b"1 2\n".to_vec());
+        files.put("output.txt", Vec::new());
+        files
     }
 
     const ROOT: Node = Files::ROOT;

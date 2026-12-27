@@ -7,10 +7,9 @@ use crate::abi::{
     APPEND, Errno, Event, FileStatus, Kind, Preopened, Record, Subscription, Vector, clock, descriptor_status,
     directory_entry, event, file_status, occurred, right,
 };
-use crate::ending::Stop;
 use crate::files::Node;
 use crate::streams::OverTheLimit;
-use crate::{Descriptor, Machine, Sandbox, close};
+use crate::{Descriptor, Machine, Stop, System, close};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Halt {
@@ -51,7 +50,7 @@ enum Wanted {
     Write(u32),
 }
 
-impl<M: Machine, S: Shared> Sandbox<M, S> {
+impl<M: Machine, S: Shared> System<M, S> {
     fn put(&self, at: u32, bytes: &[u8]) -> Call {
         if self.guest.write(at, bytes) { Ok(()) } else { Err(Errno::Fault.into()) }
     }
@@ -169,13 +168,11 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
     }
 
     pub fn proc_exit(&mut self, code: i32) -> Halt {
-        self.stop(Stop::Exit(code));
-        Halt::Stopped
+        self.stop(Stop::Exit(code))
     }
 
     pub fn proc_raise(&mut self, signal: u32) -> Call {
-        self.stop(Stop::Raised(signal));
-        Err(Halt::Stopped)
+        Err(self.stop(Stop::Raised(signal)))
     }
 
     pub fn fd_check(&self, fd: u32) -> Call {
@@ -384,7 +381,7 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
             }
             Descriptor::Output => self.each_buffer(vectors, count, Self::print)?,
             Descriptor::Errors => self.each_buffer(vectors, count, Self::print_error)?,
-            Descriptor::PipeOut(_) => self.each_buffer(vectors, count, |sandbox, buffer| sandbox.send(fd, buffer))?,
+            Descriptor::PipeOut(_) => self.each_buffer(vectors, count, |system, buffer| system.send(fd, buffer))?,
             _ => return Err(Errno::BadDescriptor.into()),
         };
         self.put_u32(out, total)
@@ -425,10 +422,7 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
                 self.output.drop_last(buffer.length);
                 Err(Errno::Fault.into())
             }
-            Err(OverTheLimit) => {
-                self.stop(Stop::OutputLimit);
-                Err(Halt::Stopped)
-            }
+            Err(OverTheLimit) => Err(self.stop(Stop::OutputLimit)),
         }
     }
 

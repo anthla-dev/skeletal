@@ -19,7 +19,7 @@ impl Output {
     }
 
     pub(crate) fn kept(&self) -> &[u8] {
-        &self.kept
+        self.kept.get(..self.wanted).unwrap_or(&self.kept)
     }
 
     pub(crate) fn add(&mut self, count: usize) -> Result<Option<&mut [u8]>, OverTheLimit> {
@@ -104,7 +104,7 @@ mod tests {
         output.add(3).unwrap().unwrap().copy_from_slice(b"abc");
         output.add(3).unwrap().unwrap().copy_from_slice(b"def");
         assert_eq!(output.add(4), Ok(None));
-        assert_eq!((output.kept(), output.total()), (b"abcdef".as_slice(), 10));
+        assert_eq!((output.kept(), output.total()), (b"abcd".as_slice(), 10));
         assert_eq!(output.add(1), Err(OverTheLimit));
     }
 

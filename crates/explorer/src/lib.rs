@@ -8,7 +8,8 @@ pub use request::{Build, Code, SourceFile, quoted};
 
 use std::fmt::Write;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use source::Standard;
 
 pub const HOST: &str = "godbolt.org";
 
@@ -31,38 +32,18 @@ pub struct Gcc {
 
 pub const GCC: Gcc = Gcc { id: "g162", version: "16.2" };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum Standard {
-    #[serde(rename = "c++20")]
-    Cpp20,
-    #[serde(rename = "c++23")]
-    Cpp23,
-}
-
-impl Standard {
-    pub const ALL: [Self; 2] = [Self::Cpp20, Self::Cpp23];
-
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Cpp20 => "c++20",
-            Self::Cpp23 => "c++23",
-        }
-    }
-
-    pub const fn on_codeforces(self) -> Gcc {
-        match self {
-            Self::Cpp20 => Gcc { id: "g132", version: "13.2" },
-            Self::Cpp23 => Gcc { id: "g142", version: "14.2" },
-        }
+pub const fn on_codeforces(standard: Standard) -> Gcc {
+    match standard {
+        Standard::Cpp20 => Gcc { id: "g132", version: "13.2" },
+        Standard::Cpp23 => Gcc { id: "g142", version: "14.2" },
     }
 }
 
 pub const COMMANDS: [(&str, Gcc); 4] = [
     ("g++", GCC),
     ("c++", GCC),
-    ("g++-13", Standard::Cpp20.on_codeforces()),
-    ("g++-14", Standard::Cpp23.on_codeforces()),
+    ("g++-13", on_codeforces(Standard::Cpp20)),
+    ("g++-14", on_codeforces(Standard::Cpp23)),
 ];
 
 pub fn compiler(command: &str) -> Option<Gcc> {
@@ -137,19 +118,12 @@ mod tests {
     }
 
     #[test]
-    fn standards_are_written_as_the_compiler_takes_them() {
-        for standard in Standard::ALL {
-            assert_eq!(serde_json::to_string(&standard).unwrap(), format!("\"{}\"", standard.name()));
-        }
-    }
-
-    #[test]
     fn each_command_names_its_compiler() {
         assert_eq!(
             COMMANDS.map(|(name, gcc)| (name, gcc.id)),
             [("g++", "g162"), ("c++", "g162"), ("g++-13", "g132"), ("g++-14", "g142"),]
         );
-        assert_eq!(compiler("g++-13"), Some(Standard::Cpp20.on_codeforces()));
+        assert_eq!(compiler("g++-13"), Some(on_codeforces(Standard::Cpp20)));
         assert_eq!(compiler("toString"), None);
     }
 }

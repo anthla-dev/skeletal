@@ -49,7 +49,7 @@ pub fn typescript() -> String {
     contract.constant("EXAMPLES", &BTreeMap::from(examples));
 
     let on_codeforces: BTreeMap<_, _> =
-        explorer::Standard::ALL.map(|standard| (standard.name(), standard.on_codeforces())).into();
+        source::Standard::ALL.map(|standard| (standard.name(), explorer::on_codeforces(standard))).into();
     contract.constant("EXPLORER_HOST", &explorer::HOST);
     contract.constant("CODEFORCES_GCC", &on_codeforces);
 
@@ -65,7 +65,7 @@ pub fn typescript() -> String {
     contract.constant("TRANSCRIPT_BYTES", &pipe::TRANSCRIPT_BYTES);
     contract.constant("TURN_BYTES", &pipe::TURN_BYTES);
 
-    contract.shared::<explorer::Standard>();
+    contract.shared::<source::Standard>();
     contract.shared::<explorer::Code>();
 
     contract.shared::<judge::Checker>();

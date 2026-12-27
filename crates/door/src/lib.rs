@@ -2,12 +2,15 @@
 #![expect(unsafe_code, reason = "JavaScript takes addresses and exported names")]
 
 mod letters;
+mod program;
 mod shared;
 
 use std::panic;
 
 pub use letters::{NONE, json, letters, reply, reply_json, text, texts, to_json};
+pub use program::{Program, answer, steady_clock_ms, stop_program};
 pub use shared::SharedMemory;
+pub use system::Errno;
 
 #[link(wasm_import_module = "script")]
 unsafe extern "C" {

@@ -2,11 +2,12 @@ use common::REPOSITORY;
 use common::files::{CHECKER, CHECKER_EXAMPLE, INTERACTOR, INTERACTOR_EXAMPLE, SOURCE};
 use common::limits::{KB, LIMITS, MB};
 use common::number::show;
-use explorer::{CORE_SLOWDOWN, GCC, HOST, Standard};
+use explorer::{CORE_SLOWDOWN, GCC, HOST, on_codeforces};
 use judge::{Checker, DEFAULT_SETTINGS, Verdict};
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
 use serde::de::value::Error;
+use source::Standard;
 use terminal::DEFAULT_COMMAND;
 
 use crate::html::escape;
@@ -45,8 +46,8 @@ impl Values<'_> {
             "repository" => REPOSITORY.into(),
             "clang" => format!("Clang {}", self.clang_version.split('.').next().unwrap_or_default()),
             "gcc" => GCC.version.into(),
-            "gcc_cpp20" => Standard::Cpp20.on_codeforces().version.into(),
-            "gcc_cpp23" => Standard::Cpp23.on_codeforces().version.into(),
+            "gcc_cpp20" => on_codeforces(Standard::Cpp20).version.into(),
+            "gcc_cpp23" => on_codeforces(Standard::Cpp23).version.into(),
             "explorer_host" => HOST.into(),
             "core_slowdown" => CORE_SLOWDOWN.to_string(),
             "time_allowance" => LIMITS.time_allowance.to_string(),

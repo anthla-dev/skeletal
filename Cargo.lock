@@ -167,6 +167,7 @@ dependencies = [
  "pipe",
  "serde",
  "serde_json",
+ "system",
 ]
 
 [[package]]
@@ -196,6 +197,7 @@ dependencies = [
  "common",
  "serde",
  "serde_json",
+ "source",
  "ts-rs",
 ]
 
@@ -573,6 +575,7 @@ dependencies = [
  "door",
  "locate",
  "sandbox",
+ "system",
 ]
 
 [[package]]
@@ -583,10 +586,10 @@ dependencies = [
  "judge",
  "locate",
  "pipe",
- "proptest",
  "rewrite",
  "serde",
  "serde_json",
+ "system",
  "ts-rs",
 ]
 
@@ -680,6 +683,7 @@ dependencies = [
  "manual",
  "serde_json",
  "sha2",
+ "source",
  "zstd",
 ]
 
@@ -753,6 +757,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "system"
+version = "0.1.0"
+dependencies = [
+ "common",
+ "pipe",
+ "proptest",
 ]
 
 [[package]]

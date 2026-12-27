@@ -13,6 +13,7 @@ crate-type = ["cdylib"]
 door.workspace = true
 locate.workspace = true
 sandbox.workspace = true
+system.workspace = true
 
 [lints]
 workspace = true

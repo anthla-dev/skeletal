@@ -7,8 +7,8 @@ use common::files::{FIRST_INPUT, SOURCE, without_dot_slash};
 use common::limits::{LIMITS, MB};
 use common::number::{show_one_decimal, whole};
 use common::text::{bytes, first_units, units};
-use explorer::{Answer, Build, COMMANDS, GCC, Gcc, HOST, OUTPUT_CUT, SourceFile, Standard, compiler, signal};
-use source::included;
+use explorer::{Answer, Build, COMMANDS, GCC, Gcc, HOST, OUTPUT_CUT, SourceFile, compiler, on_codeforces, signal};
+use source::{Standard, included};
 
 use crate::Host;
 use crate::command::{Command, Redirect, Step, When, parse};
@@ -744,7 +744,7 @@ impl<H: Host> Session<H> {
 }
 
 fn help(compile_command: &str, modifier_key: &str) -> String {
-    let codeforces = |standard: Standard| standard.on_codeforces().version;
+    let codeforces = |standard| on_codeforces(standard).version;
     let mut text = String::new();
     let _ = writeln!(
         text,

@@ -1,7 +1,8 @@
 use common::files::SOURCE;
 use common::limits::LIMITS;
-use explorer::{HOST, Standard};
+use explorer::{HOST, on_codeforces};
 use judge::{Checker, DiffRow, Verdict, compare, window};
+use source::Standard;
 
 use crate::html::escape;
 
@@ -44,7 +45,7 @@ pub(crate) fn figure(caption: &str) -> String {
         printed_lines = diff.actual_lines,
         size = PRINTED.len(),
         printed = PRINTED,
-        gcc = format_args!("GCC {}", Standard::Cpp23.on_codeforces().version),
+        gcc = format_args!("GCC {}", on_codeforces(Standard::Cpp23).version),
         source = SOURCE,
         host = HOST,
         caption = caption,

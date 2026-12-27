@@ -1,16 +1,13 @@
 #![allow(dead_code, unreachable_pub, clippy::indexing_slicing, clippy::panic, clippy::unwrap_used)]
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use std::time::Duration;
 
 use pipe::{Shared, Word};
-use rewrite::PAGE_BYTES;
-use sandbox::{Halt, Host, Machine, Said, Sandbox};
-use serde_json::Value;
+use system::{Halt, Machine, System};
 
 pub const GUEST: usize = 1 << 17;
 
@@ -21,8 +18,6 @@ pub const OUT: u32 = 16;
 struct World {
     memory: RefCell<Vec<u8>>,
     now: Cell<u64>,
-    globals: RefCell<BTreeMap<String, i32>>,
-    said: RefCell<Vec<(Value, Vec<Vec<u8>>)>>,
 }
 
 #[derive(Clone)]
@@ -30,12 +25,14 @@ pub struct Fake(Rc<World>);
 
 impl Fake {
     pub fn new() -> Self {
-        Self(Rc::new(World {
-            memory: RefCell::new(vec![0; GUEST]),
-            now: Cell::new(1_000_000),
-            globals: RefCell::default(),
-            said: RefCell::default(),
-        }))
+        Self(Rc::new(World { memory: RefCell::new(vec![0; GUEST]), now: Cell::new(1_000_000) }))
+    }
+
+    pub fn grow(&self, bytes: usize) -> usize {
+        let mut memory = self.0.memory.borrow_mut();
+        let grown = memory.len() + bytes;
+        memory.resize(grown, 0);
+        grown
     }
 
     pub fn set(&self, at: u32, bytes: &[u8]) {
@@ -71,10 +68,6 @@ impl Fake {
     pub fn wait_us(&self, us: u64) {
         self.sleep_ns(us * 1000);
     }
-
-    pub fn said(&self) -> Vec<(Value, Vec<Vec<u8>>)> {
-        self.0.said.take()
-    }
 }
 
 impl Machine for Fake {
@@ -103,36 +96,6 @@ impl Machine for Fake {
 
     fn sleep_ns(&self, ns: u64) {
         self.0.now.set(self.0.now.get() + ns);
-    }
-}
-
-impl Host for Fake {
-    fn memory_bytes(&self) -> f64 {
-        f64::from(u32::try_from(self.0.memory.borrow().len()).unwrap())
-    }
-
-    fn grow_memory(&self, pages: u32) -> bool {
-        let mut memory = self.0.memory.borrow_mut();
-        let grown = memory.len() + (pages * PAGE_BYTES) as usize;
-        memory.resize(grown, 0);
-        true
-    }
-
-    fn global(&self, name: &str) -> i32 {
-        self.0.globals.borrow().get(name).copied().unwrap_or(0)
-    }
-
-    fn set_global(&self, name: &str, value: i32) {
-        self.0.globals.borrow_mut().insert(name.into(), value);
-    }
-
-    fn call_when_out_of_fuel(&self, table: &str) {
-        self.set_global(table, 1);
-    }
-
-    fn tell(&self, said: &Said, enclosed: &[&[u8]]) {
-        let enclosed = enclosed.iter().map(|bytes| bytes.to_vec()).collect();
-        self.0.said.borrow_mut().push((serde_json::to_value(said).unwrap(), enclosed));
     }
 }
 
@@ -197,7 +160,7 @@ impl Shared for Memory {
     }
 }
 
-pub fn print(fake: &Fake, system: &mut Sandbox<Fake, Memory>, fd: u32, text: &str) -> Result<(), Halt> {
+pub fn print(fake: &Fake, system: &mut System<Fake, Memory>, fd: u32, text: &str) -> Result<(), Halt> {
     fake.set(DATA, text.as_bytes());
     let count = fake.vectors(&[(DATA, text.len())]);
     system.fd_write(fd, VECTORS, count, OUT)

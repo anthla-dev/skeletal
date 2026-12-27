@@ -2,35 +2,28 @@
 
 mod support;
 
-use judge::{Checker, TrapKind};
 use pipe::{Observer, PIPE_BYTES, Reader, Recorder, Side, TRANSCRIPT_BYTES, Writer, read_transcript};
 use proptest::prelude::*;
-use sandbox::{Errno, Halt, Plumbing, Sandbox, Setup, Stop, Thrown};
 use support::{DATA, Fake, GUEST, Memory, OUT, VECTORS, print};
+use system::{Contents, Errno, Files, Halt, Plumbing, Setup, Stop};
 
-type System = Sandbox<Fake, Memory>;
+type System = system::System<Fake, Memory>;
 
 fn setup() -> Setup {
-    Setup {
-        args: Vec::new(),
-        input: Vec::new(),
-        files: Vec::new(),
-        output_limit: 1000,
-        keep_stdout: 1000,
-        expected: None,
-        checker: Checker::Tokens,
-        tolerance: 1e-6,
-    }
+    Setup { output_limit: 1000, keep_stdout: 1000, ..Setup::default() }
 }
 
 fn open(setup: Setup) -> (Fake, System) {
     let fake = Fake::new();
-    (fake.clone(), Sandbox::new(fake, setup, Plumbing::default()))
+    (fake.clone(), System::new(fake, setup, Plumbing::default()))
 }
 
 fn with_files() -> (Fake, System) {
-    let files = [("input.txt", "1 2 3\n"), ("output.txt", ""), ("answer.txt", "6\n")];
-    open(Setup { files: files.map(|(name, text)| (name.into(), text.as_bytes().to_vec())).to_vec(), ..setup() })
+    let mut files = Files::new(1000);
+    for (name, text) in [("input.txt", "1 2 3\n"), ("output.txt", ""), ("answer.txt", "6\n")] {
+        files.put(name, text.as_bytes().to_vec());
+    }
+    open(Setup { files: Some(files), ..setup() })
 }
 
 fn refused<T>(error: Errno) -> Result<T, Halt> {
@@ -54,7 +47,7 @@ fn open_file(fake: &Fake, system: &mut System, path: &str, how: u32, rights: u64
 
 #[test]
 fn a_program_gets_its_name_and_arguments() {
-    let (fake, system) = open(Setup { args: vec!["input.txt".into(), "é".into()], ..setup() });
+    let (fake, system) = open(Setup { args: ["main", "input.txt", "é"].map(String::from).into(), ..setup() });
     system.args_sizes_get(OUT, OUT + 4).unwrap();
     assert_eq!((fake.number(OUT), fake.number(OUT + 4)), (3, 5 + 10 + 3));
     system.args_get(VECTORS, DATA).unwrap();
@@ -91,36 +84,20 @@ fn too_much_output_stops_the_program_and_is_the_reason_it_ended() {
     print(&fake, &mut system, 1, "def").unwrap();
     assert_eq!(print(&fake, &mut system, 1, "g"), Err(Halt::Stopped));
     assert_eq!(system.proc_exit(3), Halt::Stopped);
-    let unreachable = Thrown { message: "unreachable".into(), ..Thrown::default() };
-    let ending = system.end(Some(&unreachable));
-    assert_eq!((ending.exit, ending.trap.as_ref().unwrap().kind), (0, TrapKind::OutputLimit));
-    assert_eq!((system.stdout(), system.compare(&ending).stdout_bytes), (b"ab".as_slice(), 7));
+    assert_eq!(system.close(), Some(Stop::OutputLimit));
+    assert_eq!((system.stdout(), system.stdout_bytes()), (b"ab".as_slice(), 7));
 }
 
 #[test]
-fn output_is_compared_only_after_a_clean_end() {
-    let run = |printed: &str, end: &dyn Fn(&mut System) -> sandbox::Ending| {
-        let (fake, mut system) = open(Setup { expected: Some("1 2".into()), keep_stdout: 1, ..setup() });
-        print(&fake, &mut system, 1, printed).unwrap();
-        let ending = end(&mut system);
-        let compared = system.compare(&ending);
-        (compared.check.map(|check| check.ok), compared.diff.is_some())
+fn a_program_ends_by_itself_with_a_code_or_by_a_signal() {
+    let ends = |stop: &dyn Fn(&mut System)| {
+        let (_, mut system) = open(setup());
+        stop(&mut system);
+        system.close()
     };
-    assert_eq!(run("1\n2\n", &|system| system.end(None)), (Some(true), false));
-    assert_eq!(run("1 3\n", &|system| system.end(None)), (Some(false), true));
-    let exit = |code| {
-        move |system: &mut System| {
-            system.proc_exit(code);
-            system.end(None)
-        }
-    };
-    assert_eq!(run("1 2", &exit(0)), (Some(true), false));
-    assert_eq!(run("1 2", &exit(1)), (None, false));
-    let too_deep = |system: &mut System| {
-        system.stop(Stop::TooDeep);
-        system.end(None)
-    };
-    assert_eq!(run("1 2", &too_deep), (None, false));
+    assert_eq!(ends(&|_| {}), None);
+    assert_eq!(ends(&|system| assert_eq!(system.proc_exit(3), Halt::Stopped)), Some(Stop::Exit(3)));
+    assert_eq!(ends(&|system| assert_eq!(system.proc_raise(6), Err(Halt::Stopped))), Some(Stop::Raised(6)));
 }
 
 #[test]
@@ -204,6 +181,44 @@ fn a_directory_is_listed_in_parts_when_the_buffer_is_small() {
 }
 
 #[test]
+fn files_lie_in_folders_and_what_a_program_wrote_can_be_taken_out() {
+    let mut files = Files::new(1000);
+    files.put("lib/a.h", b"int a;".to_vec());
+    files.put("lib/deep/b.h", b"int b;".to_vec());
+    files.put("lib/a.h", b"int c;".to_vec());
+    let (fake, mut system) = open(Setup { files: Some(files.clone()), ..setup() });
+    let header = open_file(&fake, &mut system, "lib/deep/../a.h", 0, READ, 0).unwrap();
+    assert_eq!(read(&fake, &mut system, header, 99).unwrap(), "int c;");
+    let made = open_file(&fake, &mut system, "lib/made.o", 1, WRITE, 0).unwrap();
+    print(&fake, &mut system, made, "code").unwrap();
+    let after = system.into_files();
+    assert_eq!(
+        (after.get("lib/made.o"), after.get("lib/deep/b.h")),
+        (Some(b"code".as_slice()), Some(b"int b;".as_slice()))
+    );
+    assert_eq!((after.get("lib"), after.get("none"), files.get("lib/made.o")), (None, None, None));
+}
+
+#[test]
+fn files_share_their_bytes_until_one_of_them_changes() {
+    let whole = Contents::from(b"one two three".to_vec());
+    let mut files = Files::new(1000);
+    files.put("whole", whole.clone());
+    files.put("two", whole.part(4..7));
+    files.put("beyond", whole.part(9..99));
+    let (fake, mut system) = open(Setup { files: Some(files.clone()), ..setup() });
+    let two = open_file(&fake, &mut system, "two", 0, READ | WRITE, 0).unwrap();
+    assert_eq!(read(&fake, &mut system, two, 99).unwrap(), "two");
+    print(&fake, &mut system, two, "!").unwrap();
+    let after = system.into_files();
+    assert_eq!(
+        ["whole", "two", "beyond"].map(|name| after.get(name).unwrap()),
+        [b"one two three".as_slice(), b"two!", b""]
+    );
+    assert_eq!(files.get("two").unwrap(), b"two");
+}
+
+#[test]
 fn a_file_can_take_the_place_of_standard_input_as_freopen_does() {
     let (fake, mut system) = with_files();
     let input = open_file(&fake, &mut system, "answer.txt", 0, READ, 0).unwrap();
@@ -275,7 +290,7 @@ fn an_interactive_program_talks_through_pipes_and_leaves_a_transcript() {
         stdout: Some(Writer::new(there.clone())),
         recorder: Some(Recorder::new(log.clone(), Side::Program)),
     };
-    let mut system: System = Sandbox::new(fake.clone(), setup(), plumbing);
+    let mut system = System::new(fake.clone(), setup(), plumbing);
     let (mut hears, mut answers) = (Reader::new(there.clone()), Writer::new(back));
     print(&fake, &mut system, 1, "? 5\n").unwrap();
     let mut question = [0; 9];
@@ -285,7 +300,7 @@ fn an_interactive_program_talks_through_pipes_and_leaves_a_transcript() {
     system.fd_read(0, VECTORS, count, OUT).unwrap();
     assert_eq!((fake.number(OUT), fake.get(DATA, 1), fake.get(DATA + 10, 1)), (2, b">".to_vec(), b"\n".to_vec()));
     assert_eq!(system.fd_seek(0, 0, 1, OUT), refused(Errno::CannotSeek));
-    system.end(None);
+    system.close();
     assert_eq!(hears.read(&mut question), 0);
     assert_eq!(answers.write(b"x"), Err(pipe::ReaderGone));
     assert_eq!((system.stdout(), read_transcript(&log).turns[0].text.as_str()), (b"? 5\n".as_slice(), "? 5\n"));
@@ -296,7 +311,7 @@ fn printing_to_someone_who_has_left_is_an_error_and_not_a_wait() {
     let there = Memory::new(PIPE_BYTES);
     let fake = Fake::new();
     let plumbing = Plumbing { stdin: None, stdout: Some(Writer::new(there.clone())), recorder: None };
-    let mut system: System = Sandbox::new(fake.clone(), setup(), plumbing);
+    let mut system = System::new(fake.clone(), setup(), plumbing);
     Observer::new(there).close_reader();
     assert_eq!(print(&fake, &mut system, 1, "hello"), refused(Errno::BrokenPipe));
 }
@@ -338,7 +353,6 @@ proptest! {
                 _ => system.fd_prestat_get(fd, b).and_then(|()| system.fd_prestat_dir_name(fd, c, d)),
             };
         }
-        let ending = system.end(None);
-        system.compare(&ending);
+        system.close();
     }
 }
