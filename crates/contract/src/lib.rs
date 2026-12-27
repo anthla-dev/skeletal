@@ -49,6 +49,8 @@ pub fn typescript() -> String {
 
     contract.constant("OVERFLOW_FLAG", &rewrite::OVERFLOW_FLAG);
     contract.constant("UNMAPPED", &rewrite::UNMAPPED);
+    contract.constant("SAMPLER", &rewrite::SAMPLER);
+    contract.constant("FUEL", &rewrite::FUEL);
     contract.constant("HOPS", &rewrite::HOPS);
     contract.constant("ENTER", &rewrite::ENTER);
     contract.constant("MOST_STACKS", &rewrite::MOST_STACKS);
@@ -75,6 +77,8 @@ pub fn typescript() -> String {
     contract.shared::<judge::Opinion>();
 
     contract.shared::<locate::Place>();
+    contract.shared::<locate::Moment>();
+    contract.shared::<locate::Span>();
 
     contract.shared::<pipe::Side>();
     contract.shared::<pipe::Turn>();

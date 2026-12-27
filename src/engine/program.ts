@@ -1,4 +1,4 @@
-import { UNMAPPED, type Checker, type Ending, type Job, type Printed, type Side, type Thrown } from './contract';
+import { SAMPLER, UNMAPPED, type Checker, type Ending, type Job, type Printed, type Side, type Thrown } from './contract';
 import { bytesAt, engine, engineMemory, put, replyBytes, replyOf } from './door';
 import { share } from './shared';
 
@@ -22,6 +22,7 @@ const FEW_BYTES = 32;
 let attached: WebAssembly.Memory | null = null;
 let unmapped = 0;
 let memory = new Uint8Array(0);
+let noteSample = () => {};
 
 export function openProgram({ args, input, stdin, stdout, transcript, files, outputLimit, keepStdout, expected, checker, eps }: ProgramSetup) {
   const job: Job = {
@@ -44,6 +45,11 @@ export function openProgram({ args, input, stdin, stdout, transcript, files, out
 export function attach(exports: WebAssembly.Exports) {
   attached = exports.memory as WebAssembly.Memory;
   unmapped = (exports[UNMAPPED] as WebAssembly.Global | undefined)?.value ?? 0;
+}
+
+export function sampleWith(exports: WebAssembly.Exports, note: () => void) {
+  noteSample = note;
+  (exports[SAMPLER] as WebAssembly.Table).set(0, engine().sampleNow);
 }
 
 export const memoryBytes = () => (attached ? unmapped + attached.buffer.byteLength : 0);
@@ -88,4 +94,5 @@ export const programMemory = {
   wallClockMs: () => Date.now(),
   steadyClockMs: () => performance.now(),
   sleepMs: (ms: number) => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+  noteSample: () => noteSample(),
 };

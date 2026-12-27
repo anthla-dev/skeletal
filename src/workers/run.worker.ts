@@ -11,6 +11,10 @@ const send = (message: RunnerMessage, transfer: Transferable[] = []) => post(mes
 
 self.onmessage = async ({ data }: MessageEvent<RunJob>) => {
   startEngine(data.engine);
-  const result = await runProgram(data, () => send({ type: 'started' }), () => send({ type: 'finished' }));
+  const result = await runProgram(data, {
+    onStart: () => send({ type: 'started' }),
+    onEnd: () => send({ type: 'finished' }),
+    onHot: (hot) => send({ type: 'hot', hot }),
+  });
   send({ type: 'result', ...result }, [result.stdout.buffer, result.stderr.buffer]);
 };

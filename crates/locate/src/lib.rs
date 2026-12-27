@@ -3,21 +3,26 @@
 mod cursor;
 mod entries;
 mod rows;
+mod spans;
 mod trace;
 
+use std::collections::BTreeMap;
 use std::iter::zip;
 
 use common::files::SOURCE;
-use rewrite::{Position, custom_section, trace_back};
-use serde::Serialize;
+use rewrite::{Changes, Position, block_from, custom_section, trace_back};
+use serde::{Deserialize, Serialize};
 
 use entries::{Sections, Unit, read_units};
 use rows::File;
+use spans::heaviest;
+
+pub use spans::Span;
 
 const MOST: usize = 4;
 const HERE: &str = ".";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Place<'a> {
     #[cfg_attr(feature = "typescript", ts(optional))]
@@ -27,29 +32,51 @@ pub struct Place<'a> {
     pub exact: bool,
 }
 
-fn read(linked: &[u8]) -> Option<Vec<Unit<'_>>> {
-    let section = |name| custom_section(linked, name);
-    read_units(Sections {
-        entries: section(".debug_info")?,
-        abbreviations: section(".debug_abbrev")?,
-        lines: section(".debug_line")?,
-        ranges: section(".debug_ranges").unwrap_or_default(),
-    })
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct Moment {
+    pub ms: f64,
+    pub stack: String,
+}
+
+struct Lines<'a, F> {
+    units: Vec<Unit<'a>>,
+    is_ours: F,
+}
+
+impl<'a, F: Fn(&str) -> bool> Lines<'a, F> {
+    fn read(linked: &'a [u8], is_ours: F) -> Option<Self> {
+        let section = |name| custom_section(linked, name);
+        let units = read_units(Sections {
+            entries: section(".debug_info")?,
+            abbreviations: section(".debug_abbrev")?,
+            lines: section(".debug_line")?,
+            ranges: section(".debug_ranges").unwrap_or_default(),
+        })?;
+        Some(Self { units, is_ours })
+    }
+
+    fn at(&self, address: u32, exact: bool) -> impl Iterator<Item = Place<'a>> {
+        let lines = self.units.iter().flat_map(move |unit| unit.lines_at(address));
+        lines.filter_map(move |(File { folder, name }, line)| {
+            let ours = folder.is_none_or(|folder| folder == HERE) && (self.is_ours)(name);
+            ours.then(|| Place { file: Some(name).filter(|name| *name != SOURCE), line, exact })
+        })
+    }
+}
+
+const fn is_exact(position: Position) -> bool {
+    matches!(position, Position::Byte(_))
 }
 
 pub fn crash<'a>(linked: &'a [u8], is_deep: bool, stack: &str, is_ours: impl Fn(&str) -> bool) -> Vec<Place<'a>> {
     let positions = trace::positions(stack);
-    let Some(units) = read(linked) else { return Vec::new() };
-    let Ok(origins) = trace_back(linked, is_deep, &positions) else { return Vec::new() };
-    let place = |exact: bool, (File { folder, name }, line): (File<'a>, u32)| {
-        let ours = folder.is_none_or(|folder| folder == HERE) && is_ours(name);
-        ours.then(|| Place { file: Some(name).filter(|name| *name != SOURCE), line, exact })
-    };
+    let Some(lines) = Lines::read(linked, is_ours) else { return Vec::new() };
+    let Ok(origins) = trace_back(linked, Changes { is_deep, is_sampled: false }, &positions) else { return Vec::new() };
     let mut places = Vec::new();
     for (position, origin) in zip(positions, origins) {
         let Some(address) = origin else { continue };
-        let exact = matches!(position, Position::Byte(_));
-        for found in units.iter().flat_map(|unit| unit.lines_at(address)).filter_map(|line| place(exact, line)) {
+        for found in lines.at(address, is_exact(position)) {
             if !places.contains(&found) {
                 places.push(found);
             }
@@ -57,4 +84,48 @@ pub fn crash<'a>(linked: &'a [u8], is_deep: bool, stack: &str, is_ours: impl Fn(
     }
     places.truncate(MOST);
     places
+}
+
+type Origins = BTreeMap<Position, Option<u32>>;
+
+fn origins_of(linked: &[u8], made: Changes, stacks: &[Vec<Position>]) -> Option<Origins> {
+    let mut origins = Origins::new();
+    for &position in stacks.iter().flatten() {
+        origins.insert(position, None);
+    }
+    let positions: Vec<_> = origins.keys().copied().collect();
+    let traced = trace_back(linked, made, &positions).ok()?;
+    for (origin, found) in zip(origins.values_mut(), traced) {
+        *origin = found;
+    }
+    Some(origins)
+}
+
+pub fn hot<'a>(linked: &'a [u8], is_deep: bool, moments: &[Moment], is_ours: impl Fn(&str) -> bool) -> Vec<Span<'a>> {
+    let stacks: Vec<_> = moments.iter().map(|moment| trace::positions_below_the_engine(&moment.stack)).collect();
+    let made = Changes { is_deep, is_sampled: true };
+    let known = Lines::read(linked, is_ours).zip(origins_of(linked, made, &stacks));
+    let Some((lines, origins)) = known else { return Vec::new() };
+
+    let mut spent = BTreeMap::new();
+    let mut total = 0.0;
+    for (moment, stack) in zip(moments, &stacks) {
+        total += moment.ms;
+        let mut calls = stack.iter().filter_map(|position| Some((is_exact(*position), (*origins.get(position)?)?)));
+        let Some((exact, address)) = calls.next() else { continue };
+        let block = if exact { block_from(linked, address).unwrap_or_default() } else { vec![(address, 1)] };
+        let whole: u32 = block.iter().map(|(_, cost)| cost).sum();
+        let mut left = moment.ms;
+        for (address, cost) in block {
+            let ms = moment.ms * f64::from(cost) / f64::from(whole.max(1));
+            if let Some(place) = lines.at(address, exact).next() {
+                *spent.entry(place).or_default() += ms;
+                left -= ms;
+            }
+        }
+        if let Some(caller) = calls.find_map(|(exact, address)| lines.at(address, exact).next()) {
+            *spent.entry(caller).or_default() += left;
+        }
+    }
+    heaviest(&spent, total)
 }

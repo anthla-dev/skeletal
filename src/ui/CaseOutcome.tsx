@@ -2,8 +2,8 @@ import { formatBytes } from '../core/format';
 import { LIMITS } from '../core/limits';
 import type { CaseResult } from '../core/run';
 import { isFailure } from '../core/verdicts';
-import { CrashPlaces } from './CrashPlaces';
 import { DiffView } from './DiffView';
+import { CrashPlaces, HotLines } from './Places';
 import { TranscriptView } from './TranscriptView';
 
 interface Props {
@@ -19,6 +19,7 @@ export function CaseOutcome({ result, onUseOutput, onJump }: Props) {
       {result.reason && result.verdict !== 'AC' && <p className="reason">{result.reason}</p>}
       {result.checkMessage && failed && <p className="reason">{result.checkMessage}</p>}
       {result.crash && onJump && <CrashPlaces places={result.crash} onJump={onJump} />}
+      {result.hot && onJump && <HotLines hot={result.hot} onJump={onJump} />}
       {result.diff && <DiffView diff={result.diff} />}
       {result.transcript && <TranscriptView transcript={result.transcript} open={failed} />}
       {result.stdout !== undefined && !result.transcript && (

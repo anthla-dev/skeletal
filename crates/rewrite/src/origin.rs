@@ -1,10 +1,14 @@
-use crate::deep::{STACK_BYTES, deepen, deepen_and_follow};
+use std::borrow::Cow;
+use std::mem;
+
+use crate::deep::{STACK_BYTES, deepen_and_follow};
 use crate::module::{Body, Id, Module};
 use crate::patch::Patch;
 use crate::protect::{protect, protect_and_follow};
 use crate::reader::{Malformed, Read};
+use crate::sample::{sample, sample_and_follow};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Position {
     Byte(u32),
     Function(u32),
@@ -43,20 +47,36 @@ fn in_code(module: &[u8], positions: &[Position]) -> Read<Vec<Option<usize>>> {
     Ok(positions.iter().map(offset).collect())
 }
 
-fn through_the_copy(protected: &[u8], positions: &[Position]) -> Read<Vec<Option<usize>>> {
-    let deep = deepen(protected, STACK_BYTES)?.ok_or(Malformed::EndsEarly)?;
-    let mut followed = Followed::new(in_code(&deep, positions)?);
-    deepen_and_follow(protected, STACK_BYTES, &mut followed)?;
-    Ok(followed.origins)
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Changes {
+    pub is_sampled: bool,
+    pub is_deep: bool,
 }
 
-pub fn trace_back(linked: &[u8], is_deep: bool, positions: &[Position]) -> Result<Vec<Option<u32>>, Malformed> {
-    let protected = protect(linked);
-    let ran = protected.as_deref().unwrap_or(linked);
-    let mut places = if is_deep { through_the_copy(ran, positions) } else { in_code(ran, positions) }?;
-    if protected.is_ok() {
+type Change = fn(&[u8], &mut Followed) -> Read<Vec<u8>>;
+
+fn go_deep(module: &[u8], followed: &mut Followed) -> Read<Vec<u8>> {
+    deepen_and_follow(module, STACK_BYTES, followed)?.ok_or(Malformed::EndsEarly)
+}
+
+pub fn trace_back(linked: &[u8], made: Changes, positions: &[Position]) -> Result<Vec<Option<u32>>, Malformed> {
+    let mut module = Cow::Borrowed(linked);
+    let mut changes = Vec::new();
+    if made.is_sampled {
+        let sampled = sample(&module)?;
+        changes.push((mem::replace(&mut module, sampled.into()), sample_and_follow as Change));
+    }
+    if let Ok(protected) = protect(&module) {
+        changes.push((mem::replace(&mut module, protected.into()), protect_and_follow));
+    }
+    if made.is_deep {
+        let deep = go_deep(&module, &mut Followed::default())?;
+        changes.push((mem::replace(&mut module, deep.into()), go_deep));
+    }
+    let mut places = in_code(&module, positions)?;
+    for (before, change) in changes.iter().rev() {
         let mut followed = Followed::new(places);
-        protect_and_follow(linked, &mut followed)?;
+        change(before, &mut followed)?;
         places = followed.origins;
     }
     Ok(places.into_iter().map(|place| u32::try_from(place?).ok()).collect())

@@ -6,8 +6,8 @@ import type { Program } from '../core/protocol';
 import type { CaseResult, RunEvent, RunSummary } from '../core/run';
 import { clangArgs } from '../core/toolchain';
 import { isAccepted, isFailure, overallVerdict, type Verdict } from '../core/verdicts';
-import { locateCrash, readLog } from '../engine/code';
-import type { Place } from '../engine/contract';
+import { locateCrash, readLog, sample } from '../engine/code';
+import type { Place, Span } from '../engine/contract';
 import { judgeRun, judgeTooBig } from '../engine/judge';
 import { killAfterMs } from '../engine/limits';
 import { compile, compileFile } from './compiler';
@@ -24,6 +24,8 @@ export interface RunHandle {
 const SEND_STDOUT = 256 * 1024;
 const COMPILE_LOG_CHARS = 256 * 1024;
 const KEPT_PROGRAMS = 8;
+const MOST_SAMPLING_MS = 3000;
+const SAMPLING_GRACE_MS = 2000;
 
 const kept = new Map<string, Executable>();
 
@@ -91,6 +93,18 @@ async function judgeCase(control: Control, program: Executable, { interactor, ch
   if (!outcome) throw new Error('the checker did not decide');
   const crash = crashOf(outcome.verdict, { executable: program, ran }, { executable: interactor ?? checker, ran: helper }, request.files);
   return { id: test.id, ...outcome, diff: outcome.verdict === 'WA' ? ran.diff : null, transcript, crash };
+}
+
+const TOO_SLOW: readonly Verdict[] = ['TLE', 'SLOW'];
+
+async function hotLinesOf(control: Control, { linked }: Program, request: RunRequest, test: TestCase, wasStopped: boolean): Promise<Span[]> {
+  const wasm = sample(linked);
+  if (!wasm) return [];
+  const forMs = Math.min(2 * request.timeLimitMs, MOST_SAMPLING_MS);
+  const sampling = { linked, fileNames: [SOURCE, ...Object.keys(request.files)], fromMs: wasStopped ? forMs / 2 : 0, forMs };
+  const job = { ...caseJob(request, test), expected: null, sampling };
+  const program = await load({ linked, wasm });
+  return control.cancelled ? [] : (await run(control, program, job, { killAfterMs: forMs + SAMPLING_GRACE_MS, isMeasured: true })).hot;
 }
 
 type HelperRequest = Pick<Problem, 'std' | 'source' | 'files' | 'memoryLimitMb' | 'checker'>;
@@ -166,6 +180,7 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
     }
     const helpers = await compileHelpers(control, request);
     const startedAt = performance.now();
+    let looksForHotLines = !helpers.interactor;
     const program = await loadProgram(compiled.key, compiled.program);
     for (const test of request.tests) {
       if (control.cancelled) record(skipped(test, 'cancelled'));
@@ -173,7 +188,14 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
         record(skipped(test, `not run: a run stops starting new cases after ${LIMITS.runBudgetMs / 60_000} minutes`));
       } else {
         emit({ type: 'caseStarted', id: test.id });
-        record(await judgeCase(control, program, helpers, request, test));
+        const result = await judgeCase(control, program, helpers, request, test);
+        record(result);
+        if (looksForHotLines && !control.cancelled && TOO_SLOW.includes(result.verdict)) {
+          looksForHotLines = false;
+          emit({ type: 'sampling' });
+          const hot = await hotLinesOf(control, compiled.program, request, test, result.verdict === 'TLE');
+          emit({ type: 'sampled', id: test.id, hot });
+        }
       }
     }
     finish();

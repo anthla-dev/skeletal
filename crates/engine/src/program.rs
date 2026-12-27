@@ -4,7 +4,7 @@ use pipe::{Reader, Recorder, Writer};
 use sandbox::{Ending, Errno, Halt, Job, Plumbing, Sandbox, Setup, Stop, Thrown};
 
 use crate::door::{NONE, json, letters, reply, reply_json, text};
-use crate::page::{Program, SharedMemory};
+use crate::page::{Program, SharedMemory, note_sample};
 
 type System = Sandbox<Program, SharedMemory>;
 
@@ -68,6 +68,11 @@ pub(crate) fn exit(code: i32) -> ! {
 extern "C" fn stop_too_deep() -> ! {
     with(|system| system.stop(Stop::TooDeep));
     stop_here()
+}
+
+#[unsafe(export_name = "sampleNow")]
+extern "C" fn sample_now() {
+    note_sample();
 }
 
 #[unsafe(export_name = "endProgram")]

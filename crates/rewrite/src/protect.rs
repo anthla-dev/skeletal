@@ -1,4 +1,4 @@
-use crate::code::{Code, END, Emit, I32, I32_CONST, export, length};
+use crate::code::{Code, END, Emit, I32, I32_CONST, export, global, length};
 use crate::index::{Global, Index, Original, Rewritten};
 use crate::instructions::{Instruction, Instructions};
 use crate::module::{Body, Functions, Id, Module};
@@ -12,8 +12,7 @@ pub const UNMAPPED: &str = "__skeletal_unmapped";
 
 const LOWEST_ADDRESS: &[u8] = b"__stack_low";
 const BELOW_THE_POINTER: u32 = 128;
-const GLOBAL_EXPORT: u8 = 3;
-const CONSTANT: u8 = 0;
+pub(crate) const GLOBAL_EXPORT: u8 = 3;
 const MUTABLE: u8 = 1;
 
 pub fn protect(module: &[u8]) -> Result<Vec<u8>, Malformed> {
@@ -47,12 +46,12 @@ fn write(module: &Module, has_null_page: bool, followed: &mut Followed) -> Read<
     let pointer: Index<Global, Original> = Index::new(imported);
     let flag: Index<Global, Rewritten> = Index::new(imported + global_count);
 
-    let mut added = vec![(OVERFLOW_FLAG, MUTABLE, 0)];
+    let mut added = vec![(OVERFLOW_FLAG, true, 0)];
     let mut replaced = Vec::new();
     let mut functions = None;
     let mut floor = lowest;
     if has_null_page {
-        added.push((UNMAPPED, CONSTANT, UNMAPPED_BYTES.cast_signed()));
+        added.push((UNMAPPED, false, UNMAPPED_BYTES.cast_signed()));
         replaced.extend(null_page::sections(module)?);
         functions = Some(Functions::read(module)?);
         floor = floor.max(UNMAPPED_BYTES);
@@ -64,9 +63,8 @@ fn write(module: &Module, has_null_page: bool, followed: &mut Followed) -> Read<
     let mut new_exports = Vec::with_capacity(exports.rest().len() + 80);
     new_exports.unsigned(exports.unsigned()? + length(&added));
     new_exports.extend_from_slice(exports.rest());
-    for (number, (name, mutable, value)) in (flag.number()..).zip(added) {
-        new_globals.extend_from_slice(&[I32, mutable]);
-        new_globals.extend(Code::default().constant(value).end().bytes());
+    for (number, (name, is_mutable, value)) in (flag.number()..).zip(added) {
+        global(&mut new_globals, is_mutable, value);
         export(&mut new_exports, name, GLOBAL_EXPORT, number);
     }
 

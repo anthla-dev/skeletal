@@ -1,13 +1,13 @@
 import type { ProgramJob, RunJob, RunnerMessage } from '../core/protocol';
 import type { CaseResult } from '../core/run';
-import type { Transcript } from '../engine/contract';
+import type { Span, Transcript } from '../engine/contract';
 import type { Run } from '../engine/judge';
 import { closeReader, closeWriter, createPipe, createTranscript, readTranscript, watchPipes } from '../engine/shared';
 import type { Control } from './control';
 import { engineModule } from './engine';
 import type { Executable } from './executable';
 
-export type ProgramRun = Run & { diff: CaseResult['diff']; stack: string; isDeep: boolean };
+export type ProgramRun = Run & { diff: CaseResult['diff']; stack: string; isDeep: boolean; hot: Span[] };
 
 interface Program {
   done: Promise<ProgramRun>;
@@ -32,7 +32,7 @@ let ended = 0;
 
 const blankRun: ProgramRun = {
   exit: 0, trap: null, wallMs: 0, memoryBytes: 0, timedOut: false, error: null,
-  stdout: empty, stderr: empty, stdoutBytes: 0, check: null, diff: null, stuck: false, endedAt: 0, stack: '', isDeep: false,
+  stdout: empty, stderr: empty, stdoutBytes: 0, check: null, diff: null, stuck: false, endedAt: 0, stack: '', isDeep: false, hot: [],
 };
 
 function startProgram(job: Omit<RunJob, 'engine'>, killAfterMs: number): Program {

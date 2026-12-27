@@ -1,4 +1,4 @@
-import type { Outcome, Place, Transcript } from '../engine/contract';
+import type { Outcome, Place, Span, Transcript } from '../engine/contract';
 import { placeOf, type Diagnostic } from './diagnostics';
 import type { TestCase } from './problem';
 import { isAccepted, type Verdict } from './verdicts';
@@ -7,6 +7,7 @@ export interface CaseResult extends Outcome {
   id: string;
   transcript?: Transcript | null;
   crash?: Place[];
+  hot?: Span[];
 }
 
 export interface CompileResult {
@@ -31,6 +32,8 @@ export type RunEvent =
   | { type: 'compiled'; result: CompileResult }
   | { type: 'caseStarted'; id: string }
   | { type: 'caseFinished'; result: CaseResult }
+  | { type: 'sampling' }
+  | { type: 'sampled'; id: string; hot: Span[] }
   | { type: 'finished'; summary: RunSummary }
   | { type: 'failed'; message: string };
 
@@ -39,7 +42,7 @@ export type CaseState =
   | { status: 'running' }
   | { status: 'done'; result: CaseResult };
 
-type RunPhase = 'idle' | 'compiling' | 'running' | 'done';
+type RunPhase = 'idle' | 'compiling' | 'running' | 'sampling' | 'done';
 
 export type RunScope = 'all' | 'failing' | { caseId: string };
 
@@ -90,6 +93,13 @@ export function applyRunEvent(state: RunState, event: RunEvent): RunState {
       return { ...state, cases: { ...state.cases, [event.id]: { status: 'running' } } };
     case 'caseFinished':
       return { ...state, cases: { ...state.cases, [event.result.id]: { status: 'done', result: event.result } } };
+    case 'sampling':
+      return { ...state, phase: 'sampling' };
+    case 'sampled': {
+      const known = state.cases[event.id];
+      if (known?.status !== 'done') return { ...state, phase: 'running' };
+      return { ...state, phase: 'running', cases: { ...state.cases, [event.id]: { ...known, result: { ...known.result, hot: event.hot } } } };
+    }
     case 'finished': {
       const cases = event.summary.verdict === 'CE'
         ? settlePending(state.cases, (id) => ({ status: 'done', result: { id, verdict: 'CE', reason: '' } }))
@@ -107,7 +117,9 @@ export function forgetCase(state: RunState, id: string): RunState {
   return { ...state, cases };
 }
 
-export const isBusy = (state: RunState) => state.phase === 'compiling' || state.phase === 'running';
+const BUSY: readonly RunPhase[] = ['compiling', 'running', 'sampling'];
+
+export const isBusy = (state: RunState) => BUSY.includes(state.phase);
 
 export function runningCase(state: RunState): { number: number; total: number } {
   const finished = state.caseIds.filter((id) => state.cases[id]?.status === 'done').length;

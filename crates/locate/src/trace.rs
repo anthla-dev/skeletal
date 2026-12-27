@@ -8,6 +8,11 @@ pub(crate) fn positions(stack: &str) -> Vec<Position> {
     stack.lines().filter_map(position).collect()
 }
 
+pub(crate) fn positions_below_the_engine(stack: &str) -> Vec<Position> {
+    let engine = |line: &&str| !line.contains(FUNCTION);
+    stack.lines().skip_while(engine).skip(1).filter_map(position).collect()
+}
+
 fn position(line: &str) -> Option<Position> {
     let (before, after) = line.rsplit_once(FUNCTION)?;
     if before.ends_with(FROM_A_FILE) {

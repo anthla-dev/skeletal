@@ -1,6 +1,6 @@
 use crate::code::{
     BLOCK, BULK, CALL, CALL_INDIRECT, END, F32, F64, GLOBAL_SET, I32, I32_ADD, I32_CONST, I64, IF, LOOP, MEMORY_COPY,
-    MEMORY_FILL, MEMORY_GROW, MEMORY_SIZE, REF_FUNC, RETURN_CALL, RETURN_CALL_INDIRECT, TRY_TABLE,
+    MEMORY_FILL, MEMORY_GROW, MEMORY_SIZE, NOP, REF_FUNC, RETURN_CALL, RETURN_CALL_INDIRECT, TRY_TABLE,
 };
 use crate::index::{Function, Global, Index, Original, Type};
 use crate::reader::{Malformed, Read, Reader};
@@ -93,16 +93,21 @@ pub(crate) struct Argument {
 #[derive(Debug, Clone)]
 pub(crate) struct Instructions<'a> {
     reader: Reader<'a>,
+    op: u8,
     operands: usize,
 }
 
 impl<'a> Instructions<'a> {
     pub(crate) fn new(reader: Reader<'a>) -> Self {
-        Self { operands: reader.position(), reader }
+        Self { op: NOP, operands: reader.position(), reader }
     }
 
     pub(crate) fn into_reader(self) -> Reader<'a> {
         self.reader
+    }
+
+    pub(crate) fn op(&self) -> u8 {
+        self.op
     }
 
     pub(crate) fn start(&self) -> usize {
@@ -122,6 +127,7 @@ impl<'a> Instructions<'a> {
             return Ok(None);
         }
         let op = self.reader.byte()?;
+        self.op = op;
         self.operands = self.reader.position();
         let mut ahead = self.reader.clone();
         let mut catches = Vec::new();

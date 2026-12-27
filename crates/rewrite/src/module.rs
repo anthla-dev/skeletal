@@ -11,6 +11,7 @@ pub(crate) enum Id {
     Type = 1,
     Import = 2,
     Function = 3,
+    Table = 4,
     Memory = 5,
     Global = 6,
     Export = 7,
@@ -42,6 +43,7 @@ pub(crate) struct Module<'a> {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Imported {
     pub(crate) functions: u32,
+    pub(crate) tables: u32,
     pub(crate) globals: u32,
 }
 
@@ -86,6 +88,14 @@ impl<'a> Module<'a> {
         Ok((reader.unsigned()?, reader))
     }
 
+    pub(crate) fn longer(&self, id: Id, by: u32) -> Read<(u32, Vec<u8>)> {
+        let (count, items) = self.items(id)?;
+        let mut payload = Vec::with_capacity(items.rest().len() + 80);
+        payload.unsigned(count.checked_add(by).ok_or(Malformed::NumberTooLarge)?);
+        payload.extend_from_slice(items.rest());
+        Ok((count, payload))
+    }
+
     pub(crate) fn imported(&self) -> Read<Imported> {
         let mut imported = Imported::default();
         let Some(mut reader) = self.find(Id::Import) else { return Ok(imported) };
@@ -100,6 +110,7 @@ impl<'a> Module<'a> {
                 1 => {
                     skip_value_type(&mut reader)?;
                     skip_limits(&mut reader)?;
+                    imported.tables += 1;
                 }
                 2 => skip_limits(&mut reader)?,
                 3 => {
@@ -153,7 +164,7 @@ fn skip_limits(reader: &mut Reader) -> Read<()> {
     Ok(())
 }
 
-const FUNCTION_TYPE: u8 = 0x60;
+pub(crate) const FUNCTION_TYPE: u8 = 0x60;
 const FIRST_SINGLE_BYTE_TYPE: u8 = 0x69;
 
 #[derive(Debug)]
@@ -229,8 +240,12 @@ impl<'a> Body<'a> {
     }
 
     pub(crate) fn instructions(&self) -> Read<Reader<'a>> {
+        self.reader_at(self.code)
+    }
+
+    pub(crate) fn reader_at(&self, at: usize) -> Read<Reader<'a>> {
         let mut reader = Reader::new(self.bytes);
-        reader.take(self.code)?;
+        reader.take(at)?;
         Ok(reader)
     }
 
