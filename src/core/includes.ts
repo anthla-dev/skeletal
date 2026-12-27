@@ -8,15 +8,11 @@ export type { Code };
 interface CodeFacts {
   files: Files;
   usesExceptions: boolean;
-  usesTestlib: boolean;
-  usesPbDs: boolean;
-  startsWithStandardHeaders: boolean;
 }
 
 export function readCode(source: string, files: Files): CodeFacts {
   const found: Files = {};
-  const first = factsOf(source);
-  const all = [first];
+  const all = [factsOf(source)];
   for (const { includes } of all) {
     for (const name of includes) {
       const text = fileText(files, name);
@@ -25,13 +21,7 @@ export function readCode(source: string, files: Files): CodeFacts {
       all.push(factsOf(text));
     }
   }
-  return {
-    files: found,
-    usesExceptions: all.some((facts) => facts.usesExceptions),
-    usesTestlib: all.some((facts) => facts.usesTestlib),
-    usesPbDs: all.some((facts) => facts.usesPbDs),
-    startsWithStandardHeaders: first.startsWithStandardHeaders,
-  };
+  return { files: found, usesExceptions: all.some((facts) => facts.usesExceptions) };
 }
 
 export function sameFiles(a: Files, b: Files): boolean {

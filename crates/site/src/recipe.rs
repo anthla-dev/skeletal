@@ -17,7 +17,12 @@ pub(crate) struct Made {
 
 impl Made {
     pub(crate) fn from(name: &str, recipe: &[&str]) -> Self {
-        Self { name: name.into(), file: named(name, recipe) }
+        let file = name.rsplit_once('/').map_or(name, |(_, file)| file);
+        Self { name: name.into(), file: named(file, recipe) }
+    }
+
+    pub(crate) fn folder(name: &str, recipe: &[&str]) -> Self {
+        Self { name: name.into(), ..Self::from(&format!("{name}.bundle"), recipe) }
     }
 }
 

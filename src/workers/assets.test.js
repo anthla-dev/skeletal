@@ -1,15 +1,18 @@
+import { readFileSync } from 'node:fs';
+import { gzipSync, zstdCompressSync } from 'node:zlib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const served = new Map<string, () => Promise<Response>>();
-const downloads: string[] = [];
-const modes: (RequestCache | undefined)[] = [];
-const kept = new Map<string, Response>();
+const served = new Map();
+const downloads = [];
+const modes = [];
+const kept = new Map();
 let room = true;
 
 const files = {
-  match: async (url: string) => kept.get(url)?.clone(),
-  delete: async (url: string) => kept.delete(url),
-  put: async (url: string, file: Response) => {
+  keys: async () => [...kept.keys()].map((url) => ({ url })),
+  match: async (url) => kept.get(url)?.clone(),
+  delete: async (url) => kept.delete(url),
+  put: async (url, file) => {
     const bytes = await file.arrayBuffer();
     if (!room) throw new DOMException('full', 'QuotaExceededError');
     kept.set(url, new Response(bytes, { headers: file.headers }));
@@ -17,17 +20,19 @@ const files = {
 };
 
 vi.stubGlobal('self', { location: { origin: 'https://site.test' } });
-vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+const decoder = readFileSync('src/engine/zstd.wasm');
+
+vi.stubGlobal('fetch', async (url, options) => {
+  if (url.endsWith('/zstd.wasm')) return new Response(decoder, { headers: { 'content-type': 'application/wasm' } });
   downloads.push(url);
-  modes.push(init?.cache);
+  modes.push(options?.cache);
   return (served.get(url) ?? (() => Promise.resolve(new Response('', { status: 404 }))))();
 });
-const { unpack, unpackBytes } = await import('./assets');
+const { areKept, tool, unpack, unpackBytes } = await import('./assets.js');
 
 const URL_OF = 'https://site.test/tool.wasm';
-const text = async (bytes: Promise<Uint8Array>) => new TextDecoder().decode(await bytes);
-const gzip = async (contents: string) => new Uint8Array(await new Response(new Blob([contents]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
-const serve = (body: BodyInit) => served.set(`${URL_OF}.bin`, () => Promise.resolve(new Response(body)));
+const text = async (bytes) => new TextDecoder().decode(await bytes);
+const serve = (contents, length) => served.set(`${URL_OF}.bin`, () => Promise.resolve(new Response(zstdCompressSync(contents).subarray(0, length))));
 
 beforeEach(() => {
   served.clear();
@@ -41,7 +46,7 @@ beforeEach(() => {
 
 describe('the compiler files', () => {
   it('are unpacked, kept, and not downloaded again', async () => {
-    serve(await gzip('contents'));
+    serve('contents');
     expect(await text(unpackBytes(URL_OF))).toBe('contents');
     await vi.waitFor(() => expect(kept.has(URL_OF)).toBe(true));
     expect(await text(unpackBytes(URL_OF))).toBe('contents');
@@ -49,8 +54,8 @@ describe('the compiler files', () => {
   });
 
   it('are kept with the type that the browser needs to compile them', async () => {
-    serve(await gzip('contents'));
-    const type = (file: Response) => Promise.resolve(file.headers.get('content-type'));
+    serve('contents');
+    const type = (file) => Promise.resolve(file.headers.get('content-type'));
     expect(await unpack(URL_OF, type, { 'content-type': 'application/wasm' })).toBe('application/wasm');
     await vi.waitFor(() => expect(kept.has(URL_OF)).toBe(true));
     expect(await unpack(URL_OF, type)).toBe('application/wasm');
@@ -59,7 +64,7 @@ describe('the compiler files', () => {
   it('are downloaded again if the kept copy is damaged', async () => {
     serve('good');
     kept.set(URL_OF, new Response('bad'));
-    const read = vi.fn<(file: Response) => Promise<string>>(async (file) => {
+    const read = vi.fn(async (file) => {
       const contents = await file.text();
       if (contents === 'bad') throw new Error('damaged');
       return contents;
@@ -70,23 +75,24 @@ describe('the compiler files', () => {
   });
 
   it('are kept only once they have arrived whole', async () => {
-    let finish = () => {};
-    serve(new ReadableStream<Uint8Array>({
+    const packed = zstdCompressSync('all of it');
+    let finish;
+    served.set(`${URL_OF}.bin`, () => Promise.resolve(new Response(new ReadableStream({
       start(controller) {
-        controller.enqueue(new TextEncoder().encode('first half, '));
+        controller.enqueue(packed.subarray(0, 8));
         finish = () => {
-          controller.enqueue(new TextEncoder().encode('second half'));
+          controller.enqueue(packed.subarray(8));
           controller.close();
         };
       },
-    }));
+    }))));
     const put = vi.spyOn(files, 'put');
     const arrived = text(unpackBytes(URL_OF));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(put).not.toHaveBeenCalled();
     finish();
-    expect(await arrived).toBe('first half, second half');
-    await vi.waitFor(async () => expect(await kept.get(URL_OF)?.clone().text()).toBe('first half, second half'));
+    expect(await arrived).toBe('all of it');
+    await vi.waitFor(async () => expect(await kept.get(URL_OF)?.clone().text()).toBe('all of it'));
   });
 
   it('are downloaded again if the kept copy is cut short', async () => {
@@ -96,6 +102,13 @@ describe('the compiler files', () => {
     kept.set(URL_OF, new Response('cont', { headers: kept.get(URL_OF)?.headers ?? {} }));
     expect(await text(unpackBytes(URL_OF))).toBe('contents');
     expect(downloads).toHaveLength(2);
+  });
+
+  it('are downloaded once more, past the browser’s cache, if that has them in the form of an older version', async () => {
+    served.set(`${URL_OF}.bin`, () => Promise.resolve(new Response((modes.at(-1) === 'reload' ? zstdCompressSync : gzipSync)('contents'))));
+    expect(await text(unpackBytes(URL_OF))).toBe('contents');
+    expect(modes).toEqual([undefined, 'reload']);
+    await vi.waitFor(async () => expect(await kept.get(URL_OF)?.clone().text()).toBe('contents'));
   });
 
   it('still arrive when there is no room to keep them, or nowhere to', async () => {
@@ -110,11 +123,19 @@ describe('the compiler files', () => {
   });
 
   it('are not kept when the download breaks off', async () => {
-    const whole = await gzip('contents'.repeat(1000));
-    serve(whole.subarray(0, whole.length - 12));
+    serve('contents'.repeat(1000), -1);
     await expect(unpackBytes(URL_OF)).rejects.toBeInstanceOf(Error);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(kept.size).toBe(0);
+  });
+
+  it('are known by their names, and to be there or not without opening them', async () => {
+    const [clang, folder] = ['llvm.core.wasm', 'usr'].map(tool);
+    expect([clang, folder]).toEqual([expect.stringMatching(/^https:\/\/site\.test\/clang\/[\w.-]+\/llvm\.core\.wasm$/), expect.stringMatching(/\/usr-[\da-f]{16}\.bundle$/)]);
+    kept.set(clang, new Response('x'));
+    expect([await areKept([clang]), await areKept([clang, folder]), await areKept([])]).toEqual([true, false, true]);
+    vi.stubGlobal('caches', undefined);
+    expect(await areKept([clang])).toBe(false);
   });
 
   it('are asked for again while they are missing, and not from the browser’s cache', async () => {

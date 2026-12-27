@@ -24,7 +24,7 @@ runs:
         path: |
           public/clang
           public/clangd
-        key: compilers-${{ hashFiles('node_modules/@yowasp/clang/package.json', 'node_modules/@decompme/clangd-wasm-core/package.json', 'cpp/**', 'crates/site/**') }}
+        key: compilers-${{ hashFiles('node_modules/@yowasp/clang/package.json', 'node_modules/@decompme/clangd-wasm-core/package.json', 'cpp/**', 'crates/site/**', 'crates/toolchain/**') }}
         restore-keys: compilers-
     - run: cargo site prepare
       shell: bash

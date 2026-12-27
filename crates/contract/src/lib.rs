@@ -53,6 +53,11 @@ pub fn typescript() -> String {
     contract.constant("EXPLORER_HOST", &explorer::HOST);
     contract.constant("CODEFORCES_GCC", &on_codeforces);
 
+    let clangd_flags: BTreeMap<_, _> =
+        source::Standard::ALL.map(|standard| (standard.name(), toolchain::clangd(standard))).into();
+    contract.constant("CLANGD_FOLDER", &toolchain::CLANGD_FOLDER);
+    contract.constant("CLANGD_FLAGS", &clangd_flags);
+
     let checkers = judge::Checker::ALL.map(|checker| json!({ "id": checker, "label": checker.label() }));
     contract.constant("CHECKERS", &checkers);
     contract.constant("VERDICT_LABELS", &BTreeMap::from(judge::Verdict::ALL.map(|verdict| (verdict, verdict.label()))));
@@ -67,6 +72,9 @@ pub fn typescript() -> String {
 
     contract.shared::<source::Standard>();
     contract.shared::<explorer::Code>();
+
+    contract.part::<toolchain::Program>();
+    contract.shared::<toolchain::Order>();
 
     contract.shared::<judge::Checker>();
     contract.shared::<judge::Settings>();

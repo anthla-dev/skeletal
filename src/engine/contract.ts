@@ -56,6 +56,61 @@ export const CODEFORCES_GCC = {
   }
 } as const;
 
+export const CLANGD_FOLDER = "/work";
+
+export const CLANGD_FLAGS = {
+  "c++20": [
+    "clang++",
+    "--target=wasm32-wasip1",
+    "-std=c++20",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Wno-vla-cxx-extension",
+    "-DONLINE_JUDGE",
+    "-fwasm-exceptions",
+    "-mllvm",
+    "-wasm-use-legacy-eh=false",
+    "-I/work",
+    "-nostdinc",
+    "-isystem",
+    "/usr/gcc",
+    "-isystem",
+    "/usr/include/c++/v1",
+    "-isystem",
+    "/usr/include/",
+    "-isystem",
+    "/usr/include/wasm32-wasip1",
+    "-c",
+    "/work/main.cpp"
+  ],
+  "c++23": [
+    "clang++",
+    "--target=wasm32-wasip1",
+    "-std=c++23",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Wno-vla-cxx-extension",
+    "-DONLINE_JUDGE",
+    "-fwasm-exceptions",
+    "-mllvm",
+    "-wasm-use-legacy-eh=false",
+    "-I/work",
+    "-nostdinc",
+    "-isystem",
+    "/usr/gcc",
+    "-isystem",
+    "/usr/include/c++/v1",
+    "-isystem",
+    "/usr/include/",
+    "-isystem",
+    "/usr/include/wasm32-wasip1",
+    "-c",
+    "/work/main.cpp"
+  ]
+} as const;
+
 export const CHECKERS = [
   {
     "id": "tokens",
@@ -122,6 +177,10 @@ export const TURN_BYTES = 1024;
 export type Standard = "c++20" | "c++23";
 
 export type Code = { std: Standard, source: string, files: { [key in string]: string }, };
+
+type Program = { name: string, source: string, files: { [key in string]: string }, std: Standard, };
+
+export type Order = { "check": Program } | { "build": { program: Program, memoryLimitMb: number, } } | { "tool": { args: Array<string>, made: string, } } | { "question": Array<string> };
 
 export type Checker = "tokens" | "tokens_ci" | "float" | "lines" | "exact" | "custom" | "interactive";
 

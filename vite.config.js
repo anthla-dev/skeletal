@@ -6,12 +6,14 @@ import { defineConfig } from 'vitest/config';
 
 const made = JSON.parse(readFileSync('target/site/made.json', 'utf8'));
 
+const SLOW_TEST_MS = 180_000;
+
 const tests = (kind = '') => [`src/**/*${kind}.test.{ts,js}`];
 
 const inNode = { environment: 'node', setupFiles: ['scripts/start-engine.ts'] };
 const inChromium = {
   setupFiles: ['scripts/start-engine.browser.ts'],
-  testTimeout: 180_000,
+  testTimeout: SLOW_TEST_MS,
   fileParallelism: false,
   browser: {
     enabled: true,
@@ -63,7 +65,7 @@ export default defineConfig({
       },
       {
         extends: true,
-        test: { name: 'compile', ...inNode, include: tests('.compile') },
+        test: { name: 'compile', ...inNode, include: tests('.compile'), testTimeout: SLOW_TEST_MS, hookTimeout: SLOW_TEST_MS },
       },
       {
         extends: true,

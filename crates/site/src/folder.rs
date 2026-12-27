@@ -31,10 +31,12 @@ impl Folder {
         }
         Some(Box::new(move || {
             let started = Instant::now();
-            for (target, contents) in targets.iter().zip(make()?) {
+            let packed = packed.join(", ");
+            let made = make().map_err(|problem| format!("could not make {packed}: {problem}"))?;
+            for (target, contents) in targets.iter().zip(made) {
                 pack::write(target, &contents)?;
             }
-            println!("made {} in {} s", packed.join(", "), started.elapsed().as_secs());
+            println!("made {packed} in {} s", started.elapsed().as_secs());
             Ok(())
         }))
     }
@@ -65,7 +67,7 @@ mod tests {
 
     #[test]
     fn a_file_is_made_once_and_kept_until_nothing_wants_it() {
-        let work = WorkFolder::new("kept").unwrap();
+        let work = WorkFolder::new().unwrap();
         let there = |folder: &str| files::names(&work.join(folder)).unwrap();
         let folder = || Folder { path: work.join("2.0"), wanted: Vec::new() };
         files::write(&work.join("1.0/old.bin"), b"").unwrap();

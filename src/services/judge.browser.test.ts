@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '../core/limits';
 import type { TestCase } from '../core/problem';
 import type { CaseResult, RunEvent } from '../core/run';
-import { clangArgs } from '../core/toolchain';
 import { compile } from './compiler';
 import { newControl } from './control';
 import { startRun } from './judge';
@@ -297,7 +296,7 @@ int main() { int kind; std::cin >> kind; for (int i = 0; i < 60000; i++) std::ce
 
   it('holds a program to 256 KB of standard error, even in one huge write', async () => {
     const source = '#include <cstdio>\n#include <cstring>\nstatic char big[64 << 20];\nint main() { memset(big, 65, sizeof big); fwrite(big, 1, sizeof big, stderr); }\n';
-    const built = await compile(source, clangArgs(256, 'c++23')).result;
+    const built = await compile(request(source, [])).result;
     const job = { input: new Uint8Array(0), outputLimit: 1024, keepStdout: 1024, expected: null, checker: 'tokens' as const, eps: 1e-6, sources: [] };
     const { stderr, exit } = await run(newControl(), built.program!, job, { killAfterMs: 10_000, isMeasured: false });
     expect([exit, stderr.length]).toEqual([0, 256 * 1024]);
@@ -363,7 +362,7 @@ int main() { int n; std::cin >> n; unsigned s = ${Math.floor(Math.random() * 2 *
     const source = `#include <bits/stdc++.h>
 int main() { auto end = std::chrono::steady_clock::now(); int ms; std::cin >> ms; end += std::chrono::milliseconds(ms);
   while (std::chrono::steady_clock::now() < end) {} std::cout << ${Math.random()}; }`;
-    await compile(source, clangArgs(256, 'c++23')).result;
+    await compile(request(source, [])).result;
     const messages = vi.spyOn(Worker.prototype, 'postMessage');
     const all = results(await judge(request(source, cases(...times.split(' ').map((ms): [string, null] => [ms, null])))));
     const started = messages.mock.calls.filter(([message]) => 'letters' in message).length;

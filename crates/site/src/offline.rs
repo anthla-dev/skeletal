@@ -77,12 +77,12 @@ mod tests {
     const PRELOAD: &str =
         r#"<link rel="preload" as="fetch" type="application/wasm" href="/assets/engine-1.wasm" crossorigin>"#;
 
-    fn built(name: &str) -> WorkFolder {
-        let dist = WorkFolder::new(name).unwrap();
+    fn built() -> WorkFolder {
+        let dist = WorkFolder::new().unwrap();
         for page in PAGES {
             files::write(&dist.join(page), PAGE.as_bytes()).unwrap();
         }
-        let others = ["assets/index-1.js", "assets/engine-1.wasm", "clang/22/bundle.js", "clang/22/LICENSE.txt"];
+        let others = ["assets/index-1.js", "assets/engine-1.wasm", "clang/22/LICENSE.txt"];
         for file in others.into_iter().chain(["clang/22/llvm.wasm.bin", "clangd/23/clangd.mjs", HEADERS]) {
             files::write(&dist.join(file), b"").unwrap();
         }
@@ -99,18 +99,15 @@ mod tests {
 
     #[test]
     fn the_service_worker_knows_each_file_that_the_site_and_the_compiler_load() {
-        let site = site(&built("known"));
-        assert_eq!(
-            site["files"],
-            json!(["/assets/engine-1.wasm", "/assets/index-1.js", "/clang/22/bundle.js", "/clangd/23/clangd.mjs"])
-        );
+        let site = site(&built());
+        assert_eq!(site["files"], json!(["/assets/engine-1.wasm", "/assets/index-1.js", "/clangd/23/clangd.mjs"]));
         assert_eq!(site["tools"], json!(["/clang/22/llvm.wasm"]));
         assert_eq!(site["toolsCache"], TOOLS_CACHE);
     }
 
     #[test]
     fn a_site_gets_another_version_only_when_something_in_it_changes() {
-        let dist = built("versions");
+        let dist = built();
         let mut versions = vec![site(&dist)["version"].clone()];
         assert_eq!(site(&dist)["version"], versions[0]);
         for changed in ["docs.html", HEADERS, "assets/docs-2.js", "clang/22/b.wasm.bin"] {
@@ -132,7 +129,7 @@ mod tests {
 
     #[test]
     fn offline_use_can_be_taken_back_from_every_browser() {
-        let dist = built("retired");
+        let dist = built();
         finish(dist.as_ref(), Offline::Retired).unwrap();
         assert_eq!(files::read_text(&dist.join("sw.js")).unwrap(), RETIRED);
         assert!(RETIRED.contains("registration.unregister()"));

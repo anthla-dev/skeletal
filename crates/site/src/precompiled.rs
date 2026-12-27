@@ -1,67 +1,41 @@
-use source::Standard;
+use std::collections::BTreeMap;
 
-use crate::clang;
+use serde_json::Value;
+use toolchain::{ANSWERS, Order, Piece, SYSTEM};
+
+use crate::clang::Clang;
 use crate::files::Result;
-use crate::hash::named;
 use crate::recipe::{Made, Recipe};
+use crate::system_files;
 
-const HEADER: &str = include_str!("../../../cpp/stdc++.h");
-const FAST_IO: &str = include_str!("../../../cpp/fast-io.cpp");
-const FAST_IO_FLAGS: &str = include_str!("../../../cpp/fast-io.flags.json");
-const EXCEPTIONS: &str = include_str!("../../../cpp/exceptions.cpp");
-const EXCEPTION_FLAGS: &str = include_str!("../../../cpp/exceptions.flags.json");
-
-pub(crate) struct Compiler<'a> {
-    pub(crate) version: &'a str,
-    pub(crate) bitset: &'a str,
+pub(crate) fn recipes(clang: &Clang) -> Vec<Recipe<'_>> {
+    toolchain::pieces().into_iter().map(|piece| recipe(clang, piece)).chain([answers(clang)]).collect()
 }
 
-impl<'a> Compiler<'a> {
-    pub(crate) fn headers(&self) -> Result<Vec<Recipe<'a>>> {
-        let with_exceptions = flags(EXCEPTION_FLAGS)?;
-        let kinds = [("", &["-fno-exceptions"][..]), (" with exceptions", &with_exceptions)];
-        let recipes = Standard::ALL
-            .into_iter()
-            .rev()
-            .flat_map(|standard| kinds.map(|(kind, exceptions)| self.header(standard.name(), kind, exceptions)));
-        Ok(recipes.collect())
-    }
-
-    fn header(&self, standard: &'static str, kind: &str, exceptions: &[&'static str]) -> Recipe<'a> {
-        let Self { version, bitset } = *self;
-        let flags =
-            [&["-O2"], exceptions, &["-I.", "-fpch-instantiate-templates", "-Xclang", "-fno-pch-timestamp"]].concat();
-        let name = format!("{standard}{kind}");
-        let recipe = [&[version, standard], &flags[..], &[HEADER, bitset]].concat();
-        let file = named(&format!("stdc++-{}.pch", name.replace(' ', "-")), &recipe);
-        Recipe::new(Made { name, file: file.clone() }, move || {
-            let standard = format!("-std={standard}");
-            let args = [&["-x", "c++-header", "bits/stdc++.h", "-o", &file, &standard], &flags[..]].concat();
-            clang::run("clang++", &args, &[("bits/stdc++.h", HEADER.as_bytes()), ("bitset", bitset.as_bytes())], &file)
-        })
-    }
-
-    pub(crate) fn fast_io(&self) -> Result<Recipe<'a>> {
-        Ok(self.object("fast-io", FAST_IO, flags(FAST_IO_FLAGS)?))
-    }
-
-    pub(crate) fn exceptions(&self) -> Result<Recipe<'a>> {
-        let flags = [&["-c", "-O2", "-std=c++23"], &flags(EXCEPTION_FLAGS)?[..]].concat();
-        Ok(self.object("exceptions", EXCEPTIONS, flags))
-    }
-
-    fn object(&self, name: &str, source: &'static str, flags: Vec<&'static str>) -> Recipe<'a> {
-        let (from, to) = (format!("{name}.cpp"), format!("{name}.o"));
-        let made = Made::from(&to, &[&[self.version], &flags[..], &[source]].concat());
-        Recipe::new(made, move || {
-            let args = [&[&*from, "-o", &to], &flags[..]].concat();
-            clang::run("clang++", &args, &[(&from, source.as_bytes())], &to)
-        })
-    }
+fn made_from<'a>(clang: &'a Clang, more: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    system_files::made_from(clang).into_iter().chain(more).collect()
 }
 
-fn flags(list: &'static str) -> Result<Vec<&'static str>> {
-    Ok(serde_json::from_str(list)?)
+fn recipe(clang: &Clang, Piece { name, args, source }: Piece) -> Recipe<'_> {
+    let words = args.iter().map(String::as_str).chain(source.map(|(_, text)| text));
+    let made = Made::from(name, &made_from(clang, words));
+    Recipe::several(vec![made], move || {
+        let source = source.map(|(file, text)| (file, text.as_bytes()));
+        let given: Vec<_> = [(SYSTEM, clang.system()?)].into_iter().chain(source).collect();
+        clang.run(&[Order::Tool { args, made: name.into() }], &given)
+    })
+}
+
+fn answers(clang: &Clang) -> Recipe<'_> {
+    let questions = toolchain::questions();
+    let made = Made::from(ANSWERS, &made_from(clang, questions.iter().flatten().map(String::as_str)));
+    Recipe::new(made, move || {
+        let names: Vec<_> = questions.iter().map(|question| question.join(" ")).collect();
+        let orders: Vec<_> = questions.into_iter().map(Order::Question).collect();
+        let answers = clang.run(&orders, &[(SYSTEM, clang.system()?)])?;
+        let answers = names.into_iter().zip(answers).map(|(name, answer)| Ok((name, serde_json::from_slice(&answer)?)));
+        Ok(serde_json::to_vec(&answers.collect::<Result<BTreeMap<String, Value>>>()?)?)
+    })
 }
 
 #[cfg(test)]
@@ -69,28 +43,23 @@ mod tests {
     use super::*;
     use crate::recipe::files_by_name;
 
-    fn files(version: &str, bitset: &str) -> Vec<String> {
-        let compiler = Compiler { version, bitset };
-        let objects = [compiler.fast_io().unwrap(), compiler.exceptions().unwrap()];
-        let recipes = compiler.headers().unwrap().into_iter().chain(objects);
-        recipes.flat_map(|recipe| recipe.makes).map(|made| made.file).collect()
-    }
-
     #[test]
     fn each_standard_has_a_header_with_exceptions_and_one_without() {
-        let headers = Compiler { version: "22", bitset: "" }.headers().unwrap();
-        let files = files_by_name(&headers);
-        let names: Vec<_> = files.keys().copied().collect();
-        assert_eq!(names, ["c++20", "c++20 with exceptions", "c++23", "c++23 with exceptions"]);
-        assert!(files["c++20 with exceptions"].starts_with("stdc++-c++20-with-exceptions-"));
+        let clang = Clang::of_version("22");
+        let recipes = recipes(&clang);
+        let files = files_by_name(&recipes);
+        let headers = files.keys().filter(|name| name.starts_with("usr/c++")).copied();
+        let names = ["usr/c++20-exceptions.pch", "usr/c++20.pch", "usr/c++23-exceptions.pch", "usr/c++23.pch"];
+        assert_eq!(headers.collect::<Vec<_>>(), names);
+        assert!(files["usr/c++20-exceptions.pch"].starts_with("c++20-exceptions-"));
     }
 
     #[test]
-    fn another_compiler_or_bitset_makes_other_files() {
-        let changed =
-            |others: Vec<String>| files("22", "a").iter().zip(&others).filter(|(now, then)| now != then).count();
-        assert_eq!(changed(files("22", "a")), 0);
-        assert_eq!(changed(files("23", "a")), 6);
-        assert_eq!(changed(files("22", "b")), 4);
+    fn another_compiler_makes_other_files() {
+        let [now, then] = ["22", "23"].map(Clang::of_version);
+        let [now, then] = [recipes(&now), recipes(&then)];
+        let (now, then) = (files_by_name(&now), files_by_name(&then));
+        assert_eq!(now.len(), 7);
+        assert!(now.iter().all(|(name, file)| then[name] != *file));
     }
 }

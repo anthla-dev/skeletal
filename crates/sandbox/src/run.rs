@@ -19,6 +19,7 @@ const STDOUT: u32 = 2;
 const LOG: u32 = 3;
 
 const PROGRAM: &str = "main";
+const STDERR_KEPT: usize = 256 * 1024;
 
 pub trait Host {
     type Machine: Machine;
@@ -128,6 +129,7 @@ impl<H: Host, S: Shared> Run<H, S> {
             files: (!job.file_names.is_empty()).then_some(files),
             output_limit: job.output_limit,
             keep_stdout: if job.has_expected { job.output_limit } else { job.keep_stdout },
+            keep_stderr: STDERR_KEPT,
         };
         let expected = Expected { text: letters.expected, checker: job.checker, tolerance: job.eps };
         let plumbing = job.side.map_or_else(Plumbing::default, |side| Plumbing {

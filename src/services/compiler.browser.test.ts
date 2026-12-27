@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Files } from '../core/files';
-import { checkArgs, clangArgs } from '../core/toolchain';
+import type { Standard } from '../core/problem';
 import { readLog } from '../engine/code';
 import { check, compile } from './compiler';
 
@@ -20,13 +20,17 @@ int main() { std::cout << 1 << '\\n'; }`;
 const OK = `#include <bits/stdc++.h>
 int main() { std::cout << 1 << '\\n'; }`;
 
-const build = (source: string) => compile(source, clangArgs(256, 'c++23')).result;
+const STD: Standard = 'c++23';
+
+const build = (source: string, files: Files = {}) => compile({ source, std: STD, files, memoryLimitMb: 256 }).result;
+
+const startCheck = (source: string, files: Files = {}) => check({ source, std: STD, files });
 
 const messagesOf = (log: string | undefined, files: Files = {}) => readLog(log ?? '', Object.keys(files)).messages;
 
 describe('the compile queue, with the real compiler in this browser', () => {
   it('checks code without building it and finds the same problems a build does', async () => {
-    const checked = await check(BROKEN, checkArgs('c++23')).result;
+    const checked = await startCheck(BROKEN).result;
     const built = await build(BROKEN);
     expect(checked?.program).toBeNull();
     expect(messagesOf(checked?.log)).toEqual(messagesOf(built.log));
@@ -44,19 +48,19 @@ describe('the compile queue, with the real compiler in this browser', () => {
 
   it('stops a slow check for a build, and skips the checks queued behind it', async () => {
     await build(OK);
-    const slow = check(SLOW, checkArgs('c++23'));
-    const queued = check(`${OK}\n`, checkArgs('c++23'));
+    const slow = startCheck(SLOW);
+    const queued = startCheck(`${OK}\n`);
     await new Promise((resolve) => setTimeout(resolve, 200));
     const built = await build(`${OK}\n\n`);
     expect(built.ok).toBe(true);
     expect(await slow.result).toBeNull();
     expect(await queued.result).toBeNull();
-    expect((await check(SLOW, checkArgs('c++23')).result)?.log).toBe('');
+    expect((await startCheck(SLOW).result)?.log).toBe('');
   });
 
   it('lets a quick check finish before a build instead of restarting the compiler', async () => {
     await build(OK);
-    const quick = check(BROKEN, checkArgs('c++23'));
+    const quick = startCheck(BROKEN);
     await new Promise((resolve) => setTimeout(resolve, 20));
     const built = await build(`${OK}\n\n\n`);
     expect(built.ok).toBe(true);
@@ -66,40 +70,38 @@ describe('the compile queue, with the real compiler in this browser', () => {
   describe('with files that the code includes', () => {
     const USES = '#include <bits/stdc++.h>\n#include "lib.h"\nint main() { std::cout << twice(4); }\n';
     const LIB = { 'lib.h': '#include "./deep.h"\n', 'deep.h': '#pragma once\n#include "lib.h"\ninline int twice(int x) { return 2 * x; }\n' };
-    const buildWith = (files: Record<string, string>, source = USES) => compile(source, clangArgs(256, 'c++23'), 'main.cpp', files).result;
 
     it('builds, and builds again only when one of those files changes', async () => {
-      const first = await buildWith({ ...LIB, in1: '1' });
+      const first = await build(USES, { ...LIB, in1: '1' });
       expect([first.ok, first.log, first.cached]).toEqual([true, '', false]);
-      expect((await buildWith({ ...LIB, in1: '2' })).cached).toBe(true);
-      const changed = await buildWith({ ...LIB, 'deep.h': `${LIB['deep.h']}\n` });
+      expect((await build(USES, { ...LIB, in1: '2' })).cached).toBe(true);
+      const changed = await build(USES, { ...LIB, 'deep.h': `${LIB['deep.h']}\n` });
       expect([changed.ok, changed.cached]).toEqual([true, false]);
     });
 
     it('names the file that an error or a warning is in, for a build and for a check', async () => {
       const files = { 'lib.h': '#pragma once\ninline int one() { int unused; return 1; }\ninline int twice(int x) { return x * y; }\n' };
-      const built = await buildWith(files);
+      const built = await build(USES, files);
       expect(built.ok).toBe(false);
       const found = messagesOf(built.log, files).map((d) => [d.file, d.line, d.severity]);
       expect(found).toEqual([['lib.h', 2, 'warning'], ['lib.h', 3, 'error']]);
-      const checked = await check(USES, checkArgs('c++23'), files).result;
+      const checked = await startCheck(USES, files).result;
       expect(messagesOf(checked?.log, files).map((d) => [d.file, d.line, d.severity])).toEqual(found);
     });
 
     it('says which file is missing, on the line that includes it', async () => {
-      const built = await buildWith({ 'other.h': '' });
+      const built = await build(USES, { 'other.h': '' });
       expect(messagesOf(built.log).map((d) => [d.file, d.line, d.message])).toEqual([[undefined, 2, "'lib.h' file not found"]]);
     });
 
     it('can’t be broken by files named like its own', async () => {
       const source = '#include <bits/stdc++.h>\n#include "main.wasm"\n#include "fast-io.o"\nint main() { std::cout << twice(one); }\n';
       const files = { 'main.wasm': 'inline int twice(int x) { return 2 * x; }\n', 'fast-io.o': 'const int one = 1;\n', bits: '', 'main.cpp': 'broken' };
-      const built = await buildWith(files, source);
-      expect(built.ok).toBe(false);
-      expect(built.log).toMatch(/fast-io\.o:\d+:\d+: (?:fatal )?error/);
-      expect(built.log).not.toContain('wasm-ld');
-      expect((await buildWith({ ...files, 'one.h': 'const int one = 1;\n' }, source.replace('fast-io.o', 'one.h'))).ok).toBe(true);
-      expect((await buildWith(LIB)).ok).toBe(true);
+      expect(await build(source, files)).toMatchObject({ ok: true, log: '' });
+      const broken = await build(source.replace('one)', 'two)'), files);
+      expect(broken).toMatchObject({ ok: false, reason: null, program: null });
+      expect(messagesOf(broken.log).map((d) => d.message)).toEqual([expect.stringContaining("'two'")]);
+      expect((await build(USES, LIB)).ok).toBe(true);
     });
   });
 });

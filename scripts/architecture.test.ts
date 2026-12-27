@@ -4,24 +4,22 @@ import { fileURLToPath } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { describe, expect, it } from 'vitest';
 
-type Layer = 'cpp' | 'engine' | 'core' | 'workers' | 'services' | 'ui' | 'root';
+type Layer = 'engine' | 'core' | 'workers' | 'services' | 'ui' | 'root';
 type Node = { type: string; start: number; [key: string]: unknown };
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'src');
 
 const MAY_IMPORT: Record<Layer, Layer[]> = {
-  cpp: [],
   engine: ['engine'],
-  core: ['cpp', 'engine', 'core'],
-  workers: ['cpp', 'engine', 'core', 'workers'],
+  core: ['engine', 'core'],
+  workers: ['engine', 'core', 'workers'],
   services: ['engine', 'core', 'services'],
   ui: ['engine', 'core', 'services', 'ui'],
   root: ['core', 'services', 'ui'],
 };
 
 const WHY: Record<Layer, string> = {
-  cpp: 'cpp/ goes into the programs of visitors.',
   engine: 'engine/ only carries values to and from the Rust code in crates/. Put logic into a crate, or into core/ if it works on objects of the page.',
   core: 'core/ is plain logic that the page, the workers and the Node tests all run. Pass browser values in as parameters, or move the browser part to services/.',
   workers: 'A worker cannot load page code. Move what both sides need into core/.',
@@ -31,7 +29,6 @@ const WHY: Record<Layer, string> = {
 };
 
 const PACKAGES: Record<Layer, string[]> = {
-  cpp: [],
   engine: [],
   core: [],
   workers: [],
@@ -43,10 +40,10 @@ const PACKAGES: Record<Layer, string[]> = {
 const WIDGET_PACKAGES = ['monaco-editor', '@monaco-editor/react', '@xterm/xterm', '@xterm/addon-fit'];
 const EFFECTS = ['useEffect', 'useLayoutEffect', 'useInsertionEffect'];
 const STORAGE = ['localStorage', 'sessionStorage', 'indexedDB'];
-const KEEPS_FILES = ['src/services/early-start.ts', 'src/workers/assets.ts', 'src/workers/offline.sw.js', 'src/workers/retired.sw.js'];
+const KEEPS_FILES = ['src/services/early-start.ts', 'src/workers/assets.js', 'src/workers/offline.sw.js', 'src/workers/retired.sw.js'];
 const PAGES = ['src/main.tsx', 'src/docs.js', 'src/docs.css'];
-const COMPILES = 'src/core/toolchain.test-support.ts';
-const WORKER = /\.worker\.(ts|js)$/;
+const COMPILES = 'src/workers/builder.test-support.js';
+const WORKER = /\.worker\.js$/;
 const PAGE_GLOBALS = [
   'window', 'document', 'navigator', 'self', 'globalThis', 'localStorage', 'sessionStorage', 'indexedDB', 'caches', 'fetch', 'Worker',
   'setTimeout', 'setInterval', 'requestAnimationFrame', 'performance', 'postMessage',
@@ -85,7 +82,6 @@ function walkFiles(dir: string, keep: (path: string) => boolean): string[] {
 const rel = (path: string) => relative(ROOT, path).split('\\').join('/');
 
 function layerOf(path: string): Layer {
-  if (rel(path).startsWith('cpp/')) return 'cpp';
   const first = relative(SRC, path).split(/[\\/]/)[0];
   return first === 'engine' || first === 'core' || first === 'workers' || first === 'services' || first === 'ui' ? first : 'root';
 }
@@ -256,11 +252,9 @@ describe('architecture', () => {
     expect(unique(violations), WHY.core).toEqual([]);
   });
 
-  it('names things in camelCase outside the WASI workers', () => {
-    const violations = product
-      .filter((f) => f.layer !== 'workers')
-      .flatMap((f) => f.identifiers.filter((id) => SNAKE_CASE.test(id.name)).map((id) => `${where(f, id.line)} names ${id.name}`));
-    expect(unique(violations), 'Only src/workers uses snake_case, for the names WASI gives its calls.').toEqual([]);
+  it('names things in camelCase', () => {
+    const violations = product.flatMap((f) => f.identifiers.filter((id) => SNAKE_CASE.test(id.name)).map((id) => `${where(f, id.line)} names ${id.name}`));
+    expect(unique(violations), 'Only Rust and C++ use snake_case. Put a name that a library insists on in quotes.').toEqual([]);
   });
 
   it('gives no two modules the same name in other letters', () => {

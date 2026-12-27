@@ -18,6 +18,7 @@ serde_json.workspace = true
 source = { workspace = true, features = ["typescript"] }
 statement = { workspace = true, features = ["typescript"] }
 terminal.workspace = true
+toolchain = { workspace = true, features = ["typescript"] }
 ts-rs.workspace = true
 
 [lints]

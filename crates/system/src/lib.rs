@@ -14,8 +14,6 @@ use pipe::{Reader, Recorder, Shared, Writer};
 use files::Node;
 use streams::{LastBytes, Output, Scratch};
 
-const STDERR_KEPT: usize = 256 * 1024;
-
 pub trait Machine {
     fn read_guest(&self, at: u32, into: &mut [u8]) -> bool;
     fn write_guest(&self, at: u32, from: &[u8]) -> bool;
@@ -48,6 +46,7 @@ pub struct Setup {
     pub files: Option<Files>,
     pub output_limit: usize,
     pub keep_stdout: usize,
+    pub keep_stderr: usize,
 }
 
 #[derive(Debug)]
@@ -95,7 +94,7 @@ pub struct System<M, S> {
 
 impl<M: Machine, S: Shared> System<M, S> {
     pub fn new(machine: M, setup: Setup, plumbing: Plumbing<S>) -> Self {
-        let Setup { args, input, files, output_limit, keep_stdout } = setup;
+        let Setup { args, input, files, output_limit, keep_stdout, keep_stderr } = setup;
         let folder = files.is_some().then_some(Descriptor::Directory { node: Files::ROOT, preopened: true });
         let mut files = files.unwrap_or_else(|| Files::new(output_limit));
         let stdin = plumbing.stdin.map_or_else(
@@ -112,7 +111,7 @@ impl<M: Machine, S: Shared> System<M, S> {
             table: vec![Some(stdin), Some(stdout), Some(Descriptor::Errors), folder],
             files,
             output: Output::new(output_limit, keep_stdout),
-            errors: LastBytes::new(STDERR_KEPT),
+            errors: LastBytes::new(keep_stderr),
             recorder: plumbing.recorder,
             scratch: Scratch::default(),
             stopped: None,

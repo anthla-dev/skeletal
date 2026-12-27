@@ -1,22 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { run } from '../workers/runner.test-support.js';
-import { FAST_IO_SYMBOLS, PROGRAM, RUNTIME, clangArgs } from './toolchain';
-import { compileFiles } from './toolchain.test-support';
+import { buildProgram, give, obey } from './builder.test-support.js';
+import { run } from './runner.test-support.js';
 
-const withoutFastIo = (args: string[]) =>
-  args.filter((a) => a !== RUNTIME && !FAST_IO_SYMBOLS.some((symbol) => a === `-Wl,--wrap=${symbol}`));
+const LIBRARIES = 'usr/lib/plain';
+const WITHOUT_FAST_IO = [
+  'clang++', 'plain.cpp', '-o', 'plain.wasm', '-std=c++23', '-O2', '-flto=thin', '-fno-exceptions',
+  `-L${LIBRARIES}`, '-lc-printscan-long-double', '-Wl,-z,stack-size=8388608',
+];
 
-async function build(source: string, fast: boolean): Promise<Uint8Array> {
-  const args = clangArgs(256, 'c++23');
-  const { out, log } = await compileFiles(source, fast ? args : withoutFastIo(args));
-  const wasm = out?.[PROGRAM];
-  if (!(wasm instanceof Uint8Array)) throw new Error(`compiling failed:\n${log}`);
-  return wasm;
+function buildPlain(source) {
+  give(['usr', `${LIBRARIES}/libc++.a`, `${LIBRARIES}/libc++abi.a`]);
+  const { made, log } = obey({ tool: { args: WITHOUT_FAST_IO, made: 'plain.wasm' } }, { 'plain.cpp': source });
+  if (!made) throw new Error(`compiling failed:\n${log}`);
+  return made;
 }
 
-async function both(source: string, input: string) {
-  const [fast, plain] = await Promise.all([build(source, true), build(source, false)]);
-  return { fast: (await run(fast, input)).stdout, plain: (await run(plain, input)).stdout };
+async function both(source, input) {
+  const { stdout: fast } = await run(buildProgram(source), input);
+  const { stdout: plain } = await run(buildPlain(source), input);
+  return { fast, plain };
 }
 
 const STATE = `#define STATE(s) (s).good() << (s).eof() << (s).fail() << (s).bad()`;
@@ -114,7 +116,7 @@ describe('fast stream input and output', () => {
     const { fast, plain } = await both(READ_EVERY_TYPE, `${TRICKY_NUMBERS.join('\n')}\n`);
     expect(fast.split('\n').length).toBe(TRICKY_NUMBERS.length * 8 + 1);
     expect(fast).toBe(plain);
-  }, 240_000);
+  });
 
   it('reads from cin the same way with and without sync_with_stdio(false), up to the end of input', async () => {
     const input = '-12 123456789012 4000000000 2.5e2 word x  oops 31';
@@ -123,19 +125,19 @@ describe('fast stream input and output', () => {
       expect(fast).toBe(plain);
       expect(fast).toContain('0 0010\noops 31 0100\n31 0110\n');
     }
-  }, 240_000);
+  });
 
   it('writes every integer and floating type exactly as libc++ does, falling back for widths, bases and signs', async () => {
     const { fast, plain } = await both(WRITE_EVERY_TYPE, '');
     expect(fast).toBe(plain);
     expect(fast).toContain('3.141592654 2.500000000');
-  }, 240_000);
+  });
 
   it('keeps cin, scanf, cout and printf in step while the streams stay synced with stdio', async () => {
     const { fast, plain } = await both(INTERLEAVED, '1 2\n3 rest of the line\n');
     expect(fast).toBe(plain);
     expect(fast).toBe('cin 1 printf 2 cin 3 line [rest of the line]\n\n');
-  }, 240_000);
+  });
 
   it('still prints everything at exit after sync_with_stdio(false), even without a flush', async () => {
     const source = `#include <bits/stdc++.h>
@@ -144,7 +146,7 @@ int main() { std::ios::sync_with_stdio(false); std::cin.tie(nullptr); int n; std
     const lines = fast.trimEnd().split('\n');
     expect(lines).toHaveLength(100_000);
     expect(lines.at(-1)).toBe('99999');
-  }, 240_000);
+  });
 
   it('reads and writes many numbers at least five times faster than libc++ alone', async () => {
     const source = `#include <bits/stdc++.h>
@@ -152,10 +154,14 @@ int main() { std::ios::sync_with_stdio(false); std::cin.tie(nullptr); int n; std
   for (int i = 0; i < n; i++) { int x; std::cin >> x; s += x; std::cout << x << '\\n'; } std::cout << s << '\\n'; }`;
     const count = 100_000;
     const input = `${count}\n${Array.from({ length: count }, (_, i) => (i * 7919) % 2_000_003 - 1_000_000).join(' ')}\n`;
-    const [fast, plain] = await Promise.all([build(source, true), build(source, false)]);
-    const fastRun = await run(fast, input);
-    const plainRun = await run(plain, input);
-    expect(fastRun.stdout).toBe(plainRun.stdout);
-    expect(plainRun.wallMs / fastRun.wallMs).toBeGreaterThan(5);
-  }, 240_000);
+    const programs = [buildProgram(source), buildPlain(source)];
+    const best = async (program) => {
+      const runs = [];
+      for (let round = 0; round < 3; round++) runs.push(await run(program, input));
+      return { stdout: runs[0].stdout, ms: Math.min(...runs.map(({ wallMs }) => wallMs)) };
+    };
+    const [fast, plain] = [await best(programs[0]), await best(programs[1])];
+    expect(fast.stdout).toBe(plain.stdout);
+    expect(plain.ms / fast.ms).toBeGreaterThan(5);
+  });
 });

@@ -1,21 +1,24 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { constants, zstdCompressSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { unzstd } from '../src/workers/zstd';
+import { unzstd } from './zstd.js';
 
-const packed = (contents: Uint8Array | string) => Uint8Array.from(zstdCompressSync(contents, { params: { [constants.ZSTD_c_windowLog]: 23 } }));
+const decoder = new WebAssembly.Module(readFileSync('src/engine/zstd.wasm'));
 
-function unpacked(file: Uint8Array<ArrayBuffer>, chunk = file.length): Promise<ArrayBuffer> {
-  const pieces = new ReadableStream<Uint8Array<ArrayBuffer>>({
+const packed = (contents) => Uint8Array.from(zstdCompressSync(contents, { params: { [constants.ZSTD_c_windowLog]: 23 } }));
+
+function unpacked(file, chunk = file.length) {
+  const pieces = new ReadableStream({
     start(controller) {
       for (let at = 0; at < file.length; at += chunk) controller.enqueue(file.slice(at, at + chunk));
       controller.close();
     },
   });
-  return new Response(pieces.pipeThrough(unzstd(__ZSTD__) as TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>)).arrayBuffer();
+  return new Response(pieces.pipeThrough(unzstd(decoder))).arrayBuffer();
 }
 
-const hash = (contents: ArrayBuffer | Uint8Array) => createHash('sha256').update(new Uint8Array(contents)).digest('hex');
+const hash = (contents) => createHash('sha256').update(new Uint8Array(contents)).digest('hex');
 
 const text = 'a line that comes again\n'.repeat(2_000_000);
 const noise = randomBytes(3_000_000);

@@ -9,8 +9,10 @@ use system::{Contents, Errno, Files, Halt, Plumbing, Setup, Stop};
 
 type System = system::System<Fake, Memory>;
 
+const STDERR: usize = 2 * GUEST;
+
 fn setup() -> Setup {
-    Setup { output_limit: 1000, keep_stdout: 1000, ..Setup::default() }
+    Setup { output_limit: 1000, keep_stdout: 1000, keep_stderr: STDERR, ..Setup::default() }
 }
 
 fn open(setup: Setup) -> (Fake, System) {
@@ -109,7 +111,7 @@ fn the_end_of_standard_error_stays_even_after_one_huge_write() {
     system.fd_write(2, VECTORS, count, OUT).unwrap();
     print(&fake, &mut system, 2, "last").unwrap();
     let stderr = system.stderr();
-    assert_eq!((stderr.len(), &stderr[stderr.len() - 4..]), (256 * 1024, b"last".as_slice()));
+    assert_eq!((stderr.len(), &stderr[stderr.len() - 4..]), (STDERR, b"last".as_slice()));
 }
 
 #[test]

@@ -26,9 +26,7 @@ int main() {
 
 const NO_TAB_MS = 500;
 
-const TOOLS = [
-  'fast-io.o', 'libc++.a', 'libc++abi.a', 'llvm-resources.tar', 'llvm.core.wasm', 'llvm.core2.wasm', 'llvm.core3.wasm', 'llvm.core4.wasm', 'stdc++-c++23.pch',
-];
+const TOOLS = ['c++23.pch', 'commands.json', 'fast-io.o', 'libc++.a', 'libc++abi.a', 'llvm.core.wasm', 'usr.bundle'];
 
 const caches = (page: Page) => page.evaluate(async () => {
   const all: Record<string, string[]> = {};
@@ -192,14 +190,17 @@ test.describe('right after a deploy', () => {
 
   test('a run waits for files that aren’t there yet, from the engine to the compiler', async ({ page }) => {
     const [clang = ''] = readdirSync('dist/clang');
-    for (const [folder, file] of [['assets', /^engine-/], ['assets', /^compile\.worker-/], ['assets', /^run\.worker-/], [`clang/${clang}`, /^bundle\.js$/], [`clang/${clang}`, /^fast-io-/]] as const) {
-      const found = readdirSync(join('dist', folder)).filter((name) => file.test(name));
-      expect(found).toHaveLength(1);
-      site.missing.set(`/${folder}/${found[0]}`, 2);
+    const files = { assets: ['engine', 'compile.worker', 'builder', 'zstd', 'run.worker', 'runner'], [`clang/${clang}`]: ['usr', 'fast-io'] };
+    for (const [folder, names] of Object.entries(files)) {
+      for (const name of names) {
+        const found = readdirSync(join('dist', folder)).filter((file) => file.startsWith(`${name}-`));
+        expect(found).toHaveLength(1);
+        site.missing.set(`/${folder}/${found[0]}`, 2);
+      }
     }
     await openProblem(page, { source: SUM(''), tests: [{ input: '3000000000 4', expected: '3000000004' }] });
     await runAll(page);
     expect(await verdicts(page)).toEqual(['Accepted']);
-    expect([...site.missing.values()]).toEqual([0, 0, 0, 0, 0]);
+    expect(new Set(site.missing.values())).toEqual(new Set([0]));
   });
 });

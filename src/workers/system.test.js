@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { script } from './runner.js';
+import { describe, expect, it, vi } from 'vitest';
+import { openBuilder } from './builder.js';
+import { startRunner } from './runner.js';
 import { run } from './runner.test-support.js';
 
 const WASI = 'wasi_snapshot_preview1';
@@ -48,39 +49,57 @@ function programThatImports(calls) {
   ]);
 }
 
-const runner = new WebAssembly.Module(readFileSync('src/engine/runner.wasm'));
-const offered = WebAssembly.Module.exports(runner).map(({ name }) => name).filter((name) => !MADE_BY_THE_COMPILER.includes(name));
-const forTheScript = offered.filter((name) => !name.startsWith(SYSTEM_CALL));
+const nameOf = ({ name }) => name;
+const usesOfRust = (file) => [...readFileSync(`src/workers/${file}`, 'utf8').matchAll(/\brust\.(\w+)/g)].map(([, name]) => name);
 
-describe('the runner', () => {
+function scriptOf(start, module) {
+  const started = vi.spyOn(WebAssembly, 'Instance');
+  start(module);
+  const [, { script }] = started.mock.calls[0];
+  started.mockRestore();
+  return Object.keys(script);
+}
+
+const MODULES = [['runner', startRunner], ['builder', openBuilder]].map(([name, start]) => {
+  const module = new WebAssembly.Module(readFileSync(`src/engine/${name}.wasm`));
+  const offered = WebAssembly.Module.exports(module).map(nameOf).filter((offer) => !MADE_BY_THE_COMPILER.includes(offer));
+  return { name, start, module, offered };
+});
+
+describe.each(MODULES)('the $name', ({ name, start, module, offered }) => {
   it('offers the system calls of WASI preview 1, and otherwise exactly what its script uses', () => {
-    const uses = readFileSync('src/workers/runner.js', 'utf8').matchAll(/\brunner\.(\w+)/g);
-    const wanted = [...Object.keys(SYSTEM_CALLS).map((name) => `${SYSTEM_CALL}${name}`), ...[...uses].map(([, name]) => name)];
-    expect(offered.sort()).toEqual([...new Set(wanted)].sort());
+    const calls = Object.keys(SYSTEM_CALLS).map((call) => `${SYSTEM_CALL}${call}`);
+    const used = new Set([...usesOfRust('system.js'), ...usesOfRust(`${name}.js`)]);
+    expect(offered.toSorted()).toEqual([...calls, ...used].sort());
   });
 
-  it.each(forTheScript)('keeps %s from the program, which gets the system calls and nothing else', async (name) => {
+  it('asks its script for exactly what the script gives', () => {
+    const asked = WebAssembly.Module.imports(module);
+    expect(new Set(asked.map((wanted) => wanted.module))).toEqual(new Set(['script']));
+    expect(asked.map(nameOf).sort()).toEqual(scriptOf(start, module).sort());
+  });
+});
+
+describe('a program', () => {
+  const [{ offered }] = MODULES;
+
+  it.each(offered.filter((name) => !name.startsWith(SYSTEM_CALL)))('gets the system calls and nothing else, so not %s', async (name) => {
     const { trap } = await run(programThatImports([[name, ''], ['proc_exit', 'i']]), '');
     expect(trap).toEqual({ kind: 'ERROR', message: expect.stringContaining(`"${name}": function import requires a callable`) });
   });
 
-  it('asks its script for exactly what the script gives', () => {
-    const wanted = WebAssembly.Module.imports(runner).map(({ module, name }) => `${module}.${name}`);
-    expect(wanted.sort()).toEqual(Object.keys(script).map((name) => `script.${name}`).sort());
-  });
-
-  it('runs a program that may make any system call', async () => {
+  it('may make any system call', async () => {
     expect(await run(programThatImports(Object.entries(SYSTEM_CALLS)), '')).toMatchObject({ exit: EXIT_CODE, trap: null, memoryBytes: 65536 });
   });
 
-  it('says why a program could not start, and that it took no time', async () => {
+  it('that can’t start says why, and that it took no time', async () => {
     const { trap, wallMs, said } = await run(programThatImports([['path_teleport', 'i'], ['proc_exit', 'i']]), '');
     expect(trap).toEqual({ kind: 'ERROR', message: expect.stringContaining('path_teleport') });
     expect(wallMs).toBe(0);
     expect(said.map(({ type }) => type)).toEqual(['finished', 'result']);
   });
 
-  it('refuses an order for something that is no program', async () => {
+  it('is refused if it is none', async () => {
     await expect(run(new Uint8Array([1, 2, 3]), '')).rejects.toThrow(WebAssembly.CompileError);
   });
 });

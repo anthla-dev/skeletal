@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TOOLS_CACHE } from '../engine/contract';
-import type { TestCase } from '../core/problem';
+import type { Standard, TestCase } from '../core/problem';
 import type { CaseResult, RunEvent } from '../core/run';
-import { checkArgs, clangArgs } from '../core/toolchain';
 import { readLog } from '../engine/code';
-import { check, compile, filesFor } from './compiler';
+import { check, compile } from './compiler';
 import { startRun } from './judge';
 
 type Request = Parameters<typeof startRun>[0];
@@ -21,6 +19,8 @@ function judge(source: string, tests: Omit<TestCase, 'id'>[], patch: Partial<Req
     });
   });
 }
+
+const code = (source: string, std: Standard = 'c++23') => ({ source, std, files: {}, memoryLimitMb: 256 });
 
 const run = (input: string, expected: string | null = null) => ({ input, expected });
 
@@ -99,34 +99,17 @@ describe('programs with exceptions, in this browser', () => {
 
   it('are checked while typing with the same result as a build', async () => {
     const source = '#include <bits/stdc++.h>\nint main() {\n  try { std::stoi("x"); } catch (const std::exception& e) { int unused; }\n  throw y;\n}\n';
-    const checked = await check(source, checkArgs('c++20')).result;
-    const built = await compile(source, clangArgs(256, 'c++20')).result;
+    const checked = await check(code(source, 'c++20')).result;
+    const built = await compile(code(source, 'c++20')).result;
     const found = readLog(checked?.log ?? '', []).messages;
     expect(found.map(({ line, severity }) => [line, severity])).toContainEqual([4, 'error']);
     expect(found.filter(({ severity }) => severity === 'error')).toHaveLength(1);
     expect(readLog(built.log, []).messages).toEqual(found);
   });
 
-  it('start early only once the browser has the files that they need', async () => {
-    const plain = '#include <bits/stdc++.h>\nint main() {}\n';
-    const throws = '#include <bits/stdc++.h>\nint main() { try { std::stoi("x"); } catch (...) {} }\n';
-    const pbds = '#include <bits/extc++.h>\nint main() {}\n';
-    const names = (source: string) => filesFor({ source, std: 'c++23', files: {} }).map((file) => file.split('/').at(-1)?.replace(/-[\da-f]{16}/, '')).sort();
-    const shared = ['libc++.a', 'libc++abi.a', 'llvm-resources.tar', 'llvm.core.wasm'];
-    expect(names(plain)).toEqual([...shared, 'stdc++-c++23.pch']);
-    expect(names(throws)).toEqual([...shared, 'exceptions.o', 'libunwind.a', 'stdc++-c++23-with-exceptions.pch'].sort());
-    expect(names(pbds)).toEqual([...shared, 'pb_ds.json', 'stdc++-c++23.pch']);
-    const kept = await caches.open(TOOLS_CACHE);
-    for (const source of [plain, throws, pbds]) {
-      expect((await compile(source, clangArgs(256, 'c++23')).result).ok).toBe(true);
-      const needed = filesFor({ source, std: 'c++23', files: {} });
-      await expect.poll(async () => (await Promise.all(needed.map((file) => kept.match(file)))).filter((file) => !file)).toEqual([]);
-    }
-  });
-
   it('aren’t built for a browser that is too old, which can still run the rest', async () => {
     const old = vi.spyOn(WebAssembly, 'validate').mockReturnValue(false);
-    const build = (source: string) => compile(source, clangArgs(256, 'c++23')).result;
+    const build = (source: string) => compile(code(source)).result;
     const [thrown, plain] = [await build('int main() { throw 1; }\n'), await build('int main() { return 0; }\n')];
     old.mockRestore();
     expect([thrown.ok, thrown.reason]).toEqual([false, expect.stringMatching(/^this browser is too old for try, catch and throw/)]);

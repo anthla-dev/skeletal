@@ -1,4 +1,4 @@
-import { fetchOnceThere } from '../core/once-there';
+import { fetchOnceThere, loadOnce } from '../core/once-there.js';
 import RUNNER from '../engine/runner.wasm?url';
 import { pause } from './control';
 
@@ -6,14 +6,10 @@ const LONGEST_REST_MS = 1000;
 const MOST_USE_MS = 20;
 
 const used = new WeakMap();
-let loading = null;
 let resting = [];
 let refreshing;
 
-const loadRunner = () => (loading ??= WebAssembly.compileStreaming(fetchOnceThere(fetch, RUNNER, pause)).catch((error) => {
-  loading = null;
-  throw error;
-}));
+const loadRunner = loadOnce(() => WebAssembly.compileStreaming(fetchOnceThere(fetch, RUNNER, pause)));
 
 function startWorker(runner) {
   const worker = new Worker(new URL('../workers/run.worker.js', import.meta.url), { type: 'module' });

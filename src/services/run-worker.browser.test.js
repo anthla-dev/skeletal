@@ -1,5 +1,4 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clangArgs } from '../core/toolchain';
 import { compile } from './compiler';
 import { newControl } from './control';
 import { run } from './runner';
@@ -26,7 +25,7 @@ describe('the worker of a program', () => {
   let started;
 
   beforeAll(async () => {
-    ({ program } = await compile(SOURCE, clangArgs(256, 'c++23')).result);
+    ({ program } = await compile({ source: SOURCE, std: 'c++23', files: {}, memoryLimitMb: 256 }).result);
     await runFor(0);
   });
 

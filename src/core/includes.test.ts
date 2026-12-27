@@ -17,13 +17,8 @@ describe('the files a program includes', () => {
   });
 
   it('count as part of the code, wherever something is used', () => {
-    const files = { 'a.h': '#include "tree.h"\nvoid f() { throw 1; }\n', 'tree.h': '#include <ext/pb_ds/tree_policy.hpp>\n', 'other.h': '#include "testlib.h"\n' };
-    expect(readCode('#include <bits/stdc++.h>\n#include "a.h"\n', files)).toMatchObject({
-      usesExceptions: true, usesPbDs: true, usesTestlib: false, startsWithStandardHeaders: true,
-    });
-    expect(readCode('#include "other.h"\n#include <bits/stdc++.h>\n', files)).toMatchObject({
-      usesExceptions: false, usesPbDs: false, usesTestlib: true, startsWithStandardHeaders: false,
-    });
+    const files = { 'a.h': '#include "b.h"\n', 'b.h': 'void f() { throw 1; }\n', 'other.h': 'int x;\n' };
+    expect(['a.h', 'b.h', 'other.h'].map((name) => readCode(`#include "${name}"\n`, files).usesExceptions)).toEqual([true, true, false]);
   });
 
   it('are the same only with the same names and text, in any order', () => {

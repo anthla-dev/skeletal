@@ -80,17 +80,7 @@ extern "C" fn read_link_json() -> i32 {
     read_link(&hash).map_or(NONE, |statement| reply_json(&statement))
 }
 
-#[unsafe(export_name = "stackMb")]
-extern "C" fn stack_mb(memory_limit_mb: f64) -> f64 {
-    limits::stack_mb(memory_limit_mb)
-}
-
 #[unsafe(export_name = "killAfterMs")]
 extern "C" fn kill_after_ms(time_limit_ms: f64) -> f64 {
     limits::kill_after_ms(time_limit_ms)
-}
-
-#[unsafe(export_name = "maxMemoryBytes")]
-extern "C" fn max_memory_bytes(memory_limit_mb: f64) -> f64 {
-    limits::max_memory_bytes(memory_limit_mb)
 }
