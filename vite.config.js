@@ -31,10 +31,38 @@ const useNpmDomPurify = {
   },
 };
 
-const UNUSED_MONACO = /monaco-editor\/esm\/(?:external\/monaco-lsp-client\/|vs\/languages\/features\/|vs\/languages\/definitions\/(?!cpp\/)[^/]+\/register\.js)/;
+const UNUSED_MONACO = [
+  'external/monaco-lsp-client/',
+  'vs/languages/features/',
+  'vs/languages/definitions/(?!cpp/)[^/]+/register',
+  'vs/editor/browser/widget/diffEditor/diffEditor(Widget|\\.contribution)',
+  'vs/editor/browser/widget/multiDiffEditor/multiDiffEditorWidget',
+  'vs/editor/contrib/codeAction/browser/codeActionContributions',
+  'vs/editor/contrib/codelens/browser/codelensController',
+  'vs/editor/contrib/diffEditorBreadcrumbs/browser/contribution',
+  'vs/editor/contrib/documentSymbols/browser/documentSymbols',
+  'vs/editor/contrib/floatingMenu/browser/floatingMenu.contribution',
+  'vs/editor/contrib/format/browser/formatActions',
+  'vs/editor/contrib/gpu/browser/gpuActions',
+  'vs/editor/contrib/inlayHints/browser/inlayHintsContribution',
+  'vs/editor/contrib/inlineCompletions/browser/inlineCompletions.contribution',
+  'vs/editor/contrib/linkedEditing/browser/linkedEditing',
+  'vs/editor/contrib/middleScroll/browser/middleScroll.contribution',
+  'vs/editor/contrib/placeholderText/browser/placeholderText.contribution',
+  'vs/editor/contrib/rename/browser/rename',
+  'vs/editor/contrib/semanticTokens/browser/(document|viewport)SemanticTokens',
+  'vs/editor/contrib/structuralDiff/common/structuralDiff.contribution',
+  'vs/editor/contrib/suggest/browser/suggestInlineCompletions',
+  'vs/editor/contrib/tokenization/browser/tokenization',
+  'vs/editor/standalone/browser/inspectTokens/inspectTokens',
+  'vs/editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess',
+].map((path) => new RegExp(`monaco-editor/esm/${path}${path.endsWith('/') ? '' : '\\.js$'}`));
 const dropUnusedMonaco = {
   name: 'drop-unused-monaco',
-  load: (id) => (UNUSED_MONACO.test(id.replace(/\\/g, '/')) ? 'export {};' : null),
+  load: (id) => {
+    const path = id.replace(/\\/g, '/');
+    return UNUSED_MONACO.some((unused) => unused.test(path)) ? 'export class DiffEditorWidget {}\nexport class MultiDiffEditorWidget {}' : null;
+  },
 };
 
 const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };

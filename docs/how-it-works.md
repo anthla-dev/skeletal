@@ -84,7 +84,7 @@ At first there was one module, so everyone had to load the runner's part before 
 | `cargo site engine` | Builds the three modules of the engine, writes the script and the types of the page's, and takes the zstd decoder out of its package. Modules that only an earlier version made are removed. That's all that the type check and the tests in Node need. |
 | `cargo site docs` | Writes the documentation page |
 | `cargo site prepare` | Does both, and gets the compiler, clangd, their headers and their libraries ready in `public/` |
-| `cargo site finish` | Adds what depends on everything else in `dist/`: the service worker, and the preload of the page's module |
+| `cargo site finish` | Adds the service worker, which depends on everything else in `dist/` |
 
 - **Recipes.** Each file has a recipe, and its name ends in a hash of all that goes into it: the compiler's version, the flags, the source. So nothing is made twice, a change makes only the files it affects again, and no browser can take a new file for an old one. A file that no recipe makes any more is deleted. In CI, a build starts from the files of the last one. Every job there makes what is missing, because the first one to finish saves the files for the next build.
 - **At the same time.** No recipe waits for another, so there are as many at work as there are processors. From nothing, with four of them, that takes 65 s, and it took 122 s one after another. The precompiled headers take the longest. Telling V8 to optimize the compiler sooner didn't make them any faster.
@@ -113,6 +113,17 @@ One language for the whole engine means one module, one set of types and one too
 | Ada, SPARK | Proofs that code keeps its contracts | WebAssembly needs GNAT-LLVM, and a full runtime library for it is still [an open task](https://forum.ada-lang.io/t/creation-of-a-gnat-ada-runtime-for-wasm/4523). |
 | F# | Types for the judge and the parsers | It brings the .NET runtime along, which is several times the size of this whole engine. |
 | TLA+ | Checks that two sides can't get in each other's way, in whatever order they run | It would describe the pipes a second time, and the two can drift apart. `loom` tries the orders on the Rust code itself. A program that had just asked its question could be called idle, and `loom` found the order that does it in under a second. |
+
+## Opening the page
+
+Monaco is 3.4 MB of script, eleven times as much as the rest of the page. So the page comes first and its editor after it. `main.tsx` draws the page as soon as its module is there, and once more when `ui/widgets/editors.js` has arrived, which holds Monaco and everything that uses it. The page now shows after 0.15 s in Chrome, instead of 0.40 s with everything in one file. On a slow phone, with a quarter of the speed and 10 Mbit/s, it takes 0.7 s instead of 2.1.
+
+- **Until the editor is there**, everything else works: cases, files, settings, and running with Ctrl+Enter. The editor takes the focus only if nothing else has it.
+- **What can wait** does so until the editor is there: building ahead, and keeping the site's files for offline use.
+- **An editor that doesn't arrive** counts as one that fails to draw, so the screen from `ui/Recovery.tsx` offers the work for download.
+- **No `Suspense`.** React holds back what replaces a fallback for up to 300 ms, which made the editor 0.1 s later.
+- **No preload of the editor.** With a link for it in `index.html`, the editor came no sooner, and the page itself came 0.1 s later on the slow phone.
+- **The icons** of the page are in the font that Monaco brings along. `styles.css` loads that font under a name of its own, and leaves Monaco's style sheet for it with the editor. If that one comes before Monaco's others, some of Monaco's own icons get smaller.
 
 ## Nothing is saved
 
@@ -185,7 +196,7 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
   - No wasi-sdk has libraries that are both for exceptions and as old as the compiler's headers, 22.1 against 23.1. Strings, streams, locales and exceptions have the same layout in both. `vector`, `deque` and `mt19937` don't, but no function in the library takes one. Compare them again when either version changes.
   - The precompiled header has to fit too, so there is a second one for each standard, of 14 to 16 MB. It is only downloaded once some code needs it.
   - Clang still makes an older kind of these instructions unless told otherwise. `WITH_EXCEPTIONS` in `crates/toolchain/src/flags.rs` asks for the ones in the WebAssembly standard.
-- **Early start.** Loading the compiler takes over a second. If the browser already has its files, the page builds the open code in the background once it is drawn and in view (`early_start.rs` in `crates/services`), so the first **Run** is as fast as later ones. It looks for them in the cache first, so it never downloads anything on a first visit.
+- **Early start.** Loading the compiler takes over a second. If the browser already has its files, the page builds the open code in the background once its editor is there and the tab in view (`early_start.rs` in `crates/services`), so the first **Run** is as fast as later ones. It looks for them in the cache first, so it never downloads anything on a first visit.
 - **ThinLTO.** Without link-time optimization, a zero-filled 38 MiB global array took 37 s to build. Full LTO fixed that but cut the deepest recursion by a quarter, so builds use `-flto=thin`.
 - **Included files.** `Code` in `crates/source` follows `#include "…"` lines, and only the files it finds go to the compiler, so changing a test input doesn't cause a new build. The checks, clangd and Compiler Explorer get the same.
 - **`pb_ds`.** Only GCC has it, so `crates/site/src/pb_ds.rs` takes it from the sources of GCC 14.2, at one fixed commit. `cpp/pb_ds/` stands in for the parts of GCC's library that it needs. Code that includes it gets both in a folder of their own (`-isystem /usr/gcc`), which adds about half a second to a build. In a program with exceptions it throws its own, such as `join_error`. The headers are under GPL 3 with the GCC Runtime Library Exception, and both texts are delivered with them.
@@ -333,7 +344,7 @@ The tests of `crates/manual` check the links, and that every verdict, g++ flag a
 
 Two plugins in `vite.config.js` change what comes from Monaco:
 
-- `drop-unused-monaco` leaves out the languages and services Skeletal doesn't use. The build went from 100 files and 14.9 MB to 10 files and 5.2 MB.
+- `drop-unused-monaco` leaves out what Skeletal can't use: the other languages, the diff editor, and what waits for a service that nothing here offers, such as renaming, formatting and inline suggestions. That is 90 files and 10 MB, and 0.6 MB of the editor's script. If a new version of Monaco moves one of these parts, it is back in the build, and nothing breaks. Monaco also offers its features one by one (`monaco-editor/features/…`), but in version 0.58.0 the one for suggestions lacks the list that shows them.
 - `use-npm-dompurify` replaces Monaco's own copy of DOMPurify 3.4.17, which has two known `SAFE_FOR_TEMPLATES` bypasses, with the version under `overrides` in `package.json`. Remove the plugin and the override once Monaco ships 3.5.0 or later.
 
 ## Testing

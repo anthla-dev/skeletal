@@ -4,15 +4,16 @@ import { defaultTemplate, startingCode } from '../core/prefs';
 import type { Workspace } from '../services/workspace';
 import { useModal } from './hooks/useModal';
 import { useStore } from './hooks/useStore';
-import { TemplateEditor } from './widgets/TemplateEditor';
+import type * as Editors from './widgets/editors.js';
 
 interface Props {
   workspace: Workspace;
+  editors: typeof Editors | null;
   open: boolean;
   onClose: () => void;
 }
 
-function TemplateForm({ workspace, onClose }: Omit<Props, 'open'>) {
+function TemplateForm({ workspace, editors, onClose }: Omit<Props, 'open'>) {
   const prefs = useStore(workspace.prefs);
   const defaultValue = defaultTemplate(prefs.tabSize);
   const [draft, setDraft] = useState(() => startingCode(prefs));
@@ -30,7 +31,7 @@ function TemplateForm({ workspace, onClose }: Omit<Props, 'open'>) {
       </header>
       <p className="settings-note">New problems start with this code until you close or reload the page.</p>
       <div className="template-editor">
-        <TemplateEditor value={draft} prefs={prefs} onChange={setDraft} />
+        {editors && <editors.TemplateEditor value={draft} prefs={prefs} onChange={setDraft} />}
       </div>
       {tooLong && (
         <p className="template-error" role="alert">
@@ -49,12 +50,12 @@ function TemplateForm({ workspace, onClose }: Omit<Props, 'open'>) {
   );
 }
 
-export function TemplateDialog({ workspace, open, onClose }: Props) {
+export function TemplateDialog({ workspace, editors, open, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   useModal(ref, open);
   return (
     <dialog ref={ref} className="template-dialog" aria-labelledby="template-title" onClose={onClose}>
-      {open && <TemplateForm workspace={workspace} onClose={onClose} />}
+      {open && <TemplateForm workspace={workspace} editors={editors} onClose={onClose} />}
     </dialog>
   );
 }

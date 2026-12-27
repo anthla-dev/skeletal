@@ -23,8 +23,7 @@ import { SettingsDialog } from './SettingsDialog';
 import { TemplateDialog } from './TemplateDialog';
 import { TitleBar } from './TitleBar';
 import { Workbench } from './Workbench';
-import { CodeEditor } from './widgets/CodeEditor';
-import { CPP } from './widgets/editor-theme';
+import type * as Editors from './widgets/editors.js';
 import * as terminal from './widgets/terminal-session';
 import { TerminalView } from './widgets/TerminalView';
 
@@ -32,7 +31,12 @@ const NO_MARKERS: Diagnostic[] = [];
 
 const dialogOpen = () => document.querySelector('dialog[open]') !== null;
 
-export function App({ workspace }: { workspace: Workspace }) {
+interface Props {
+  workspace: Workspace;
+  editors: typeof Editors | null;
+}
+
+export function App({ workspace, editors }: Props) {
   const [importOpen, setImportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
@@ -172,22 +176,24 @@ export function App({ workspace }: { workspace: Workspace }) {
             />
             <Breadcrumbs name={active} title={tabTitle(problem, active)} scopes={workspace.scopes} />
             <div className="editor">
-              <CodeEditor
-                path={active}
-                kept={[SOURCE, ...Object.keys(problem.files), ...tabs.open]}
-                generation={generation}
-                language={isCpp(active) ? CPP : 'plaintext'}
-                value={textOf(problem, active) ?? ''}
-                markers={markers}
-                lsp={workspace.language}
-                prefs={prefs}
-                reveal={editor.reveal}
-                focusRequest={editor.focus}
-                onChange={(text) => workspace.write(active, text)}
-                onRun={workspace.runCases}
-                onDownload={workspace.download}
-                onScopes={workspace.setScopes}
-              />
+              {editors && (
+                <editors.CodeEditor
+                  path={active}
+                  kept={[SOURCE, ...Object.keys(problem.files), ...tabs.open]}
+                  generation={generation}
+                  isCpp={isCpp(active)}
+                  value={textOf(problem, active) ?? ''}
+                  markers={markers}
+                  lsp={workspace.language}
+                  prefs={prefs}
+                  reveal={editor.reveal}
+                  focusRequest={editor.focus}
+                  onChange={(text) => workspace.write(active, text)}
+                  onRun={workspace.runCases}
+                  onDownload={workspace.download}
+                  onScopes={workspace.setScopes}
+                />
+              )}
             </div>
           </>
         )}
@@ -195,7 +201,7 @@ export function App({ workspace }: { workspace: Workspace }) {
 
       <ImportDialog workspace={workspace} open={importOpen} onClose={() => setImportOpen(false)} />
       <SettingsDialog workspace={workspace} open={settingsOpen} onEditTemplate={() => setTemplateOpen(true)} onClose={() => setSettingsOpen(false)} />
-      <TemplateDialog workspace={workspace} open={templateOpen} onClose={() => setTemplateOpen(false)} />
+      <TemplateDialog workspace={workspace} editors={editors} open={templateOpen} onClose={() => setTemplateOpen(false)} />
     </div>
   );
 }

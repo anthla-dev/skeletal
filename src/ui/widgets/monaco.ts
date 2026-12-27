@@ -11,7 +11,6 @@ export function setupMonaco() {
   self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
   loader.config({ monaco });
   registerTheme();
-  document.fonts?.addEventListener('loadingdone', () => monaco.editor.remeasureFonts());
 }
 
 export function editorOptions(prefs: EditorPrefs, inDialog: boolean): monaco.editor.IStandaloneEditorConstructionOptions {
@@ -54,7 +53,6 @@ export function editorOptions(prefs: EditorPrefs, inDialog: boolean): monaco.edi
     wordBasedSuggestions: suggest ? 'matchingDocuments' : 'off',
     snippetSuggestions: suggest ? 'inline' : 'none',
     parameterHints: { enabled: suggest },
-    inlineSuggest: { enabled: suggest },
     autoClosingBrackets: closing,
     autoClosingQuotes: closing,
   };
