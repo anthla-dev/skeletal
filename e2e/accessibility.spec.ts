@@ -95,6 +95,7 @@ test('lets the keyboard resize the panels, within their limits', async ({ page }
 
 test('lets the keyboard reach every tab, file and menu item', async ({ page }) => {
   await openProblem(page, { source: 'int main() {}\n', tests: [{ input: '' }], files: { 'in1': '1\n', 'in2': '2\n' } });
+  const editor = page.locator('.editor .monaco-editor textarea').first();
   await editorTab(page, 'main.cpp').focus();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
@@ -102,6 +103,7 @@ test('lets the keyboard reach every tab, file and menu item', async ({ page }) =
   await expect(editorTab(page, 'main.cpp')).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Enter');
   await expect(editorTab(page, 'in2')).toHaveAttribute('aria-selected', 'true');
+  await expect(editor).toBeFocused();
 
   page.on('dialog', (dialog) => void dialog.accept());
   await editorTab(page, 'in2').focus();
@@ -117,6 +119,7 @@ test('lets the keyboard reach every tab, file and menu item', async ({ page }) =
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(editorTab(page, 'in1')).toHaveAttribute('aria-selected', 'true');
+  await expect(editor).toBeFocused();
 
   await page.getByRole('tab', { name: 'Terminal' }).focus();
   await page.keyboard.press('ArrowLeft');

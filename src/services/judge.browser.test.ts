@@ -9,6 +9,8 @@ import { load } from './executable';
 import { startRun } from './judge';
 import { run } from './runner';
 
+const STOPPED_LOOPS_RUN_ON_MS = 2100;
+
 type Request = Parameters<typeof startRun>[0];
 
 const request = (source: string, tests: TestCase[], patch: Partial<Request> = {}): Request => ({
@@ -260,22 +262,25 @@ int main() { int kind; std::cin >> kind; for (int i = 0; i < 60000; i++) std::ce
     expect(summary(events)).toMatchObject({ summary: { verdict: 'SKIP', passed: 0, total: 2, firstFailed: null } });
   });
 
-  it('times loops in main like loops in a helper, also after small cases and in a second run', { retry: 2 }, async () => {
-    const notRunBefore = Math.floor(Math.random() * 2 ** 31);
-    const floyd = (helper: boolean) => `#include <bits/stdc++.h>
+  it('times loops in main like loops in a helper, right after a build, after a small case and in a second run', { retry: 2 }, async () => {
+    const newProgram = (helper: boolean) => `#include <bits/stdc++.h>
 int d[605][605];
 ${helper ? '__attribute__((noinline)) void relax(int n, int k) { for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) d[i][j] = std::min(d[i][j], d[i][k] + d[k][j]); }' : ''}
-int main() { int n; std::cin >> n; unsigned s = ${notRunBefore};
+int main() { int n; std::cin >> n; unsigned s = ${Math.floor(Math.random() * 2 ** 31)};
   for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) { s = s * 1103515245u + 12345u; d[i][j] = i == j ? 0 : (int)((s >> 8) % 1000) + 1; }
   for (int k = 0; k < n; k++) ${helper ? 'relax(n, k);' : 'for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) d[i][j] = std::min(d[i][j], d[i][k] + d[k][j]);'}
   long long sum = 0; for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) sum += d[i][j]; std::cout << sum << '\\n'; }`;
-    const times = async (source: string) => {
+    const run600 = async (source: string, tests: TestCase[]) =>
+      results(await judge(request(source, tests))).filter((_, i) => tests[i]?.input === '600').map((r) => r.timeMs ?? Number.NaN);
+    const times = async (helper: boolean) => {
+      const afterABuild = await run600(newProgram(helper), cases(['600', null], ['600', null]));
+      const source = newProgram(helper);
       await judge(request(source, cases(['2', null])));
-      const again = await judge(request(source, cases(['2', null], ['600', null], ['600', null])));
-      return results(again).slice(1).map((r) => r.timeMs ?? Number.NaN);
+      return [...afterABuild, ...await run600(source, cases(['2', null], ['600', null], ['600', null]))];
     };
-    const inMain = await times(floyd(false));
-    const inHelper = await times(floyd(true));
+    await new Promise((resolve) => setTimeout(resolve, STOPPED_LOOPS_RUN_ON_MS));
+    const inMain = await times(false);
+    const inHelper = await times(true);
     const all = [...inMain, ...inHelper];
     expect(Math.max(...all) / Math.min(...all), `times in ms: main ${inMain.join(', ')}; helper ${inHelper.join(', ')}`).toBeLessThan(1.6);
   });
