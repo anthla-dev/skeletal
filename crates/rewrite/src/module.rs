@@ -1,5 +1,7 @@
-use crate::code::{Emit, length};
+use crate::code::{Emit, F64, I32, length};
+use crate::index::{Index, Original, Type};
 use crate::instructions::skip_value_type;
+use crate::patch::Patch;
 use crate::reader::{Malformed, Read, Reader};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -9,11 +11,13 @@ pub(crate) enum Id {
     Type = 1,
     Import = 2,
     Function = 3,
+    Memory = 5,
     Global = 6,
     Export = 7,
     Start = 8,
     Element = 9,
     Code = 10,
+    Data = 11,
 }
 
 const HEADER: &[u8] = b"\0asm\x01\0\0\0";
@@ -149,6 +153,60 @@ fn skip_limits(reader: &mut Reader) -> Read<()> {
     Ok(())
 }
 
+const FUNCTION_TYPE: u8 = 0x60;
+const FIRST_SINGLE_BYTE_TYPE: u8 = 0x69;
+
+#[derive(Debug)]
+pub(crate) struct Signature {
+    pub(crate) parameters: Vec<u8>,
+    pub(crate) results: Vec<u8>,
+}
+
+impl Signature {
+    pub(crate) fn read(reader: &mut Reader) -> Read<Self> {
+        let value_type = |reader: &mut Reader| match reader.byte()? {
+            kind if kind < FIRST_SINGLE_BYTE_TYPE => Err(Malformed::Unsupported("value type")),
+            kind => Ok(kind),
+        };
+        if reader.byte()? != FUNCTION_TYPE {
+            return Err(Malformed::Unsupported("type"));
+        }
+        Ok(Self { parameters: reader.list(value_type)?, results: reader.list(value_type)? })
+    }
+
+    pub(crate) fn passes_through_script(&self) -> bool {
+        self.results.len() <= 1 && self.parameters.iter().chain(&self.results).all(|kind| (F64..=I32).contains(kind))
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Functions {
+    pub(crate) signatures: Vec<Signature>,
+    pub(crate) types: Vec<Index<Type, Original>>,
+}
+
+impl Functions {
+    pub(crate) fn read(module: &Module) -> Read<Self> {
+        Ok(Self {
+            signatures: module.section(Id::Type)?.list(Signature::read)?,
+            types: module.section(Id::Function)?.list(Index::read)?,
+        })
+    }
+
+    pub(crate) fn type_of(&self, defined: usize) -> Read<Index<Type, Original>> {
+        self.types.get(defined).copied().ok_or(Malformed::EndsEarly)
+    }
+
+    pub(crate) fn signature(&self, defined: usize) -> Read<&Signature> {
+        self.signatures.get(self.type_of(defined)?.number() as usize).ok_or(Malformed::EndsEarly)
+    }
+
+    pub(crate) fn locals_of(&self, defined: usize, body: &Body) -> Read<u32> {
+        let parameters = length(&self.signature(defined)?.parameters);
+        body.locals.checked_add(parameters).ok_or(Malformed::NumberTooLarge)
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Body<'a> {
     pub(crate) start: usize,
@@ -174,6 +232,19 @@ impl<'a> Body<'a> {
         let mut reader = Reader::new(self.bytes);
         reader.take(self.code)?;
         Ok(reader)
+    }
+
+    pub(crate) fn declare(&self, kinds: &[u8], patch: &mut Patch<'a>) -> Read<()> {
+        if kinds.is_empty() {
+            return Ok(());
+        }
+        let mut reader = Reader::new(self.bytes);
+        let groups = reader.unsigned()?.checked_add(length(kinds)).ok_or(Malformed::NumberTooLarge)?;
+        patch.replace_first(self.code..self.code, |code| {
+            kinds.iter().fold(code, |code, &kind| code.number(1).number(kind.into()))
+        });
+        patch.replace_first(0..reader.position(), |code| code.number(groups));
+        Ok(())
     }
 }
 

@@ -88,12 +88,12 @@ int main() { int kind; std::cin >> kind; volatile int zero = 0;
   });
 
   it('says on which line of which file it crashed, and nothing about a case that didn’t', async () => {
-    const files = { 'tree.h': 'struct Tree { int* values; };\n__attribute__((noinline)) inline int far(const Tree& tree, int at) {\n  return tree.values[at];\n}\n' };
+    const files = { 'tree.h': 'struct Tree { int* values; };\n__attribute__((noinline)) inline void grow(Tree& tree, int at) {\n  tree.values[at]++;\n}\n' };
     const source = `#include <bits/stdc++.h>
 #include "tree.h"
 int main() {
   int kind; std::cin >> kind;
-  if (kind == 0) return far(Tree{(int*)(1u << 31)}, 5);
+  if (kind == 0) { Tree empty{nullptr}; grow(empty, 5); }
   if (kind == 1) return 3;
   while (kind == 4) std::cout << "again" << std::endl;
   std::vector<int> v(2000, kind);
@@ -101,8 +101,8 @@ int main() {
   std::cout << v[5];
 }`;
     const inputs = cases(['0', null], ['1', null], ['2', null], ['3', '3'], ['4', null]);
-    const [wild, exits, memory, fine, endless] = results(await judge(request(source, inputs, { files, memoryLimitMb: 64, timeLimitMs: 10_000 })));
-    expect(wild).toMatchObject({ verdict: 'RE', crash: [{ file: 'tree.h', line: 3, exact: true }, { line: 5, exact: true }] });
+    const [none, exits, memory, fine, endless] = results(await judge(request(source, inputs, { files, memoryLimitMb: 64, timeLimitMs: 10_000 })));
+    expect(none).toMatchObject({ verdict: 'RE', reason: expect.stringContaining('null pointer'), crash: [{ file: 'tree.h', line: 3, exact: true }, { line: 5, exact: true }] });
     expect(memory).toMatchObject({ verdict: 'MLE', crash: [{ line: 9, exact: true }] });
     expect(endless).toMatchObject({ verdict: 'OLE', crash: [{ line: 7, exact: true }] });
     expect([exits?.verdict, exits?.crash, fine?.verdict, fine?.crash]).toEqual(['RE', [], 'AC', []]);

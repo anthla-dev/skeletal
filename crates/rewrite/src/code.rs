@@ -1,6 +1,8 @@
 use crate::index::{Function, Global, Index, Rewritten, Type};
 
 pub(crate) const I32: u8 = 0x7F;
+pub(crate) const I64: u8 = 0x7E;
+pub(crate) const F32: u8 = 0x7D;
 pub(crate) const F64: u8 = 0x7C;
 const NO_RESULT: u8 = 0x40;
 
@@ -14,16 +16,24 @@ pub(crate) const CALL: u8 = 0x10;
 pub(crate) const CALL_INDIRECT: u8 = 0x11;
 pub(crate) const RETURN_CALL: u8 = 0x12;
 pub(crate) const RETURN_CALL_INDIRECT: u8 = 0x13;
+const SELECT: u8 = 0x1B;
 pub(crate) const TRY_TABLE: u8 = 0x1F;
 pub(crate) const LOCAL_GET: u8 = 0x20;
 const LOCAL_SET: u8 = 0x21;
 const LOCAL_TEE: u8 = 0x22;
 const GLOBAL_GET: u8 = 0x23;
 pub(crate) const GLOBAL_SET: u8 = 0x24;
+pub(crate) const MEMORY_SIZE: u8 = 0x3F;
+pub(crate) const MEMORY_GROW: u8 = 0x40;
+pub(crate) const BULK: u8 = 0xFC;
+pub(crate) const MEMORY_COPY: u32 = 10;
+pub(crate) const MEMORY_FILL: u32 = 11;
+const FIRST_MEMORY: u32 = 0;
 pub(crate) const I32_CONST: u8 = 0x41;
+const I32_DIFFERS: u8 = 0x47;
 const I32_LESS: u8 = 0x48;
 const I32_GREATER_UNSIGNED: u8 = 0x4B;
-const I32_ADD: u8 = 0x6A;
+pub(crate) const I32_ADD: u8 = 0x6A;
 const I32_SUBTRACT: u8 = 0x6B;
 pub(crate) const REF_FUNC: u8 = 0xD2;
 
@@ -82,9 +92,21 @@ pub(crate) const fn unsigned_size(value: u32) -> usize {
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Code(Vec<u8>);
 
+impl From<Vec<u8>> for Code {
+    fn from(written: Vec<u8>) -> Self {
+        Self(written)
+    }
+}
+
 impl Code {
     pub(crate) fn bytes(self) -> Vec<u8> {
         self.0
+    }
+
+    pub(crate) fn copied(self, code: &[u8]) -> Self {
+        let mut all = self;
+        all.0.extend_from_slice(code);
+        all
     }
 
     fn op(mut self, op: u8) -> Self {
@@ -144,6 +166,34 @@ impl Code {
 
     pub(crate) fn subtract(self) -> Self {
         self.op(I32_SUBTRACT)
+    }
+
+    pub(crate) fn memory(self, op: u8, align: u32, offset: u32) -> Self {
+        self.with(op, align).number(offset)
+    }
+
+    pub(crate) fn memory_size(self) -> Self {
+        self.with(MEMORY_SIZE, FIRST_MEMORY)
+    }
+
+    pub(crate) fn memory_grow(self) -> Self {
+        self.with(MEMORY_GROW, FIRST_MEMORY)
+    }
+
+    pub(crate) fn memory_copy(self) -> Self {
+        self.with(BULK, MEMORY_COPY).number(FIRST_MEMORY).number(FIRST_MEMORY)
+    }
+
+    pub(crate) fn memory_fill(self) -> Self {
+        self.with(BULK, MEMORY_FILL).number(FIRST_MEMORY)
+    }
+
+    pub(crate) fn choose_if_different(self) -> Self {
+        self.op(I32_DIFFERS).op(SELECT)
+    }
+
+    pub(crate) fn when_not_zero(self) -> Self {
+        self.op(IF).op(NO_RESULT)
     }
 
     pub(crate) fn when_less(self) -> Self {

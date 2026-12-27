@@ -6,7 +6,7 @@ interface Engine {
   reserve: (length: number) => number;
   replyAddress: () => number;
 
-  checkStack: () => Length;
+  protect: () => Length;
   deepen: (stackBytes: number) => Length;
   locateCrash: (isDeep: boolean) => Length;
   facts: () => Length;

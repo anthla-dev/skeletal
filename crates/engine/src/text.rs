@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use common::limits;
 use explorer::{Code, Reply};
 use judge::{Case, Ran, Rules, Run, judge_answer, judge_run, judge_too_big};
-use rewrite::{check_stack, deepen};
+use rewrite::{deepen, protect};
 use source::{enclosing, facts, read_log};
 use statement::{read, read_link};
 
@@ -11,10 +11,10 @@ use crate::door::{NONE, json, letters, reply, reply_json, texts};
 
 const UNREACHABLE: u16 = 0;
 
-#[unsafe(export_name = "checkStack")]
-extern "C" fn check_stack_of() -> i32 {
+#[unsafe(export_name = "protect")]
+extern "C" fn protect_module() -> i32 {
     let [module] = letters();
-    check_stack(&module).map_or(NONE, reply)
+    protect(&module).map_or(NONE, reply)
 }
 
 #[unsafe(export_name = "deepen")]

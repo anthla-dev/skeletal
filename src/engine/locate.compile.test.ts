@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { buildProgram } from '../core/toolchain.test-support';
 import { run, setupFor } from '../workers/program.test-support';
-import { checkStack, deepen, locateCrash } from './code';
+import { deepen, locateCrash, protect } from './code';
 import { HOPS } from './contract';
 import { attach, openProgram, systemCalls } from './program';
 
@@ -55,11 +55,11 @@ const FILES = ['main.cpp', 'vector.h'];
 
 describe('the line that crashed', () => {
   let linked: Uint8Array;
-  let checked: Uint8Array;
+  let ran: Uint8Array;
 
   beforeAll(async () => {
     linked = await buildProgram(SOURCE, 'c++23', 64, { 'vector.h': HEADER });
-    checked = checkStack(linked)!;
+    ran = protect(linked)!;
   }, 120_000);
 
   const crash = async (program: Uint8Array, input: string) => (await run(await WebAssembly.compile(program as BufferSource), input)).stack;
@@ -72,16 +72,16 @@ describe('the line that crashed', () => {
     ['an allocation that doesn’t fit', '4 7', [{ line: 34 }]],
     ['a stack overflow', '5 7', [{ line: 10 }, { line: 14 }]],
   ])('is found for %s', async (_, input, places) => {
-    expect(locateCrash(linked, false, await crash(checked, input), FILES)).toEqual(places.map((place) => ({ ...place, exact: true })));
+    expect(locateCrash(linked, false, await crash(ran, input), FILES)).toEqual(places.map((place) => ({ ...place, exact: true })));
   });
 
   it('is found in the copy for deep recursion, where every function has moved', async () => {
     Object.assign(Error, { stackTraceLimit: 100 });
-    const module = await WebAssembly.compile(deepen(checked)! as BufferSource);
+    const module = await WebAssembly.compile(deepen(ran)! as BufferSource);
     const unused = WebAssembly.Module.imports(module).filter((wanted) => wanted.module === HOPS).map(({ name }) => [name, () => 0]);
     openProgram(setupFor('6 9'));
     const { exports } = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: systemCalls(), [HOPS]: Object.fromEntries(unused) });
-    attach(exports.memory as WebAssembly.Memory);
+    attach(exports);
     let stack = '';
     try {
       (exports._start as () => void)();
@@ -93,14 +93,14 @@ describe('the line that crashed', () => {
   });
 
   it('is only the function in Safari, which leaves out the place in it', async () => {
-    const stack = (await crash(checked, '0 7')).replace(/^.*(wasm-function\[\d+\]):0x[0-9a-f]+\)?$/gm, '1@$1');
+    const stack = (await crash(ran, '0 7')).replace(/^.*(wasm-function\[\d+\]):0x[0-9a-f]+\)?$/gm, '1@$1');
     expect(stack).not.toContain(':0x');
     expect(locateCrash(linked, false, stack, FILES)).toEqual([{ line: 23, exact: false }]);
   });
 
   it('is nothing when the browser says nothing, or the code isn’t ours', async () => {
     expect(locateCrash(linked, false, '', FILES)).toEqual([]);
-    expect(locateCrash(linked, false, await crash(checked, '0 7'), ['checker.cpp'])).toEqual([]);
-    expect(locateCrash(new Uint8Array([1, 2, 3]), false, await crash(checked, '0 7'), FILES)).toEqual([]);
+    expect(locateCrash(linked, false, await crash(ran, '0 7'), ['checker.cpp'])).toEqual([]);
+    expect(locateCrash(new Uint8Array([1, 2, 3]), false, await crash(ran, '0 7'), FILES)).toEqual([]);
   });
 });

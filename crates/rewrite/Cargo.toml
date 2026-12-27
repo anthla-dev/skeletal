@@ -10,7 +10,7 @@ publish.workspace = true
 arbitrary = "1.4"
 proptest.workspace = true
 wasm-smith = { version = "0.264.0", default-features = false }
-wasmi = "2.0.6"
+wasmi = { version = "2.0.6", features = ["simd"] }
 wasmparser = "0.264.0"
 wat = "1.264.0"
 

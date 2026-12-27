@@ -45,9 +45,10 @@ int main() {
   int kind;
   cin >> kind;
   volatile int zero = 0, lowest = INT_MIN;
+  int* volatile nowhere = nullptr;
   if (kind == 0) cout << 7 / zero;
   if (kind == 1) cout << lowest / (zero - 1);
-  if (kind == 2) cout << *((volatile int*)-8);
+  if (kind == 2) *nowhere = kind;
   if (kind == 3) assert(zero);
   if (kind == 4) cout << deep(0);
   if (kind == 5) return 3;
@@ -58,10 +59,10 @@ int main() {
   const main = browserName === 'webkit' ? 'It stopped in the function at line 5.' : null;
   const deep = browserName === 'webkit' ? 'It stopped in the function at line 4.' : 'It stopped on line 4.';
   const crashes = [
-    ['SIGFPE', main ?? 'It stopped on line 9.'],
     ['SIGFPE', main ?? 'It stopped on line 10.'],
-    ['SIGSEGV', main ?? 'It stopped on line 11.'],
-    ['SIGABRT', main ?? 'It stopped on line 12.'],
+    ['SIGFPE', main ?? 'It stopped on line 11.'],
+    ['SIGSEGV', main ?? 'It stopped on line 12.'],
+    ['SIGABRT', main ?? 'It stopped on line 13.'],
     ['stack overflow', deep],
   ] as const;
   const region = (number: number) => page.getByRole('region', { name: `Case ${number}`, exact: true });

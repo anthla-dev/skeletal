@@ -2,7 +2,7 @@ import STDCXX_H from './stdc++.h?raw';
 import { withPch } from '../core/pch';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
 import { GCC_HEADERS, LIBRARIES, PROGRAM, RUNTIME, hasExceptions, withGccHeaders } from '../core/toolchain';
-import { checkStack, readLog } from '../engine/code';
+import { protect, readLog } from '../engine/code';
 import { startEngine } from '../engine/start';
 import { CLANG_FILES, pbdsHeaders, unpack, unpackBytes, type Folder } from './assets';
 import { post } from './post';
@@ -130,7 +130,7 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
       return;
     }
     const linked = out[PROGRAM];
-    const wasm = checkStack(linked) ?? linked.slice();
+    const wasm = protect(linked) ?? linked.slice();
     send({ type: 'compiled', id, ok: true, program: { linked, wasm }, log, ms: Math.round(performance.now() - t0), reason: null }, [linked.buffer, wasm.buffer]);
   } catch (err) {
     const isExit = typeof (err as { code?: unknown })?.code === 'number';

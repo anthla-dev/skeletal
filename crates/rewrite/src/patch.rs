@@ -1,6 +1,7 @@
+use std::mem;
 use std::ops::Range;
 
-use crate::code::{Emit, unsigned_size};
+use crate::code::{Code, Emit, unsigned_size};
 
 #[derive(Debug, Clone)]
 struct Edit {
@@ -20,14 +21,19 @@ impl<'a> Patch<'a> {
         Self { source, added: Vec::new(), edits: Vec::new() }
     }
 
-    pub(crate) fn replace(&mut self, replaced: Range<usize>, by: &[u8]) {
+    pub(crate) fn replace(&mut self, replaced: Range<usize>, by: impl FnOnce(Code) -> Code) {
         let start = self.added.len();
-        self.added.extend_from_slice(by);
+        self.added = by(Code::from(mem::take(&mut self.added))).bytes();
         self.edits.push(Edit { replaced, by: start..self.added.len() });
     }
 
-    pub(crate) fn insert(&mut self, at: usize, bytes: &[u8]) {
-        self.replace(at..at, bytes);
+    pub(crate) fn insert(&mut self, at: usize, code: impl FnOnce(Code) -> Code) {
+        self.replace(at..at, code);
+    }
+
+    pub(crate) fn replace_first(&mut self, replaced: Range<usize>, by: impl FnOnce(Code) -> Code) {
+        self.replace(replaced, by);
+        self.edits.rotate_right(1);
     }
 
     pub(crate) fn size(&self) -> usize {
@@ -77,9 +83,9 @@ mod tests {
     #[test]
     fn every_byte_knows_where_it_came_from() {
         let mut patch = Patch::new(b"abcdef");
-        patch.insert(1, b"12");
-        patch.replace(2..4, b"345");
-        patch.replace(4..5, b"");
+        patch.replace(2..4, |code| code.copied(b"345"));
+        patch.replace_first(1..1, |code| code.copied(b"12"));
+        patch.replace(4..5, |code| code);
         let mut out = Vec::new();
         patch.write(&mut out);
         assert_eq!(out, b"a12b345f");

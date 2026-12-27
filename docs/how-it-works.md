@@ -24,13 +24,13 @@ State lives in small stores (`services/store.ts`). `services/workspace.ts` creat
 
 ## The engine
 
-The page, the compile worker and every run worker start the same WebAssembly module, which `npm run build-engine` builds from `crates/`. It is 534 KB, or about 200 KB to download. The page can't open without it, so `index.html` preloads it.
+The page, the compile worker and every run worker start the same WebAssembly module, which `npm run build-engine` builds from `crates/`. It is 551 KB, or about 200 KB to download. The page can't open without it, so `index.html` preloads it.
 
 | Crate | What it does |
 | --- | --- |
 | `common` | The limits, and how JavaScript measures text and writes numbers, since both sides have to agree |
 | `source` | Reads C++, and what the compiler says about it |
-| `rewrite` | Changes a compiled program: the stack check and the copy for deep recursion |
+| `rewrite` | Changes a compiled program: the stack check, the empty page at address 0, and the copy for deep recursion |
 | `sandbox` | The system a program runs in: its files, streams and clocks, as WASI defines them |
 | `pipe` | The ring buffers and the transcript of interactive problems |
 | `judge` | Compares the output, picks the lines to show, and decides the verdict |
@@ -144,7 +144,13 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
   - At first only the first case ran beforehand. If that was a small sample, it warmed nothing up. The next case took up to 2.9 times as long, and a second run was fast again, so a right solution could get Time limit exceeded and then pass unchanged.
   - 100 ms are enough. In 20 programs, the first full run took at most 12% longer than the third, also where the heavy part starts late.
 - **Fast `cin` and `cout`.** libc++ reads and prints numbers 10 to 70 times slower in WebAssembly than native. `src/workers/fast-io.cpp` replaces `>>` and `<<` for numbers, and the linker swaps them in with `--wrap`. Reading 700,000 integers went from 2.6 s to 35 ms. Anything unusual, such as hex or a width, still goes to libc++, and `core/fast-io.compile.test.ts` checks that the results are the same. A `double` is read the way GCC reads it, because libc++ also takes the letters of hex numbers, so it fails on `1.5apples`, where GCC reads 1.5.
-- **Stack overflow.** The stack grows down towards address 0. An overflow wrapped around to the top of memory and crashed the whole tab, so `crates/rewrite/src/stack.rs` changes each program to check the stack pointer whenever it moves.
+- **Stack overflow.** The stack grows down towards address 0. An overflow wrapped around to the top of memory and crashed the whole tab, so `crates/rewrite/src/protect.rs` changes each program to check the stack pointer whenever it moves. The stack ends 128 bytes early, because a function that calls nothing may use that much below the pointer without moving it.
+- **Null pointers.** On Windows and Linux nothing is at the first 64 KB of addresses, so a null pointer crashes a program. In WebAssembly it is ordinary memory, so a solution could write through one and still be accepted. `crates/rewrite/src/null_page.rs` takes those 64 KB away.
+  - Every address that the program uses gets 65,536 subtracted from it. An address below that wraps around to the end of the 4 GB that WebAssembly can address. No program has memory there, so the check that the browser makes anyway stops it. Every other address works as before, and system calls subtract the same in `programMemory`.
+  - That is free where the compiler adds a number to the address anyway: for a global array, or in `a[i - 1]`, the two become one. The programs in `bench/` take 3 to 4% longer, in Chrome as in the engines of Firefox and Safari. The worst are loops that do little but read and write memory, with 12%.
+  - Folding the subtraction into more of the arithmetic, which needs a model of the program's operand stack, wasn't any faster.
+  - Clang has a check of its own, `-fsanitize=null`, which takes only 1% longer. But it goes by the rules of C++, not by what a machine does. It stops `&v[0]` of an empty vector, which does no harm on Codeforces, and it misses a null pointer that goes into `strlen`.
+  - A program with vector instructions, which Clang only writes on request, keeps the stack check and goes without this.
 - **Deep recursion.** A browser's stack ends after 7,000 to 30,000 simple calls. When a program gets there, the judge starts the case over with a changed copy of it (`crates/rewrite/src/deep.rs`). In the copy, a call between functions that can recurse first adds up how much of the stack they use, and past 500,000 bytes it goes on in a new stack. A DFS along a path of a million nodes takes about 0.2 s.
   - The new stacks come from JSPI (`WebAssembly.promising`), which Chrome has had since version 137, Firefox since 153 and Safari since 27. Older browsers stop at their own limit.
   - Only a program that needs the copy gets it, since the counting makes a function that does little else up to 1.7 times slower.
@@ -152,7 +158,7 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
   - Back from a new stack, the old one may fill by 20% more. Otherwise a node with a million children, right where a stack ends, would switch stacks a million times.
 - **The line of a crash.** When a program traps, the browser's stack trace says where: Chrome and Firefox name the exact byte of the program, and Safari only the function. `crates/locate` turns that into lines of the visitor's own files.
   - The compiler notes for each instruction which line it came from (`-gline-tables-only`). That makes a build 5% longer, and the program itself comes out the same, byte for byte. Mind the order of the two flags: with `-gdwarf-4` last, Clang writes ten times as much.
-  - The browser ran a changed program, with the stack check and maybe as the copy for deep recursion. So `trace_back` in `crates/rewrite` makes the same changes again and follows the places back. Nothing has to be kept for that, and a program that doesn't crash pays nothing.
+  - The browser ran a changed program, with other addresses, the stack check, and maybe as the copy for deep recursion. So `trace_back` in `crates/rewrite` makes the same changes again and follows the places back. Nothing has to be kept for that, and a program that doesn't crash pays nothing.
   - A crash inside `std::sort` happened in the library, but some line of the visitor's called it. That line is found even if the compiler put `sort` right into it. At most four lines are shown, from the crash outwards.
   - The engine is WebAssembly too, and it stops a program that prints too much from inside a system call. Chrome and Firefox name the engine's file next to its calls, so `locate` can leave them out. Safari doesn't, so there that verdict comes without a line.
   - The compiler's notes are in a format called DWARF, and `locate` reads the part of it that it needs. The usual library for it, `gimli`, would make the engine 114 KB larger, and this makes it 22 KB larger. `gimli` writes the notes that the tests read. LLVM's own `llvm-symbolizer` never disagreed about the 58 programs in `parity/` and `bench/` that compile, at any byte of their code and the library's. Where it knows no line for an instruction of ours, `locate` takes the line before it.
@@ -250,7 +256,7 @@ Two plugins in `vite.config.ts` change what comes from Monaco:
 
 ## Testing
 
-- `npm run test:rust` takes about a minute, and most of it is looking for input that breaks a rule. `proptest` makes that up, such as keys for the terminal or system calls with any arguments. `crates/rewrite/tests/generated.rs` changes random modules from `wasm-smith`, and compares what they do before and after in an interpreter.
+- `npm run test:rust` takes about a minute, and most of it is looking for input that breaks a rule. `proptest` makes that up, such as keys for the terminal or system calls with any arguments. `crates/rewrite/tests/generated.rs` changes random modules from `wasm-smith`, and compares what they do before and after in an interpreter. `null_page.rs` next to it does that for every instruction that reads or writes memory.
 - `npm test` takes a few seconds, and uses the real engine. The tests that compile real programs take about two minutes, so they are named `*.compile.test.ts` and run with `npm run test:compile`. `scripts/architecture.test.ts` checks the names. `npm run test:parity` takes about a minute and a half. Every pull request and every deploy runs all four.
 - `npm run lint:rust` runs rustfmt and Clippy. It looks at `crates/engine` a second time for WebAssembly, because that code exists only there.
 - GitHub runs everything with Node 26. The types are those of Node 22, the oldest version that is supported, so the type check fails if a script uses something newer. When that version goes up, change `engines` and `@types/node` in `package.json` together. Dependabot leaves them alone.
@@ -260,4 +266,4 @@ Two plugins in `vite.config.ts` change what comes from Monaco:
 - The end-to-end tests fill in each problem through the page, as a visitor would (`openProblem` in `e2e/support.ts`).
 - On GitHub's shared machines the warm-up isn't always enough: in about half the runs, loops in `main` took 1.3 to 2 times as long as loops in a helper. The cause isn't known yet, so that one test is retried twice.
 - `e2e/look.spec.ts` compares a screenshot only when `VISUAL=1`, because fonts differ between machines. The **visual** job in `ci.yml` uploads the screenshots it records. To start comparing against them, commit the `e2e/look.spec.ts-snapshots` folder from that artifact.
-- After updating `@yowasp/clang`, run `npm run test:compile`, which fails if the stack check can't be added to its output any more, and `npm run test:parity`, which shows what changed for real programs. After updating clangd, run `npm run test:browser` and `npm run test:e2e`, which start the real one.
+- After updating `@yowasp/clang`, run `npm run test:compile`, which fails if its output can't be protected any more, and `npm run test:parity`, which shows what changed for real programs. After updating clangd, run `npm run test:browser` and `npm run test:e2e`, which start the real one.

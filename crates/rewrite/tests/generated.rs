@@ -4,7 +4,7 @@ mod support;
 
 use arbitrary::Unstructured;
 use proptest::prelude::*;
-use rewrite::{Position, STACK_BYTES, check_stack, deepen, trace_back};
+use rewrite::{Position, STACK_BYTES, UNMAPPED, deepen, protect, trace_back};
 use support::{call, is_valid, show};
 use wasm_smith::{Config, Module};
 use wasmi::{Val, ValType};
@@ -19,13 +19,16 @@ fn generated(seed: &[u8]) -> Option<Vec<u8>> {
         max_imports: 0,
         max_funcs: 10,
         max_instructions: 120,
+        max_data_segments: 0,
         max_memories: 1,
-        max_memory32_bytes: 1 << 16,
+        max_memory32_bytes: 2 << 16,
+        memory_max_size_required: true,
         max_tables: 1,
         max_table_elements: 100,
         memory64_enabled: false,
         min_funcs: 4,
         min_globals: 1,
+        min_memories: 1,
         multi_value_enabled: false,
         reference_types_enabled: true,
         relaxed_simd_enabled: false,
@@ -63,6 +66,7 @@ fn seen(module: &[u8], name: &str, given: &[Val], known: &[String]) -> String {
     let ran = call(module, name, given);
     let globals: Vec<_> = ran.globals.into_iter().filter(|(name, _)| known.contains(name)).collect();
     let outcome = ran.outcome.map(|results| results.iter().map(show).collect::<Vec<_>>());
+    let outcome = outcome.map_err(|error| error.split("(Stored").next().map(str::to_string));
     format!("{outcome:?} {globals:?}")
 }
 
@@ -139,9 +143,15 @@ fn enough_of_the_generated_modules_can_be_rewritten() {
         .iter()
         .filter(|deep| functions(deep).iter().any(|(name, given)| call(deep, name, given).hops > 0))
         .count();
-    let checked = modules.iter().filter(|module| check_stack(module).is_ok()).count();
-    println!("{} modules: {} go deeper, {hopping} of them hop, {checked} can be checked", modules.len(), deeper.len());
-    assert!(deeper.len() > 60 && hopping > 20 && checked > 10);
+    let protected: Vec<_> = modules.iter().filter_map(|module| protect(module).ok()).collect();
+    let paged = protected.iter().filter(|module| names(module).iter().any(|name| name == UNMAPPED)).count();
+    println!(
+        "{} modules: {} go deeper, {hopping} of them hop, {} can be protected, {paged} of them with a null page",
+        modules.len(),
+        deeper.len(),
+        protected.len()
+    );
+    assert!(deeper.len() > 60 && hopping > 20 && protected.len() > 10 && paged > 2);
 }
 
 proptest! {
@@ -158,17 +168,22 @@ proptest! {
     }
 
     #[test]
-    fn a_checked_module_is_always_valid(seed in seeds()) {
+    fn a_protected_module_does_the_same_unless_it_traps(seed in seeds()) {
         let Some(module) = generated(&seed) else { return Ok(()) };
-        if let Ok(checked) = check_stack(&module) {
-            prop_assert_eq!(is_valid(&checked), Ok(()));
+        let Ok(protected) = protect(&module) else { return Ok(()) };
+        prop_assert_eq!(is_valid(&protected), Ok(()));
+        let known = names(&module);
+        for (name, given) in functions(&module) {
+            if call(&protected, &name, &given).outcome.is_ok() {
+                prop_assert_eq!(seen(&module, &name, &given, &known), seen(&protected, &name, &given, &known), "{}", name);
+            }
         }
     }
 
     #[test]
     fn every_instruction_of_a_changed_module_knows_where_it_was(seed in seeds()) {
         let Some(linked) = generated(&seed).filter(|module| !instructions(module).1.is_empty()) else { return Ok(()) };
-        let ran = check_stack(&linked).unwrap_or_else(|_| linked.clone());
+        let ran = protect(&linked).unwrap_or_else(|_| linked.clone());
         every_instruction_is_found_again(&linked, &ran, false)?;
         if let Ok(Some(deep)) = deepen(&ran, STACK_BYTES) {
             every_instruction_is_found_again(&linked, &deep, true)?;
@@ -180,7 +195,7 @@ proptest! {
         let Some(mut module) = generated(&seed) else { return Ok(()) };
         let at = at.index(module.len());
         if cut { module.truncate(at) } else { module[at] = byte }
-        let _ = check_stack(&module);
+        let _ = protect(&module);
         let _ = deepen(&module, 4000);
         let _ = trace_back(&module, cut, &[Position::Byte(u32::from(byte) << 4), Position::Function(byte.into())]);
     }
@@ -188,7 +203,7 @@ proptest! {
     #[test]
     fn neither_do_random_bytes(bytes in prop::collection::vec(any::<u8>(), 0..400)) {
         let module = [b"\0asm\x01\0\0\0".as_slice(), &bytes].concat();
-        let _ = check_stack(&module);
+        let _ = protect(&module);
         let _ = deepen(&module, 4000);
     }
 }

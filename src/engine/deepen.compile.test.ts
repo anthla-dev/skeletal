@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildProgram as build } from '../core/toolchain.test-support';
 import { setupFor } from '../workers/program.test-support';
-import { checkStack, deepen } from './code';
+import { deepen, protect } from './code';
 import { ENTER, HOPS } from './contract';
 import { attach, endProgram, openProgram, programStdout, systemCalls } from './program';
 
@@ -16,7 +16,7 @@ async function run(wasm: Uint8Array, input: string) {
   }]));
   openProgram(setupFor(input));
   const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: systemCalls(), [HOPS]: deep });
-  attach(instance.exports.memory as WebAssembly.Memory);
+  attach(instance.exports);
   expect(instance.exports._start).toThrow('unreachable');
   const { exit, trap } = endProgram({ message: 'unreachable', overflowed: false, exception: false });
   return { stdout: new TextDecoder().decode(programStdout()), exit, trap, hops, entries: Object.keys(deep).length };
@@ -69,7 +69,7 @@ describe('deep recursion', () => {
   });
 
   it('runs every kind of recursion the same when it continues on another stack', async () => {
-    const plain = checkStack(await build(EVERY_KIND))!;
+    const plain = protect(await build(EVERY_KIND))!;
     const few = await run(plain, '300\n');
     const deep = deepen(plain, 4000)!;
     const same = await run(deep, '300\n');

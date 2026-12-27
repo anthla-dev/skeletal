@@ -1,8 +1,8 @@
 use crate::deep::{STACK_BYTES, deepen, deepen_and_follow};
 use crate::module::{Body, Id, Module};
 use crate::patch::Patch;
+use crate::protect::{protect, protect_and_follow};
 use crate::reader::{Malformed, Read};
-use crate::stack::{check_stack, check_stack_and_follow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Position {
@@ -10,7 +10,7 @@ pub enum Position {
     Function(u32),
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(crate) struct Followed {
     wanted: Vec<Option<usize>>,
     origins: Vec<Option<usize>>,
@@ -43,20 +43,20 @@ fn in_code(module: &[u8], positions: &[Position]) -> Read<Vec<Option<usize>>> {
     Ok(positions.iter().map(offset).collect())
 }
 
-fn through_the_copy(checked: &[u8], positions: &[Position]) -> Read<Vec<Option<usize>>> {
-    let deep = deepen(checked, STACK_BYTES)?.ok_or(Malformed::EndsEarly)?;
+fn through_the_copy(protected: &[u8], positions: &[Position]) -> Read<Vec<Option<usize>>> {
+    let deep = deepen(protected, STACK_BYTES)?.ok_or(Malformed::EndsEarly)?;
     let mut followed = Followed::new(in_code(&deep, positions)?);
-    deepen_and_follow(checked, STACK_BYTES, &mut followed)?;
+    deepen_and_follow(protected, STACK_BYTES, &mut followed)?;
     Ok(followed.origins)
 }
 
 pub fn trace_back(linked: &[u8], is_deep: bool, positions: &[Position]) -> Result<Vec<Option<u32>>, Malformed> {
-    let checked = check_stack(linked);
-    let ran = checked.as_deref().unwrap_or(linked);
+    let protected = protect(linked);
+    let ran = protected.as_deref().unwrap_or(linked);
     let mut places = if is_deep { through_the_copy(ran, positions) } else { in_code(ran, positions) }?;
-    if checked.is_ok() {
+    if protected.is_ok() {
         let mut followed = Followed::new(places);
-        check_stack_and_follow(linked, &mut followed)?;
+        protect_and_follow(linked, &mut followed)?;
         places = followed.origins;
     }
     Ok(places.into_iter().map(|place| u32::try_from(place?).ok()).collect())
