@@ -1,4 +1,4 @@
-import { SOURCE, downloadName, fileText, hasFile, nextInputName } from '../core/files';
+import { SOURCE, downloadName, fileRoom, fileText, hasFile, isCpp, isFileName, nextInputName } from '../core/files';
 import { formatBytes } from '../core/format';
 import { DEFAULT_VIEWS, defaultLayout, reveal, withViews, type ViewId } from '../core/layout';
 import { LIMITS } from '../core/limits';
@@ -13,12 +13,11 @@ import { toProblem } from '../core/statement';
 import { ONLY_SOURCE, closeTab, openTab, renameTab, visibleTabs, type EditorTabs } from '../core/tabs';
 import { helperTemplate, type HelperFile } from '../core/templates';
 import type { Scope, Statement } from '../engine/contract';
+import { startRun, type Run, type ShellHost } from '../engine/page.js';
 import { createCodeHelp } from './code-help';
 import { downloadFile } from './download';
 import { createGccChecks } from './gcc-check';
-import { startRun, type RunHandle } from './judge';
 import { DEFAULT_FONT_SIZE } from './platform';
-import type { ShellHost } from './shell';
 import { createStore } from './store';
 
 export interface Reveal {
@@ -37,7 +36,7 @@ interface Previous {
   run: RunState;
 }
 
-type TerminalBridge = Omit<ShellHost, 'write' | 'cols' | 'clearScreen'>;
+type TerminalBridge = Omit<ShellHost, 'write' | 'columns' | 'clearScreen'>;
 
 export const DEFAULT_PREFS = defaultPrefs(DEFAULT_FONT_SIZE);
 
@@ -55,7 +54,7 @@ export function createWorkspace() {
   const editor = createStore<EditorRequests>({ reveal: startPosition(problem.get().source), focus: 0 });
   const previous = createStore<Previous | null>(null);
 
-  let active: { token: object; handle: RunHandle } | null = null;
+  let active: { token: object; handle: Run } | null = null;
   let onDisk: Problem | null = null;
 
   const help = createCodeHelp(problem, prefs);
@@ -149,8 +148,13 @@ export function createWorkspace() {
 
   const terminal: TerminalBridge = {
     source: () => problem.get().source,
-    files: () => problem.get().files,
+    file: (name) => fileText(problem.get().files, name),
+    fileNames: () => Object.keys(problem.get().files),
+    allowsName: isFileName,
+    isCode: isCpp,
+    roomFor: (name) => fileRoom(problem.get().files, name),
     setFile,
+    removeFile: (name) => setFile(name, null),
     openFile,
     compileCommand: () => compileCommand(prefs.get()),
   };

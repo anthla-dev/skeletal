@@ -1,10 +1,10 @@
 use common::text::{clip, lines, trim_end};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 const AROUND: usize = 6;
 const SHOWN: usize = 240;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct DiffRow {
@@ -16,7 +16,7 @@ pub struct DiffRow {
     pub anchor: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct DiffWindow {

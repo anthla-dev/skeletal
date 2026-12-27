@@ -25,7 +25,7 @@ system_calls!(with_system);
 
 #[unsafe(no_mangle)]
 extern "C" fn open() {
-    let [job, input, expected] = letters();
+    let [input, expected, job] = letters();
     let job: Job = json(&job);
     let mut files: Vec<_> = job.file_names.iter().flat_map(|_| letters::<1>()).collect();
     files.reverse();

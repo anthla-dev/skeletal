@@ -188,9 +188,9 @@ test('can be switched off for everyone', async ({ page }) => {
 test.describe('right after a deploy', () => {
   test.use({ serviceWorkers: 'block' });
 
-  test('a run waits for files that aren’t there yet, from the engine to the compiler', async ({ page }) => {
+  test('a run waits for files that aren’t there yet, from the page’s module to the compiler', async ({ page }) => {
     const [clang = ''] = readdirSync('dist/clang');
-    const files = { assets: ['engine', 'compile.worker', 'builder', 'zstd', 'run.worker', 'runner'], [`clang/${clang}`]: ['usr', 'fast-io'] };
+    const files = { assets: ['page', 'compile.worker', 'builder', 'zstd', 'run.worker', 'runner'], [`clang/${clang}`]: ['usr', 'fast-io'] };
     for (const [folder, names] of Object.entries(files)) {
       for (const name of names) {
         const found = readdirSync(join('dist', folder)).filter((file) => file.startsWith(`${name}-`));

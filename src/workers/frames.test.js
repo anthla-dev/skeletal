@@ -14,7 +14,7 @@ it('splits what clangd writes, byte by byte, into messages', () => {
     { method: 'textDocument/publishDiagnostics', params: { uri: 'file:///work/main.cpp' } },
   ];
   const got = [];
-  const read = frameReader((message) => got.push(message));
+  const read = frameReader((text) => got.push(JSON.parse(text)));
   for (const byte of messages.flatMap(frame)) read(byte);
   expect(got).toEqual(messages);
 });

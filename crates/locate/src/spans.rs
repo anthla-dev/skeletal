@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::Place;
 
@@ -8,23 +8,23 @@ const MOST: usize = 4;
 const COSTS_MAY_BE_OFF_BY: f64 = 5.0;
 const NEXT_TO_EACH_OTHER: u32 = 2;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct Span<'a> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(concrete(Name = String)))]
+pub struct Span<Name> {
     #[serde(flatten)]
-    pub place: Place<'a>,
+    pub place: Place<Name>,
     pub to: u32,
 }
 
-impl Span<'_> {
-    fn is_next_to(&self, place: Place) -> bool {
+impl Span<&str> {
+    fn is_next_to(&self, place: Place<&str>) -> bool {
         self.place.file == place.file && self.place.exact && place.exact && place.line - self.to <= NEXT_TO_EACH_OTHER
     }
 }
 
-pub(crate) fn heaviest<'a>(spent: &BTreeMap<Place<'a>, f64>, total: f64) -> Vec<Span<'a>> {
+pub(crate) fn heaviest<'a>(spent: &BTreeMap<Place<&'a str>, f64>, total: f64) -> Vec<Span<&'a str>> {
     let most = spent.values().copied().fold(0.0, f64::max);
-    let mut spans: Vec<(Span, f64)> = Vec::new();
+    let mut spans: Vec<(Span<&str>, f64)> = Vec::new();
     for (&place, &ms) in spent.iter().filter(|(_, ms)| **ms * COSTS_MAY_BE_OFF_BY >= most) {
         match spans.last_mut() {
             Some((span, sum)) if span.is_next_to(place) => {
@@ -47,19 +47,19 @@ pub(crate) fn heaviest<'a>(spent: &BTreeMap<Place<'a>, f64>, total: f64) -> Vec<
 mod tests {
     use super::*;
 
-    const fn main(line: u32) -> Place<'static> {
+    const fn main(line: u32) -> Place<&'static str> {
         Place { file: None, line, exact: true }
     }
 
-    const fn header(line: u32) -> Place<'static> {
+    const fn header(line: u32) -> Place<&'static str> {
         Place { file: Some("a.h"), line, exact: true }
     }
 
-    fn named<'a>(spent: &[(Place<'a>, f64)], unknown: f64) -> Vec<Span<'a>> {
+    fn named<'a>(spent: &[(Place<&'a str>, f64)], unknown: f64) -> Vec<Span<&'a str>> {
         heaviest(&spent.iter().copied().collect(), spent.iter().map(|(_, ms)| ms).sum::<f64>() + unknown)
     }
 
-    fn alone(place: Place) -> Span {
+    fn alone(place: Place<&str>) -> Span<&str> {
         Span { place, to: place.line }
     }
 

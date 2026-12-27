@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use rewrite::Changes;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{Span, Trace, hot};
 
@@ -14,8 +14,7 @@ const ENDLESS_FUEL: i32 = i32::MAX;
 const FEW_SAMPLES: u32 = 20;
 const SEED: u32 = 0x9E37_79B9;
 
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Sampling {
     pub from_ms: f64,
@@ -62,7 +61,7 @@ impl Sampler {
         self.resumed_at = now;
     }
 
-    pub fn hot<'a>(&self, linked: &'a [u8], made: Changes, is_ours: impl Fn(&str) -> bool) -> Vec<Span<'a>> {
+    pub fn hot<'a>(&self, linked: &'a [u8], made: Changes, is_ours: impl Fn(&str) -> bool) -> Vec<Span<&'a str>> {
         if self.samples < FEW_SAMPLES { Vec::new() } else { hot(linked, made, &self.spent, is_ours) }
     }
 

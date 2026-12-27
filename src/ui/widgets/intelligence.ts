@@ -57,7 +57,7 @@ function completions(monaco: typeof Monaco, language: () => Language): Monaco.la
     triggerCharacters: ['.', '>', ':'],
     async provideCompletionItems(model, position, context) {
       if (!isMain(model)) return null;
-      const trigger = context.triggerKind === monaco.languages.CompletionTriggerKind.TriggerCharacter ? context.triggerCharacter ?? null : null;
+      const trigger = context.triggerKind === monaco.languages.CompletionTriggerKind.TriggerCharacter ? context.triggerCharacter : null;
       const result = await language().completion(position.lineNumber, position.column, trigger) as LspCompletionItem[] | { isIncomplete: boolean; items: LspCompletionItem[] } | null;
       if (!result) return null;
       const list = Array.isArray(result) ? { isIncomplete: false, items: result } : result;

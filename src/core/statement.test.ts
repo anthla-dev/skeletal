@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readStatement } from '../engine/statement';
+import { readStatement } from '../engine/page.js';
 import { LIMITS } from './limits';
 import { freshProblem } from './problem';
 import { toProblem } from './statement';

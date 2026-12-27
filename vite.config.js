@@ -69,15 +69,15 @@ export default defineConfig({
       },
       {
         extends: true,
-        test: { name: 'browser', include: tests('.browser'), exclude: ['src/services/clangd.browser.test.ts', 'src/services/parity.browser.test.ts'], ...inChromium },
+        test: { name: 'browser', include: tests('.browser'), exclude: ['src/services/clangd.browser.test.js', 'src/services/parity.browser.test.js'], ...inChromium },
       },
       {
         extends: true,
-        test: { name: 'clangd', include: ['src/services/clangd.browser.test.ts'], ...inChromium },
+        test: { name: 'clangd', include: ['src/services/clangd.browser.test.js'], ...inChromium },
       },
       {
         extends: true,
-        test: { name: 'parity', include: ['src/services/parity.browser.test.ts'], ...inChromium },
+        test: { name: 'parity', include: ['src/services/parity.browser.test.js'], ...inChromium },
       },
     ],
   },

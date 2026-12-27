@@ -1,41 +1,9 @@
-import type { Outcome, Place, Span, Transcript } from '../engine/contract';
-import { placeOf, type Diagnostic } from './diagnostics';
+import type { CaseResult, CompileResult, RunEvent, RunSummary } from '../engine/contract';
+import { placeOf } from './diagnostics';
 import type { TestCase } from './problem';
-import { isAccepted, type Verdict } from './verdicts';
+import { isAccepted } from './verdicts';
 
-export interface CaseResult extends Outcome {
-  id: string;
-  transcript?: Transcript | null;
-  crash?: Place[];
-  hot?: Span[];
-}
-
-export interface CompileResult {
-  ok: boolean;
-  cached: boolean;
-  timeMs: number;
-  output: string;
-  reason: string | null;
-  diagnostics: Diagnostic[];
-}
-
-export interface RunSummary {
-  verdict: Verdict;
-  passed: number;
-  total: number;
-  maxTimeMs: number;
-  maxMemoryKb: number;
-  firstFailed: string | null;
-}
-
-export type RunEvent =
-  | { type: 'compiled'; result: CompileResult }
-  | { type: 'caseStarted'; id: string }
-  | { type: 'caseFinished'; result: CaseResult }
-  | { type: 'sampling' }
-  | { type: 'sampled'; id: string; hot: Span[] }
-  | { type: 'finished'; summary: RunSummary }
-  | { type: 'failed'; message: string };
+export type { CaseResult, CompileResult, RunEvent };
 
 export type CaseState =
   | { status: 'queued' }

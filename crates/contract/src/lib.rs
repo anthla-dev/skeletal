@@ -36,6 +36,7 @@ pub fn typescript() -> String {
     let mut contract = Contract::new();
 
     contract.constant("LIMITS", &common::limits::LIMITS);
+    contract.constant("WAITS_MS", &common::limits::WAITS_MS);
     contract.constant("REPOSITORY", &common::REPOSITORY);
     contract.constant("SOURCE", &common::files::SOURCE);
     contract.constant("CHECKER", &common::files::CHECKER);
@@ -53,10 +54,7 @@ pub fn typescript() -> String {
     contract.constant("EXPLORER_HOST", &explorer::HOST);
     contract.constant("CODEFORCES_GCC", &on_codeforces);
 
-    let clangd_flags: BTreeMap<_, _> =
-        source::Standard::ALL.map(|standard| (standard.name(), toolchain::clangd(standard))).into();
     contract.constant("CLANGD_FOLDER", &toolchain::CLANGD_FOLDER);
-    contract.constant("CLANGD_FLAGS", &clangd_flags);
 
     let checkers = judge::Checker::ALL.map(|checker| json!({ "id": checker, "label": checker.label() }));
     contract.constant("CHECKERS", &checkers);
@@ -66,48 +64,34 @@ pub fn typescript() -> String {
 
     contract.constant("IMPORT_HASH", &statement::LINK_START);
 
-    contract.constant("PIPE_BYTES", &pipe::PIPE_BYTES);
-    contract.constant("TRANSCRIPT_BYTES", &pipe::TRANSCRIPT_BYTES);
     contract.constant("TURN_BYTES", &pipe::TURN_BYTES);
 
     contract.shared::<source::Standard>();
-    contract.shared::<explorer::Code>();
-
-    contract.part::<toolchain::Program>();
-    contract.shared::<toolchain::Order>();
 
     contract.shared::<judge::Checker>();
     contract.shared::<judge::Settings>();
-    contract.part::<judge::Comparison>();
     contract.part::<judge::DiffRow>();
     contract.shared::<judge::DiffWindow>();
     contract.shared::<judge::Verdict>();
-    contract.part::<judge::TrapKind>();
-    contract.part::<judge::Trap>();
-    contract.shared::<judge::Rules>();
-    contract.shared::<judge::Ran>();
-    contract.shared::<judge::Outcome>();
-    contract.shared::<judge::Case>();
-    contract.shared::<judge::Opinion>();
 
-    contract.shared::<locate::Place>();
-    contract.shared::<locate::Span>();
-    contract.part::<locate::Sampling>();
+    contract.shared::<locate::Place<String>>();
+    contract.shared::<locate::Span<String>>();
 
     contract.shared::<pipe::Side>();
     contract.shared::<pipe::Turn>();
     contract.shared::<pipe::Transcript>();
 
-    contract.shared::<sandbox::Job>();
-    contract.part::<sandbox::Report>();
-    contract.shared::<sandbox::Said>();
-
-    contract.shared::<source::Facts>();
     contract.part::<source::ScopeKind>();
     contract.shared::<source::Scope>();
     contract.part::<source::Severity>();
-    contract.shared::<source::Message>();
-    contract.shared::<source::Log>();
+    contract.shared::<source::Diagnostic>();
+
+    contract.shared::<services::CompileResult>();
+    contract.shared::<services::CaseResult>();
+    contract.shared::<services::RunSummary>();
+    contract.shared::<services::RunEvent>();
+    contract.shared::<services::Intelligence>();
+    contract.shared::<services::HelpEvent>();
 
     contract.part::<statement::Sample>();
     contract.shared::<statement::Statement>();

@@ -20,9 +20,10 @@ function writeIncluded() {
 }
 
 self.onmessage = ({ data }) => {
-  if (data.message) inbox.push(data.message);
+  const { files, message } = JSON.parse(data.text);
+  if (message) inbox.push(message);
   else {
-    wanted = data.files;
+    wanted = files;
     writeIncluded();
   }
 };
@@ -57,7 +58,7 @@ async function start() {
     print: () => {},
     printErr: () => {},
     preRun: [({ FS }) => {
-      FS.init(() => null, frameReader((message) => self.postMessage({ message })), () => {});
+      FS.init(() => null, frameReader((text) => self.postMessage({ text })), () => {});
       writeAll(FS, headers.flat());
       FS.mkdirTree(CLANGD_FOLDER);
       disk = FS;
@@ -67,4 +68,4 @@ async function start() {
   URL.revokeObjectURL(wasmUrl);
 }
 
-start().catch((error) => self.postMessage({ failed: String(error?.message ?? error) }));
+start().catch((error) => self.postMessage({ text: JSON.stringify({ failed: String(error?.message ?? error) }) }));

@@ -7,6 +7,6 @@ let obey;
 Error.stackTraceLimit = TRACED_CALLS;
 
 self.onmessage = ({ data }) => {
-  if (data instanceof WebAssembly.Module) obey = startRunner(data, (message, transfer) => self.postMessage(message, transfer));
-  else obey(data).catch(reportError);
+  if (obey) obey(data).catch(reportError);
+  else obey = startRunner(data.module, (message, transfer) => self.postMessage(message, transfer));
 };

@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-typescript = ["dep:ts-rs", "explorer/typescript"]
+typescript = ["dep:ts-rs"]
 
 [dependencies]
 common.workspace = true

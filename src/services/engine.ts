@@ -1,8 +1,7 @@
-import { fetchOnceThere } from '../core/once-there.js';
-import ENGINE from '../engine/engine.wasm?url';
-import { startEngine } from '../engine/start';
-import { pause } from './control';
+import { initSync } from '../engine/page.js';
+import PAGE from '../engine/page.wasm?url';
+import { load } from './workers.js';
 
 export async function loadEngine() {
-  startEngine(await WebAssembly.compileStreaming(fetchOnceThere(fetch, ENGINE, pause)));
+  initSync({ module: await load(PAGE) });
 }

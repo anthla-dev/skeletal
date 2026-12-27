@@ -4,7 +4,7 @@ mod answer;
 mod request;
 
 pub use answer::{Answer, signal};
-pub use request::{Build, Code, SourceFile, quoted};
+pub use request::{Build, SourceFile, judge_request, quoted};
 
 use std::fmt::Write;
 

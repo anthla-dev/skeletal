@@ -3,22 +3,17 @@
 mod command;
 mod editor;
 mod keys;
-mod mailbox;
 mod output;
 mod plan;
 mod session;
 mod style;
 
-use std::cell::RefCell;
-use std::convert::Infallible;
-use std::pin::Pin;
 use std::rc::Rc;
-use std::task::{Context, Waker};
 
+use browser::{Inbox, Task};
 use explorer::Reply;
 
-use keys::Keys;
-use mailbox::{Event, Mailbox};
+use keys::{Key, Keys};
 use session::Session;
 
 pub const DEFAULT_COMMAND: &str = "g++ -std=c++20 -O2
@@ -31,7 +26,6 @@ pub trait Host {
     fn write(&self, text: &str);
     fn clear_screen(&self);
     fn columns(&self) -> usize;
-    fn now_ms(&self) -> f64;
     fn source(&self) -> String;
     fn file(&self, name: &str) -> Option<String>;
     fn file_names(&self) -> Vec<String>;
@@ -42,66 +36,55 @@ pub trait Host {
     fn remove_file(&self, name: &str);
     fn open_file(&self, name: &str);
     fn compile_command(&self) -> String;
-    fn ask(&self, question: u32, compiler: &str, body: &str);
-    fn cancel(&self, question: u32);
+    fn ask(&self, compiler: &str, body: &str) -> impl Future<Output = Reply> + use<Self>;
 }
 
-type Task = Pin<Box<dyn Future<Output = Infallible>>>;
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Event {
+    Key(Key),
+    CompileCommand,
+    TestCommand,
+    Clear,
+    Stop,
+    NewProblem,
+}
 
+#[derive(Debug)]
 pub struct Shell {
-    mailbox: Rc<Mailbox>,
-    task: RefCell<Option<Task>>,
+    events: Rc<Inbox<Event>>,
+    _session: Task,
 }
 
 impl Shell {
     pub fn start(host: impl Host + 'static, modifier_key: String) -> Self {
-        let mailbox = Rc::new(Mailbox::default());
-        let session = Session::new(host, Rc::clone(&mailbox), modifier_key);
-        let shell = Self { mailbox, task: RefCell::new(Some(Box::pin(session.run()))) };
-        shell.go_on();
-        shell
+        let events = Rc::default();
+        let session = Session::new(host, Rc::clone(&events), modifier_key);
+        Self { events, _session: Task::start(session.run()) }
     }
 
     pub fn receive(&self, data: &str) {
-        self.mailbox.put(Keys(data).map(Event::Key));
-        self.go_on();
+        for key in Keys(data) {
+            self.events.put(Event::Key(key));
+        }
     }
 
     pub fn type_compile_command(&self) {
-        self.tell(Event::CompileCommand);
+        self.events.put(Event::CompileCommand);
     }
 
     pub fn type_test_command(&self) {
-        self.tell(Event::TestCommand);
+        self.events.put(Event::TestCommand);
     }
 
     pub fn clear(&self) {
-        self.tell(Event::Clear);
+        self.events.put(Event::Clear);
     }
 
     pub fn stop(&self) {
-        self.tell(Event::Stop);
+        self.events.put(Event::Stop);
     }
 
     pub fn new_problem(&self) {
-        self.tell(Event::NewProblem);
-    }
-
-    pub fn answer(&self, question: u32, reply: Reply) {
-        self.tell(Event::Reply(question, reply));
-    }
-
-    fn tell(&self, event: Event) {
-        self.mailbox.put([event]);
-        self.go_on();
-    }
-
-    fn go_on(&self) {
-        let Some(mut task) = self.task.take() else { return };
-        let mut context = Context::from_waker(Waker::noop());
-        while self.mailbox.has_news() {
-            let _ = task.as_mut().poll(&mut context);
-        }
-        self.task.replace(Some(task));
+        self.events.put(Event::NewProblem);
     }
 }

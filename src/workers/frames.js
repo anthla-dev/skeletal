@@ -2,7 +2,7 @@ const END_OF_HEAD = '\r\n\r\n';
 const LENGTH = /content-length:\s*(\d+)/i;
 const FIRST_BYTES = 4096;
 
-export function frameReader(onMessage) {
+export function frameReader(onText) {
   const decoder = new TextDecoder();
   let buffer = new Uint8Array(FIRST_BYTES);
   let used = 0;
@@ -30,7 +30,7 @@ export function frameReader(onMessage) {
       if (isEndOfHead()) length = Number(LENGTH.exec(take())?.[1] ?? 0);
     } else if (used === length) {
       length = null;
-      onMessage(JSON.parse(take()));
+      onText(take());
     }
   };
 }

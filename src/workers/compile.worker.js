@@ -21,11 +21,13 @@ function once(name, load) {
   return loads.get(name);
 }
 
+const say = (said, memories = []) => self.postMessage({ text: JSON.stringify(said), memories });
+
 const loadBuilder = async () => openBuilder(await compileStreaming(fetchFile(BUILDER)));
 
 async function loadClang() {
   const clang = await unpack(tool(CLANG), compileStreaming, { 'content-type': 'application/wasm' });
-  self.postMessage({ clang });
+  self.postMessage({ module: clang });
   return clang;
 }
 
@@ -43,7 +45,7 @@ function shared(program) {
   return memory;
 }
 
-async function build(id, order, onlyIfKept) {
+async function build(order, onlyIfKept) {
   if (!onlyIfKept) once(CLANG, loadClang).catch(() => {});
   const builder = await once('builder', loadBuilder);
   const { tools, header } = builder.open(order);
@@ -56,19 +58,18 @@ async function build(id, order, onlyIfKept) {
   const headerArrives = header && give(header, { priority: 'low' }).catch(() => {});
   const [clang] = await Promise.all([once(CLANG, loadClang), ...tools.map((name) => give(name))]);
   const isQuick = header !== null && await isThereInTime(header, headerArrives);
-  self.postMessage({ id, isQuick });
-  const { made, ...built } = builder.build(clang);
-  return { ...built, linked: made && shared(made) };
+  say({ isQuick });
+  return builder.build(clang);
 }
 
-async function obey({ id, order, onlyIfKept }) {
+async function obey({ order, onlyIfKept }) {
   const start = performance.now();
-  const failed = (error) => ({ ok: false, log: '', reason: String(error?.message ?? error), linked: null });
-  const built = await build(id, order, onlyIfKept).catch(failed);
-  self.postMessage({ id, built: { ...built, ms: Math.round(performance.now() - start) } });
+  const failed = (error) => ({ ok: false, log: '', reason: String(error?.message ?? error), made: null });
+  const { made, ...built } = await build(order, onlyIfKept).catch(failed);
+  say({ built: { ...built, ms: Math.round(performance.now() - start) } }, made ? [shared(made)] : []);
 }
 
-self.onmessage = ({ data }) => {
-  if (data instanceof WebAssembly.Module) loads.set(CLANG, Promise.resolve(data));
-  else void obey(data);
+self.onmessage = ({ data: { text, module } }) => {
+  if (module) loads.set(CLANG, Promise.resolve(module));
+  else void obey(JSON.parse(text));
 };

@@ -3,5 +3,5 @@
 mod ending;
 mod run;
 
-pub use ending::{Ending, Thrown};
-pub use run::{Host, Job, Letters, Printed, Report, Run, Said};
+pub use ending::Thrown;
+pub use run::{Host, Job, Letters, Report, Run, Said};
