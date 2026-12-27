@@ -123,7 +123,9 @@ async function interactOnce(control: Control, modules: Interaction<WebAssembly.M
   const log = createTranscript();
   const p = startProgram({ args: [], files: {}, ...job, module: modules.program, stdin: toProgram, stdout: toInteractor, transcript: { log, side: 'program' } }, killAfterMs);
   const i = startProgram({ ...job, args: Object.keys(files), files, module: modules.interactor, stdin: toInteractor, stdout: toProgram, transcript: { log, side: 'interactor' } }, killAfterMs);
+  let saidUntilStopped: Transcript | null = null;
   const stopBoth = (why: Partial<ProgramRun>) => {
+    saidUntilStopped ??= readTranscript(log);
     p.stop(why);
     i.stop(why);
   };
@@ -136,7 +138,7 @@ async function interactOnce(control: Control, modules: Interaction<WebAssembly.M
   clearInterval(poll);
   watched.stop();
   control.abort = null;
-  return { program, interactor, transcript: readTranscript(log) };
+  return { program, interactor, transcript: saidUntilStopped ?? readTranscript(log) };
 }
 
 const noteDeep = (ran: Talk, modules: Interaction<WebAssembly.Module>, programs: Interaction<Executable>): Talk => ({

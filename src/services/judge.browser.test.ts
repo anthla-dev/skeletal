@@ -419,9 +419,9 @@ int main() {
       const [endless] = results(await judge({ ...interactive(loops, cases(['42 10', null])), timeLimitMs: 100 }));
       expect(endless?.verdict).toBe('TLE');
       expect(said(endless)).toEqual(['program ? 1\n', 'interactor >\n']);
-      const [idle] = results(await judge(interactive(guesser("'\\n'", 'ios::sync_with_stdio(false); cin.tie(nullptr);'), cases(['42 10', null]))));
-      expect(idle?.verdict).toBe('ILE');
-      expect(idle?.transcript).toEqual({ turns: [], earlier: 0 });
+      const often = cases(...Array.from({ length: 10 }, (): [string, null] => ['42 10', null]));
+      const idle = results(await judge(interactive(guesser("'\\n'", 'ios::sync_with_stdio(false); cin.tie(nullptr);'), often)));
+      expect(idle.map((r) => [r.verdict, r.transcript])).toEqual(often.map(() => ['ILE', { turns: [], earlier: 0 }]));
     });
 
     it('says a run stopped while the interactor compiles was stopped', async () => {
