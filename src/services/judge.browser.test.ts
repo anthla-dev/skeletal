@@ -1,12 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '../core/limits';
 import type { TestCase } from '../core/problem';
 import type { CaseResult, RunEvent } from '../core/run';
 import { clangArgs } from '../core/toolchain';
 import { compile } from './compiler';
 import { newControl } from './control';
+import { load } from './executable';
 import { startRun } from './judge';
-import { runOnce } from './runner';
+import { run } from './runner';
 
 type Request = Parameters<typeof startRun>[0];
 
@@ -169,16 +170,16 @@ int main() { int kind; std::cin >> kind; for (int i = 0; i < 60000; i++) std::ce
   it('holds a program to 256 KB of standard error, even in one huge write', async () => {
     const source = '#include <cstdio>\n#include <cstring>\nstatic char big[64 << 20];\nint main() { memset(big, 65, sizeof big); fwrite(big, 1, sizeof big, stderr); }\n';
     const { wasm } = await compile(source, clangArgs(256, 'c++23')).result;
-    const module = await WebAssembly.compile(wasm as BufferSource);
+    const program = await load(wasm!);
     const job = { input: new Uint8Array(0), outputLimit: 1024, keepStdout: 1024, expected: null, checker: 'tokens' as const, eps: 1e-6 };
-    const { stderr, exit } = await runOnce(newControl(), module, job, { killAfterMs: 10_000, stopAfterMs: null });
+    const { stderr, exit } = await run(newControl(), program, job, { killAfterMs: 10_000, isMeasured: false });
     expect([exit, stderr.length]).toEqual([0, 256 * 1024]);
   });
 
-  it('skips the rest of the cases once the run is stopped', async () => {
+  it.each([50, 200, 600])('skips the rest of the cases once the run is stopped, %i ms into the first', async (ms) => {
     const source = 'int main() { volatile unsigned long long x = 0; for (;;) x++; }';
     const events = await judge(request(source, cases(['', null], ['', null]), { timeLimitMs: 10_000 }), (event, cancel) => {
-      if (event.type === 'caseStarted') setTimeout(cancel, 300);
+      if (event.type === 'caseStarted') setTimeout(cancel, ms);
     });
     expect(results(events).map((r) => r.verdict)).toEqual(['SKIP', 'SKIP']);
   });
@@ -197,19 +198,44 @@ int main() { int kind; std::cin >> kind; for (int i = 0; i < 60000; i++) std::ce
     expect(summary(events)).toMatchObject({ summary: { verdict: 'SKIP', passed: 0, total: 2, firstFailed: null } });
   });
 
-  it('times the same algorithm the same whether its loops sit in main or in a helper, on every case', { retry: 2 }, async () => {
+  it('times loops in main like loops in a helper, also after small cases and in a second run', { retry: 2 }, async () => {
+    const notRunBefore = Math.floor(Math.random() * 2 ** 31);
     const floyd = (helper: boolean) => `#include <bits/stdc++.h>
 int d[605][605];
 ${helper ? '__attribute__((noinline)) void relax(int n, int k) { for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) d[i][j] = std::min(d[i][j], d[i][k] + d[k][j]); }' : ''}
-int main() { int n; std::cin >> n; unsigned s = 1;
+int main() { int n; std::cin >> n; unsigned s = ${notRunBefore};
   for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) { s = s * 1103515245u + 12345u; d[i][j] = i == j ? 0 : (int)((s >> 8) % 1000) + 1; }
   for (int k = 0; k < n; k++) ${helper ? 'relax(n, k);' : 'for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) d[i][j] = std::min(d[i][j], d[i][k] + d[k][j]);'}
   long long sum = 0; for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) sum += d[i][j]; std::cout << sum << '\\n'; }`;
-    const three = cases(['600', null], ['600', null], ['600', null]);
-    const inMain = results(await judge(request(floyd(false), three))).map((r) => r.timeMs ?? Number.NaN);
-    const inHelper = results(await judge(request(floyd(true), three))).map((r) => r.timeMs ?? Number.NaN);
+    const times = async (source: string) => {
+      await judge(request(source, cases(['2', null])));
+      const again = await judge(request(source, cases(['2', null], ['600', null], ['600', null])));
+      return results(again).slice(1).map((r) => r.timeMs ?? Number.NaN);
+    };
+    const inMain = await times(floyd(false));
+    const inHelper = await times(floyd(true));
     const all = [...inMain, ...inHelper];
     expect(Math.max(...all) / Math.min(...all), `times in ms: main ${inMain.join(', ')}; helper ${inHelper.join(', ')}`).toBeLessThan(1.6);
+  });
+
+  it.each([
+    ['1 2', 2],
+    ['30 30', 3],
+    ['30 90', 4],
+    ['300 300', 3],
+    ['30 300', 4],
+    ['300 30', 3],
+  ])('runs a case again only if it takes much longer than the ones before: %s ms', { retry: 2 }, async (times, runs) => {
+    const source = `#include <bits/stdc++.h>
+int main() { auto end = std::chrono::steady_clock::now(); int ms; std::cin >> ms; end += std::chrono::milliseconds(ms);
+  while (std::chrono::steady_clock::now() < end) {} std::cout << ${Math.random()}; }`;
+    await compile(source, clangArgs(256, 'c++23')).result;
+    const workers = vi.spyOn(globalThis, 'Worker');
+    const all = results(await judge(request(source, cases(...times.split(' ').map((ms): [string, null] => [ms, null])))));
+    const started = workers.mock.calls.filter(([url]) => String(url).includes('run.worker')).length;
+    workers.mockRestore();
+    expect(all.map((r) => r.verdict)).toEqual(['RAN', 'RAN']);
+    expect(started).toBe(runs);
   });
 
   it('reads and writes a million numbers about as fast as native code', async () => {
