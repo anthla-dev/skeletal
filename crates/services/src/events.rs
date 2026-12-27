@@ -1,12 +1,10 @@
 use judge::{Outcome, Verdict};
 use locate::{Place, Span};
 use pipe::Transcript;
-use serde::Serialize;
+use problem::CaseId;
 use source::Diagnostic;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CompileResult {
     pub ok: bool,
     pub cached: bool,
@@ -16,40 +14,33 @@ pub struct CompileResult {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CaseResult {
-    pub id: String,
-    #[serde(flatten)]
+    pub id: CaseId,
     pub outcome: Outcome,
-    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
     pub transcript: Option<Transcript>,
-    #[cfg_attr(feature = "typescript", ts(as = "Option<_>", optional))]
     pub crash: Vec<Place<String>>,
-    #[cfg_attr(feature = "typescript", ts(as = "Option<_>", optional))]
     pub hot: Vec<Span<String>>,
 }
 
 impl CaseResult {
-    pub(crate) fn of(id: String, outcome: Outcome) -> Self {
+    pub(crate) fn of(id: CaseId, outcome: Outcome) -> Self {
         Self { id, outcome, transcript: None, crash: Vec::new(), hot: Vec::new() }
     }
 
-    pub(crate) fn skipped(id: String, why: impl Into<String>) -> Self {
+    pub(crate) fn skipped(id: CaseId, why: impl Into<String>) -> Self {
         Self::of(id, Outcome::only(Verdict::Skipped, why))
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RunSummary {
     pub verdict: Verdict,
     pub passed: usize,
     pub total: usize,
     pub max_time_ms: f64,
     pub max_memory_kb: f64,
-    pub first_failed: Option<String>,
+    pub first_failed: Option<CaseId>,
 }
 
 impl RunSummary {
@@ -64,7 +55,7 @@ impl RunSummary {
             total: results.len(),
             max_time_ms: most(|outcome| outcome.time_ms),
             max_memory_kb: most(|outcome| outcome.memory_kb),
-            first_failed: results.iter().find(|result| result.outcome.verdict.is_failure()).map(|r| r.id.clone()),
+            first_failed: results.iter().find(|result| result.outcome.verdict.is_failure()).map(|result| result.id),
         }
     }
 
@@ -73,15 +64,13 @@ impl RunSummary {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub enum RunEvent {
     Compiled { result: CompileResult },
-    CaseStarted { id: String },
+    CaseStarted { id: CaseId },
     CaseFinished { result: Box<CaseResult> },
     Sampling,
-    Sampled { id: String, hot: Vec<Span<String>> },
+    Sampled { id: CaseId, hot: Vec<Span<String>> },
     Finished { summary: RunSummary },
     Failed { message: String },
 }

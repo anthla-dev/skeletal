@@ -5,9 +5,10 @@ use browser::stand_in::{Count, advance, change, count, script, settle};
 use browser::{Kind, Module, sleep};
 use judge::{End, Trap, TrapKind, Verdict};
 use sandbox::Said;
-use services::{Problem, Services};
+use services::Services;
+use stage::{Act, programs, quick_compiler, runner, say, take};
 
-use crate::stage::{Act, cases, judge, problem, programs, quick_compiler, runner, say, take};
+use crate::setup::{cases, judge, problem, with_time_limit};
 
 fn overflow() -> Act {
     Act::ends(End::Trapped(Trap { kind: TrapKind::BrowserStack, message: "too deep".into() }))
@@ -80,7 +81,7 @@ fn a_worker_gives_back_the_memory_of_its_programs_when_no_other_follows() {
 fn a_program_that_does_not_end_is_stopped_after_its_time() {
     quick_compiler();
     programs(|_| Act::takes(1e9));
-    let own = Problem { time_limit_ms: 200.0, ..problem("a") };
+    let own = with_time_limit(problem("a"), 200);
     let result = judge(&Services::default(), own, cases(&[("", "")])).results().remove(0);
     assert_eq!((result.outcome.verdict, result.outcome.time_ms), (Verdict::TimeLimit, Some(1100.0)));
 }

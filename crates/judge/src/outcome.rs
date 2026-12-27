@@ -7,12 +7,10 @@ use crate::diff::DiffWindow;
 use crate::verdict::{Judged, Rules, Run, Verdict, decide};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(optional_fields))]
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
     pub verdict: Verdict,
     pub reason: String,
-    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
     pub check_message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_ms: Option<f64>,
@@ -28,7 +26,6 @@ pub struct Outcome {
     pub stderr: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stderr_truncated: Option<bool>,
-    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
     pub diff: Option<DiffWindow>,
 }
 

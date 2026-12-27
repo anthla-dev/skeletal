@@ -1,0 +1,23 @@
+[package]
+name = "problem"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+browser.workspace = true
+bytecount = "0.6.9"
+common.workspace = true
+judge.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+source.workspace = true
+statement.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

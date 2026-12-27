@@ -5,13 +5,14 @@ use browser::{Bytes, Letter, News, Text, now_ms, shares_memory, spawn, unless};
 use common::files::{CHECKER, INTERACTOR, SOURCE};
 use common::limits::{LIMITS, kill_after_ms};
 use common::text::first_units;
-use judge::{Checker, Outcome, Rules, Verdict, judge_run, judge_too_big};
+use judge::{Checker, Outcome, Rules, Settings, Verdict, judge_run, judge_too_big};
 use locate::{Place, Sampling, Span};
+use problem::{Problem, TestCase};
 use source::read_log;
 
+use crate::Services;
 use crate::events::{CaseResult, CompileResult, RunEvent, RunSummary};
 use crate::runs::{Errand, Program, READ_STDOUT, Ran, Speaker, Talk};
-use crate::{Problem, Services, TestCase};
 
 const SHOWN_LOG: usize = 256 * 1024;
 const MOST_SAMPLING_MS: f64 = 3000.0;
@@ -44,15 +45,15 @@ fn program_errand(problem: &Problem, input: Letter) -> Errand {
         input,
         expected: None,
         keep_stdout: READ_STDOUT,
-        checker: problem.checker,
-        eps: problem.eps,
+        checker: problem.settings.checker,
+        eps: problem.settings.eps,
         sources: problem.sources(),
     }
 }
 
 fn case_errand(problem: &Problem, test: &TestCase) -> Errand {
     let errand = program_errand(problem, Letter::Text(test.input.as_file()));
-    if problem.checker == Checker::Custom {
+    if problem.settings.checker == Checker::Custom {
         Errand { keep_stdout: LIMITS.output_bytes, ..errand }
     } else {
         Errand { expected: test.expected.clone().map(Letter::Text), ..errand }
@@ -82,7 +83,7 @@ impl Services {
     }
 
     async fn compile_helpers(&self, problem: &Problem) -> Result<Helpers, String> {
-        match problem.checker {
+        match problem.settings.checker {
             Checker::Custom => {
                 let what = "a problem with many right answers";
                 let checker = self.compile_helper(problem, CHECKER, what, LIMITS.max_memory_mb.into()).await?;
@@ -91,7 +92,8 @@ impl Services {
             Checker::Interactive if !shares_memory() => Err(NO_SHARED_MEMORY.into()),
             Checker::Interactive => {
                 let what = "an interactive problem";
-                let interactor = self.compile_helper(problem, INTERACTOR, what, problem.memory_limit_mb).await?;
+                let interactor =
+                    self.compile_helper(problem, INTERACTOR, what, problem.settings.memory_limit_mb.into()).await?;
                 Ok(Helpers { checker: None, interactor: Some(interactor) })
             }
             _ => Ok(Helpers::default()),
@@ -110,11 +112,12 @@ impl Services {
     }
 
     async fn judge_case(&self, problem: &Problem, program: &Program, helpers: &Helpers, test: &TestCase) -> CaseResult {
-        let kill_after_ms = kill_after_ms(problem.time_limit_ms);
+        let Settings { time_limit_ms, memory_limit_mb, checker, .. } = problem.settings;
+        let kill_after_ms = kill_after_ms(time_limit_ms.into());
         let rules = Rules {
-            time_limit_ms: problem.time_limit_ms,
-            memory_limit_mb: problem.memory_limit_mb,
-            checker: problem.checker,
+            time_limit_ms: time_limit_ms.into(),
+            memory_limit_mb: memory_limit_mb.into(),
+            checker,
             has_expected: test.expected.is_some(),
         };
         let (ran, mut helper, transcript) = if let Some(interactor) = &helpers.interactor {
@@ -138,7 +141,7 @@ impl Services {
         let outcome = outcome.unwrap_or_else(|| Outcome::only(Verdict::JudgeError, "the checker did not decide"));
         let diff = ran.diff.clone().filter(|_| outcome.verdict == Verdict::WrongAnswer);
         let crash = crash_of(outcome.verdict, ran, helper);
-        CaseResult { transcript, crash, ..CaseResult::of(test.id.clone(), Outcome { diff, ..outcome }) }
+        CaseResult { transcript, crash, ..CaseResult::of(test.id, Outcome { diff, ..outcome }) }
     }
 
     async fn hot_lines(
@@ -148,7 +151,7 @@ impl Services {
         test: &TestCase,
         verdict: Verdict,
     ) -> Vec<Span<String>> {
-        let for_ms = MOST_SAMPLING_MS.min(2.0 * problem.time_limit_ms);
+        let for_ms = MOST_SAMPLING_MS.min(2.0 * f64::from(problem.settings.time_limit_ms));
         let from_ms = if verdict == Verdict::TimeLimit { for_ms / 2.0 } else { 0.0 };
         let sampled = program.sampled(Sampling { from_ms, for_ms });
         let errand = Errand { expected: None, ..case_errand(problem, test) };
@@ -158,7 +161,7 @@ impl Services {
 
 struct Judging {
     services: Services,
-    problem: Problem,
+    problem: Rc<Problem>,
     tests: Vec<TestCase>,
     results: RefCell<Vec<CaseResult>>,
     tell: Box<dyn Fn(RunEvent)>,
@@ -182,17 +185,17 @@ impl Judging {
     fn cancel(&self) {
         let judged = self.results.borrow().len();
         for test in self.tests.iter().skip(judged) {
-            self.record(CaseResult::skipped(test.id.clone(), CANCELLED));
+            self.record(CaseResult::skipped(test.id, CANCELLED));
         }
         self.finish();
     }
 
     async fn compile(&self) -> Option<Rc<Program>> {
-        let Problem { memory_limit_mb, .. } = self.problem;
+        let memory_limit_mb = self.problem.settings.memory_limit_mb.into();
         self.services.runs.prepare();
         let compiled = self.services.compiler.compile(SOURCE, self.problem.code(), memory_limit_mb).await;
         let output = first_units(&compiled.log, SHOWN_LOG);
-        let log = read_log(output, |name| self.problem.files.contains_key(name));
+        let log = read_log(output, |name| self.problem.files.has(name));
         let too_big = log.memory_needed.filter(|_| !compiled.ok).map(|needed| judge_too_big(needed, memory_limit_mb));
         self.tell(RunEvent::Compiled {
             result: CompileResult {
@@ -205,9 +208,9 @@ impl Judging {
             },
         });
         if let Some(outcome) = too_big {
-            for TestCase { id, .. } in &self.tests {
-                self.tell(RunEvent::CaseStarted { id: id.clone() });
-                self.record(CaseResult::of(id.clone(), outcome.clone()));
+            for &TestCase { id, .. } in &self.tests {
+                self.tell(RunEvent::CaseStarted { id });
+                self.record(CaseResult::of(id, outcome.clone()));
             }
             self.finish();
         } else if compiled.program.is_none() {
@@ -229,14 +232,14 @@ impl Judging {
         let started_at = now_ms();
         let mut looks_for_hot_lines = helpers.interactor.is_none();
         for test in tests {
-            let id = || test.id.clone();
+            let id = test.id;
             if now_ms() - started_at > LIMITS.run_budget_ms.into() {
                 let minutes = LIMITS.run_budget_ms / MS_IN_A_MINUTE;
                 let why = format!("not run: a run stops starting new cases after {minutes} minutes");
-                self.record(CaseResult::skipped(id(), why));
+                self.record(CaseResult::skipped(id, why));
                 continue;
             }
-            self.tell(RunEvent::CaseStarted { id: id() });
+            self.tell(RunEvent::CaseStarted { id });
             let result = services.judge_case(problem, &program, &helpers, test).await;
             let verdict = result.outcome.verdict;
             self.record(result);
@@ -244,7 +247,7 @@ impl Judging {
                 looks_for_hot_lines = false;
                 self.tell(RunEvent::Sampling);
                 let hot = services.hot_lines(problem, &program, test, verdict).await;
-                self.tell(RunEvent::Sampled { id: id(), hot });
+                self.tell(RunEvent::Sampled { id, hot });
             }
         }
         self.finish();
@@ -262,17 +265,21 @@ impl Cancel {
 }
 
 impl Services {
-    pub fn start_run(&self, problem: Problem, tests: Vec<TestCase>, tell: impl Fn(RunEvent) + 'static) -> Cancel {
-        let within = |value: f64, least: u32, most: u32| value.clamp(least.into(), most.into());
-        let problem = Problem {
-            time_limit_ms: within(problem.time_limit_ms, LIMITS.min_time_ms, LIMITS.max_time_ms),
-            memory_limit_mb: within(problem.memory_limit_mb, LIMITS.min_memory_mb, LIMITS.max_memory_mb),
-            ..problem
-        };
+    pub fn start_run(
+        &self,
+        problem: impl Into<Rc<Problem>>,
+        tests: Vec<TestCase>,
+        tell: impl Fn(RunEvent) + 'static,
+    ) -> Cancel {
         let given = |test: TestCase| TestCase { expected: test.expected.filter(|text| !text.is_blank()), ..test };
         let tests = tests.into_iter().map(given).collect();
-        let judging =
-            Judging { services: self.clone(), problem, tests, results: RefCell::default(), tell: Box::new(tell) };
+        let judging = Judging {
+            services: self.clone(),
+            problem: problem.into(),
+            tests,
+            results: RefCell::default(),
+            tell: Box::new(tell),
+        };
         let cancel = Cancel::default();
         let cancelled = Rc::clone(&cancel.0);
         spawn(async move {

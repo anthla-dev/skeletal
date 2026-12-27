@@ -1,4 +1,4 @@
-import { CLANGD_FOLDER } from '../engine/contract';
+import { CLANGD_FOLDER } from '../engine/constants.js';
 import { CLANGD_FILES, importFile, tool, unpackBytes } from './assets.js';
 import { unbundle } from './bundle.js';
 import { frameReader } from './frames.js';

@@ -29,6 +29,9 @@ pub fn first_units(text: &str, most: usize) -> &str {
     if text.len() <= most {
         return text;
     }
+    if let Some(start) = text.get(..most).filter(|start| start.is_ascii()) {
+        return start;
+    }
     let mut used = 0;
     let end = text.char_indices().find(|&(_, c)| {
         used += c.len_utf16();

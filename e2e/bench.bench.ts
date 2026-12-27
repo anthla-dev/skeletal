@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { CORPUS } from '../bench/corpus';
-import { LIMITS } from '../src/core/limits';
+import { LIMITS } from '../src/engine/constants.js';
 import { caseTimes, openProblem, runAll } from './support';
 
 const RUNS = 3;

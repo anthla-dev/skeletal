@@ -31,6 +31,7 @@ use crate::tools::Sources;
 const USAGE: &str = "cargo site engine   builds the engine, which the tests in Node need
 cargo site docs     writes the documentation page
 cargo site prepare  makes every file that the site needs next to its own code
+cargo site probe    builds what the tests in a browser call
 cargo site finish   adds to dist/ what depends on everything in it
 cargo site retire   does the same, but switches offline use off in every browser";
 
@@ -48,6 +49,7 @@ fn run(command: Option<&str>) -> Result<()> {
             sources.document()?;
             sources.prepare()
         }
+        Some("probe") => engine::build_probe(),
         Some("finish") => offline::finish(Path::new("dist"), Offline::Works),
         Some("retire") => offline::finish(Path::new("dist"), Offline::Retired),
         _ => Err(USAGE.into()),

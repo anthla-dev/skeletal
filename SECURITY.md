@@ -46,7 +46,7 @@ Not covered, and worth knowing:
 
 ## Audit of December 2026
 
-The audit covered every path that reads text the user, a saved file or a running program controls. It added fuzz tests (`src/core/fuzz.test.ts`, and now in most of `crates/` too) and browser stress tests. These were found and fixed:
+The audit covered every path that reads text the user, a saved file or a running program controls. It added fuzz tests (now in most of `crates/`) and browser stress tests. These were found and fixed:
 
 1. **A file named `constructor` or `toString` broke the page for good.** File lookups used `name in files`, which also finds names every object inherits. `code constructor` opened a tab whose content was a function, and the page went blank. The open tab was remembered, so it stayed blank after a reload. Lookups now check the file's own name only.
 2. **A file named `__proto__` was silently lost.** Assigning that name changes an object's prototype instead of adding a key. The name is now refused.

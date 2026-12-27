@@ -1,8 +1,5 @@
-import type { Standard } from '../src/core/problem';
-import type { Verdict } from '../src/engine/contract';
-
 interface Difference {
-  verdict: Verdict;
+  verdict: string;
   why: string;
 }
 
@@ -13,7 +10,7 @@ interface Case {
 
 interface Program {
   name: string;
-  std: Standard;
+  std: string;
   cases: Case[];
 }
 
@@ -21,7 +18,7 @@ const plain = (name: string, ...inputs: string[]): Program => ({ name, std: 'c++
 
 const older = (program: Program): Program => ({ ...program, std: 'c++20' });
 
-const differs = (name: string, verdict: Verdict, why: string): Program => ({ name, std: 'c++23', cases: [{ input: '', differs: { verdict, why } }] });
+const differs = (name: string, verdict: string, why: string): Program => ({ name, std: 'c++23', cases: [{ input: '', differs: { verdict, why } }] });
 
 export const CORPUS: Program[] = [
   plain('streams', '3\n1 -2 3000000000\nword  and the rest \n\n1.5a 2b 1e3c', '0\nx\nlast line\n7;'),

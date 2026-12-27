@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 
+use common::files::TOOLS_CACHE;
+use common::limits::{LIMITS, WAITS_MS};
 use serde_json::json;
-use toolchain::CLANG;
+use toolchain::{CLANG, CLANGD_FOLDER};
 
 use crate::clang::Clang;
 use crate::files::{self, Result, WORK};
@@ -32,15 +34,17 @@ impl Sources {
     }
 
     pub(crate) fn describe(&self) -> Result<()> {
-        let made = json!({
-            "define": {
-                "__CLANG_VERSION__": self.clang.version(),
-                "__CLANGD_VERSION__": self.clangd.version,
-                "__TOOLS__": files_by_name(&self.tools()?),
-            },
-            "headers": site_headers::read()?,
-        });
-        files::write_if_new(&Path::new(WORK).join("made.json"), made.to_string().as_bytes())
+        engine::share(&[
+            ("CLANG_VERSION", json!(self.clang.version())),
+            ("CLANGD_FOLDER", json!(CLANGD_FOLDER)),
+            ("CLANGD_VERSION", json!(self.clangd.version)),
+            ("LIMITS", json!(LIMITS)),
+            ("TOOLS", json!(files_by_name(&self.tools()?))),
+            ("TOOLS_CACHE", json!(TOOLS_CACHE)),
+            ("WAITS_MS", json!(WAITS_MS)),
+        ])?;
+        let headers = json!(site_headers::read()?);
+        files::write_if_new(&Path::new(WORK).join("headers.json"), headers.to_string().as_bytes())
     }
 
     pub(crate) fn document(&self) -> Result<()> {

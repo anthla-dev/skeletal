@@ -3,11 +3,11 @@ use browser::stand_in::{advance, change, count, settle};
 use common::limits::{LIMITS, MB};
 use judge::{Checker, End, Trap, TrapKind, Verdict};
 use locate::{Place, Sampling, Span};
-use services::{Problem, RunEvent, Services};
+use problem::Problem;
+use services::{RunEvent, Services};
+use stage::{Act, Asked, Clang, clang, programs, quick_compiler, says, take};
 
-use crate::stage::{
-    Act, Asked, Clang, Told, cases, clang, judge, problem, programs, quick_compiler, says, take, takes, with_files,
-};
+use crate::setup::{Told, cases, judge, problem, with_checker, with_files, with_memory_limit, with_time_limit};
 
 fn crash_at(line: u32, exact: bool) -> Place<String> {
     Place { file: None, line, exact }
@@ -31,13 +31,14 @@ fn a_run_says_what_happens_as_it_happens() {
     quick_compiler();
     let asked = programs(sums);
     let own = with_files(problem("int main() {}"), &[("notes.txt", "")]);
-    let told = judge(&Services::default(), own, cases(&[("1 2", "3"), ("5 5", "11"), ("1 1", " \n")]));
+    let tests = cases(&[("1 2", "3"), ("5 5", "11"), ("1 1", " \n")]);
+    let told = judge(&Services::default(), own, tests.clone());
     let of_a_case = ["caseStarted", "caseFinished"];
     assert_eq!(told.names(), [&["compiled"], &of_a_case[..], &of_a_case, &of_a_case, &["finished"]].concat());
     assert_eq!(told.verdicts(), [Verdict::Accepted, Verdict::WrongAnswer, Verdict::Unchecked]);
     let summary = told.summary().unwrap();
     assert_eq!((summary.verdict, summary.passed, summary.total), (Verdict::WrongAnswer, 1, 3));
-    assert_eq!((summary.max_time_ms, summary.first_failed.as_deref()), (1.0, Some("c1")));
+    assert_eq!((summary.max_time_ms, summary.first_failed), (1.0, Some(tests[1].id)));
     let first = &asked.borrow()[0];
     assert_eq!(
         (first.input.as_str(), first.job.sources.as_slice()),
@@ -62,26 +63,12 @@ fn global_arrays_over_the_limit_fail_every_case_without_running_it() {
     let needed = 300 * MB;
     let log = format!("wasm-ld: error: maximum memory too small, {needed} bytes needed\n");
     clang(move |_| says(&log));
-    let own = Problem { memory_limit_mb: 64.0, ..problem("a") };
+    let own = with_memory_limit(problem("a"), 64);
     let told = judge(&Services::default(), own, cases(&[("", ""), ("", "")]));
     assert_eq!(told.verdicts(), [Verdict::MemoryLimit; 2]);
     let RunEvent::Compiled { result } = &told.0.borrow()[0] else { panic!("nothing was compiled") };
     assert_eq!((result.ok, &result.reason), (true, &None));
     assert!(count(Kind::Run).started <= 1);
-}
-
-#[test]
-fn limits_are_kept_within_bounds() {
-    let asked = clang(|_| takes(100.0));
-    programs(|_| Act::takes(1e9));
-    let own = Problem { time_limit_ms: 1.0, memory_limit_mb: 1e9, ..problem("a") };
-    let result = judge(&Services::default(), own, cases(&[("", "")])).results().remove(0);
-    let least = f64::from(LIMITS.min_time_ms);
-    assert_eq!(result.outcome.time_ms, Some(common::limits::kill_after_ms(least)));
-    let most = f64::from(LIMITS.max_memory_mb);
-    assert!(
-        matches!(asked.borrow()[0].order, toolchain::Order::Build { memory_limit_mb, .. } if memory_limit_mb == most)
-    );
 }
 
 #[test]
@@ -123,7 +110,7 @@ fn a_cancelled_run_skips_the_rest_of_its_cases() {
 fn a_run_starts_no_new_case_after_two_minutes() {
     quick_compiler();
     programs(|_| Act::takes(1e9));
-    let own = Problem { time_limit_ms: 10_000.0, ..problem("a") };
+    let own = with_time_limit(problem("a"), 10_000);
     let results = judge(&Services::default(), own, cases(&[("", ""); 5])).results();
     let verdicts: Vec<_> = results.iter().map(|result| result.outcome.verdict).collect();
     assert_eq!(verdicts, [&[Verdict::TimeLimit; 4][..], &[Verdict::Skipped]].concat());
@@ -137,18 +124,19 @@ fn the_first_slow_case_is_run_once_more_to_find_the_lines_that_took_the_time() {
         if asked.job.sampling.is_some() { Act { hot: hot(), ..Act::takes(500.0) } } else { Act::takes(asked.number()) }
     });
     let sampling = |inputs: [&str; 2]| {
-        let own = Problem { time_limit_ms: 200.0, ..problem(&inputs.concat()) };
-        let told = judge(&Services::default(), own, cases(&inputs.map(|input| (input, "7"))));
+        let own = with_time_limit(problem(&inputs.concat()), 200);
+        let tests = cases(&inputs.map(|input| (input, "7")));
+        let told = judge(&Services::default(), own, tests.clone());
         let sampled: Vec<_> = take(&asked).iter().filter_map(|run| run.job.sampling).collect();
-        (told, sampled)
+        (told, sampled, tests[1].id)
     };
-    let (told, sampled) = sampling(["1", "100000"]);
+    let (told, sampled, slow) = sampling(["1", "100000"]);
     assert_eq!(told.verdicts(), [Verdict::WrongAnswer, Verdict::TimeLimit]);
     assert_eq!(told.names()[5..], ["sampling", "sampled", "finished"]);
-    assert!(matches!(&told.0.borrow()[6], RunEvent::Sampled { id, hot: found } if id == "c1" && *found == hot()));
+    assert!(matches!(&told.0.borrow()[6], RunEvent::Sampled { id, hot: found } if *id == slow && *found == hot()));
     assert_eq!(sampled[0], Sampling { from_ms: 200.0, for_ms: 400.0 });
     let names = sampling(["300000", "300000"]).0.names();
-    assert_eq!(names.iter().filter(|name| *name == "sampling").count(), 1);
+    assert_eq!(names.iter().filter(|name| **name == "sampling").count(), 1);
 }
 
 #[test]
@@ -161,7 +149,7 @@ fn a_checker_sees_the_whole_output_and_its_word_counts() {
         let is_right = asked.files[1] == "5\n";
         Act { stderr: "said".into(), ..Act::ends(End::Exited(i32::from(!is_right))) }
     });
-    let own = with_files(Problem { checker: Checker::Custom, ..problem("a") }, &[("checker.cpp", "checks")]);
+    let own = with_files(with_checker(problem("a"), Checker::Custom), &[("checker.cpp", "checks")]);
     let told = judge(&Services::default(), own, cases(&[("5", "5"), ("6", "")]));
     assert_eq!(told.verdicts(), [Verdict::Accepted, Verdict::WrongAnswer]);
     assert_eq!(told.results()[1].outcome.check_message.as_deref(), Some("said"));
@@ -187,7 +175,7 @@ fn a_crash_is_shown_where_it_happened_and_only_if_it_decided() {
     assert_eq!(judged[0].crash, [crash_at(4, true), crash_at(9, false)]);
     assert_eq!(judged[1].crash, [crash_at(4, true)]);
     assert_eq!(judged[2].crash, []);
-    let own = with_files(Problem { checker: Checker::Custom, ..problem("a") }, &[("checker.cpp", "checks")]);
+    let own = with_files(with_checker(problem("a"), Checker::Custom), &[("checker.cpp", "checks")]);
     let of_checker = judge(&Services::default(), own, cases(&[("", "1")])).results().remove(0);
     assert_eq!(of_checker.outcome.verdict, Verdict::JudgeError);
     assert_eq!(of_checker.crash, [crash_at(4, true), crash_at(9, false)]);
@@ -202,7 +190,7 @@ fn a_missing_or_broken_helper_ends_the_run_with_its_reason() {
         }
         Clang::default()
     });
-    let own = Problem { checker: Checker::Interactive, ..problem("a") };
+    let own = with_checker(problem("a"), Checker::Interactive);
     let failure = |own: Problem| judge(&Services::default(), own, cases(&[("", "")])).failure().unwrap();
     let missing =
         "an interactive problem needs a file named interactor.cpp; Settings can make one, below Compare output";

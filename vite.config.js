@@ -1,18 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import react from '@vitejs/plugin-react';
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 
-const made = JSON.parse(readFileSync('target/site/made.json', 'utf8'));
+const headers = JSON.parse(readFileSync('target/site/headers.json', 'utf8'));
 
 const SLOW_TEST_MS = 180_000;
 
-const tests = (kind = '') => [`src/**/*${kind}.test.{ts,js}`];
-
-const inNode = { environment: 'node', setupFiles: ['scripts/start-engine.ts'] };
+const inNode = { environment: 'node' };
 const inChromium = {
-  setupFiles: ['scripts/start-engine.browser.ts'],
   testTimeout: SLOW_TEST_MS,
   fileParallelism: false,
   browser: {
@@ -79,34 +75,33 @@ const headersOnEveryAnswer = {
 
 export default defineConfig({
   appType: 'mpa',
-  plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react(), headersOnEveryAnswer],
-  optimizeDeps: { include: ['react', 'react-dom/client'], rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
-  define: Object.fromEntries(Object.entries(made.define).map(([name, value]) => [name, JSON.stringify(value)])),
+  plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, headersOnEveryAnswer],
+  optimizeDeps: { rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
   worker: { format: 'es' },
   server: { port: 5173, headers: isolation },
-  preview: { headers: made.headers },
+  preview: { headers },
   build: { chunkSizeWarningLimit: 8000, rolldownOptions: { input: ['index.html', 'docs.html'] } },
   test: {
     projects: [
       {
         extends: true,
-        test: { name: 'node', ...inNode, include: [...tests(), 'scripts/**/*.test.ts'], exclude: [...tests('.browser'), ...tests('.compile')] },
+        test: { name: 'node', ...inNode, include: ['src/**/*.test.js', 'scripts/**/*.test.ts'], exclude: ['**/*.{browser,compile}.test.js'] },
       },
       {
         extends: true,
-        test: { name: 'compile', ...inNode, include: tests('.compile'), testTimeout: SLOW_TEST_MS, hookTimeout: SLOW_TEST_MS },
+        test: { name: 'compile', ...inNode, include: ['src/**/*.compile.test.js'], testTimeout: SLOW_TEST_MS, hookTimeout: SLOW_TEST_MS },
       },
       {
         extends: true,
-        test: { name: 'browser', include: tests('.browser'), exclude: ['src/services/clangd.browser.test.js', 'src/services/parity.browser.test.js'], ...inChromium },
+        test: { name: 'browser', include: ['src/**/*.browser.test.js', 'tests/*.test.js'], exclude: ['tests/{clangd,parity}.test.js'], ...inChromium },
       },
       {
         extends: true,
-        test: { name: 'clangd', include: ['src/services/clangd.browser.test.js'], ...inChromium },
+        test: { name: 'clangd', include: ['tests/clangd.test.js'], ...inChromium },
       },
       {
         extends: true,
-        test: { name: 'parity', include: ['src/services/parity.browser.test.js'], ...inChromium },
+        test: { name: 'parity', include: ['tests/parity.test.js'], ...inChromium },
       },
     ],
   },

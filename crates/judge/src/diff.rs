@@ -5,7 +5,6 @@ const AROUND: usize = 6;
 const SHOWN: usize = 240;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct DiffRow {
     pub expected_no: Option<usize>,
@@ -17,7 +16,6 @@ pub struct DiffRow {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct DiffWindow {
     pub rows: Vec<DiffRow>,

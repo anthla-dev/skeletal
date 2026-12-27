@@ -1,17 +1,17 @@
 use std::cell::OnceCell;
+use std::rc::Rc;
 
+use problem::Problem;
 use source::Code;
-
-use crate::Problem;
 
 #[derive(Debug)]
 pub(crate) struct Draft {
-    problem: Problem,
+    problem: Rc<Problem>,
     code: OnceCell<Code>,
 }
 
-impl From<Problem> for Draft {
-    fn from(problem: Problem) -> Self {
+impl From<Rc<Problem>> for Draft {
+    fn from(problem: Rc<Problem>) -> Self {
         Self { problem, code: OnceCell::new() }
     }
 }

@@ -4,14 +4,15 @@ import { openProblem, runAll, test, verdicts } from './support';
 
 const SOURCE = '#include <bits/stdc++.h>\nint main() { int a, b; std::cin >> a >> b; std::cout << a + b; }\n';
 
-async function breakFileList(page: Page) {
+async function breakDrawing(page: Page) {
   const mend = await page.evaluateHandle(() => {
-    const working = Number.prototype.toLocaleString;
-    Number.prototype.toLocaleString = () => {
-      throw new Error('forced by a test');
+    const { setAttribute } = Element.prototype;
+    Element.prototype.setAttribute = function (name, value) {
+      if (name === 'aria-selected') throw new Error('forced by a test');
+      setAttribute.call(this, name, value);
     };
     return () => {
-      Number.prototype.toLocaleString = working;
+      Element.prototype.setAttribute = setAttribute;
     };
   });
   await page.getByRole('button', { name: 'Show the left side bar' }).click();
@@ -22,7 +23,7 @@ test('an error while the page draws keeps the work: the code downloads, and tryi
   await openProblem(page, { source: SOURCE, tests: [{ input: '1 2', expected: '3' }, { input: '4 5', expected: '9' }], files: { in1: '7 8' } });
   await runAll(page);
   expect(await verdicts(page)).toEqual(['Accepted', 'Accepted']);
-  const mend = await breakFileList(page);
+  const mend = await breakDrawing(page);
 
   const alert = page.locator('.recovery').getByRole('alert');
   await expect(alert).toContainText('Your code, cases and files are still here');

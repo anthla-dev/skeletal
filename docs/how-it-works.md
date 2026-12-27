@@ -5,31 +5,28 @@ The code has no comments, so this page keeps the reasons behind it.
 ## Layers
 
 ```
-engine ← core ← workers
-engine ← core ← services ← ui
+engine ← shared ← workers
+engine ← shared ← page
 ```
 
 | Folder | What goes there | What it may import |
 | --- | --- | --- |
-| `crates/` | The engine, in Rust: what reads text from outside, builds, changes or runs a program, decides a verdict, or waits for a worker or a server. And `crates/site` and `crates/manual`, which build the site and its documentation | Other crates and `cpp/` |
+| `crates/` | Nearly everything, in Rust: the page and its state, what builds, changes or runs a program, and what decides a verdict. And `crates/site` and `crates/manual`, which build the site and its documentation | Other crates and `cpp/` |
 | `cpp/` | The C++ that becomes a part of the visitor's own program. And the examples of a checker and an interactor | |
-| `src/engine/` | What is made from `crates/`: the modules, their types, and the script between the page and its module | Only `services/workers.js` |
-| `src/core/` | Plain logic on the page's own objects: the problem, the layout, the tabs. It uses no browser API, so the page, the workers and Node all run it. | `engine/` |
-| `src/workers/` | Clang, clangd, and running programs | `engine/` and `core/` |
-| `src/services/` | What the page keeps outside React: stores, and the actions on them. Only this layer starts workers. | `engine/` and `core/` |
-| `src/ui/` | React components. Effects live in `ui/hooks/`, and Monaco and xterm in `ui/widgets/`. | `engine/`, `core/`, `services/` and those libraries |
+| `src/engine/` | What is made from `crates/`: the modules, the script between the page and its module, and the constants that scripts need | Only `page/browser.js` |
+| `src/shared/` | What the page and the workers both need | `engine/` |
+| `src/workers/` | Clang, clangd, and running programs | `engine/` and `shared/` |
+| `src/page/` | What only a script can do for the page: Monaco, xterm.js, starting workers | `engine/`, `shared/` and those libraries |
 
-State lives in small stores (`services/store.ts`). `services/workspace.ts` creates them and holds the actions that change them. Components read a store with `useStore` and keep only view state, such as which dialog is open.
-
-`scripts/architecture.test.ts` checks these rules in every `npm test`. It also allows no import cycles, no unused exports, no comments, no browser storage outside `services/old-saves.ts`, and no snake_case. Each failure says what to do instead.
+`scripts/architecture.test.ts` checks these rules in every `npm test`. It also allows no import cycles, no unused exports, no comments, no browser storage outside `page/old-saves.js`, and no snake_case. Each failure says what to do instead.
 
 ## The engine
 
 `cargo site engine` builds three WebAssembly modules from `crates/`:
 
-- **The page's module** is what the page asks. It reads code, problems and commands, gives the workers their work, and decides the verdicts. It is 552 KB, or 185 KB to download. The page can't open without it, so `index.html` preloads it.
-- **The runner** is what a worker needs to run a program. It is 352 KB, or 117 KB to download, and comes with the first build.
-- **The builder** is what a worker needs to run Clang. It is 197 KB, or 67 KB to download, and comes before the files of the compiler.
+- **The page's module** is the page itself: its state, what it shows, and what happens between a click and an answer. It is 741 KB, or 256 KB to download. The page can't open without it, so `index.html` preloads it.
+- **The runner** is what a worker needs to run a program. It is 357 KB, or 120 KB to download, and comes with the first build.
+- **The builder** is what a worker needs to run Clang. It is 194 KB, or 68 KB to download, and comes before the files of the compiler.
 
 At first there was one module, so everyone had to load the runner's part before the page could open.
 
@@ -47,22 +44,24 @@ At first there was one module, so everyone had to load the runner's part before 
 | `statement` | Reads a Codeforces problem from its text or from an import link |
 | `explorer` | What Compiler Explorer is asked, and what it answers |
 | `terminal` | The terminal's shell |
+| `problem` | A problem and its files: how they change, what fits, and how they are saved |
 | `services` | What the page does between a click and an answer: the queue of the compiler, the runs, the checks while typing, clangd, Compiler Explorer |
-| `browser` | What `services` needs from a browser, and a stand-in for it |
-| `page` | What the page can ask the crates above |
+| `interface` | The state of the page, what each click does, and what the page shows |
+| `view` | A tree of elements, and what to change on the page to get from one to the next |
+| `browser` | What the crates above need from a browser, and a stand-in for it |
+| `page` | Starts the interface |
+| `probe` | Lets the tests in a browser use `services` without the interface |
 | `runner` | What a worker can ask them about running a program |
 | `builder` | What a worker, or the build of the site, can ask them about compiling one |
 | `door` | How a worker's script hands texts and bytes to its module, and gets an answer |
-| `contract` | Writes `src/engine/contract.ts`, the same types and constants for TypeScript |
 
 - **Two doors.** A WebAssembly function takes only numbers, so something has to turn them into texts and objects.
-  - For the page's module, `wasm-bindgen` writes a script that does it, `src/engine/page.js`, and its types. The page hands over objects and functions, and gets promises, and all of that would be a lot to write by hand.
+  - For the page's module, `wasm-bindgen` writes a script that does it, `src/engine/page.js`. The module works with elements, events, workers and promises, and all of that would be a lot to write by hand. Of our own scripts it calls only `src/page/browser.js`.
   - The runner and the builder have a small door of our own (`crates/door`). A script asks for memory with `reserve`, puts a text, a file or some JSON there, calls the function, and reads the reply at `replyAddress`. A visitor's program calls functions of these modules directly, so their names and types have to stay as they are. `src/workers/system.test.js` compares what they offer with what their scripts use.
-- **The contract.** `cargo run -p contract` writes the types and constants that both sides use. A test fails when that file is out of date. So a new verdict in Rust can't be forgotten in the page, because TypeScript stops compiling there.
 - **System calls.** The runner and the builder have them with the signatures that WASI gives them, so a program calls the module itself, with no JavaScript in between. Their names start with `wasi.`, and a program is offered only those. C++ can import any function by its name, so with all of the runner's functions a program could call `report` and have the page believe that it was done. A module can't reach the memory of another, so what a call reads or writes in the program's memory goes through `src/workers/system.js`. It copies up to 32 bytes one by one, because making views of both memories takes longer. A million lines printed with `endl` take 0.7 s that way and 0.9 s with views. It also stores its view of a whole memory only when that memory has grown. Doing that on every call made those lines 8% slower, because V8 then can't treat the view as fixed.
 - **Mistakes that don't compile.** In `rewrite`, an index of a function, of a type and of a global are three types, and each has one for before the change and one for after it. In `system`, each field of a WASI record is held against the size of that record while compiling, and so are the limits in `common` against each other. A pipe that was closed can't be used, because closing takes it away.
 - **`unsafe`.** Only `door`, `runner` and `builder` may use it, for the calls that pass an address. Every other crate forbids it. Clippy also refuses `unwrap`, `panic!` and indexing outside of tests, because strangers write most of the input. If the engine fails all the same, it throws a JavaScript error with the reason.
-- **Size against speed.** Only the crates with loops over much data are built for speed. With all of them, the module would be a third larger.
+- **Size against speed.** Only the crates with loops over much data are built for speed (`profile.release` in `Cargo.toml`), and everything else to be small. That makes the page's module 13% smaller than Rust's other setting for size, and nothing on the page measurably slower.
 
 ## The services
 
@@ -72,8 +71,30 @@ At first there was one module, so everyone had to load the runner's part before 
 - **One kind of message.** To and from every worker goes the same envelope (`Message`). It has a text, which is mostly JSON, and beside it what JSON can't hold: a compiled module, shared memories, and letters, each of them a text or bytes.
 - **Large texts stay where they are.** A test case can have 8 MB. The page hands over only a reference to each text (`Text`), and a case goes on to the worker as that. A text is copied into the module's memory once something reads it. For the code, that is after a pause in typing (`Draft`), because reading it for every key took 90 ms with 8 MB of headers. Only clangd needs it sooner.
 - **What a browser may leave out** has to be an `Option` in `crates/browser`. Otherwise the script that `wasm-bindgen` wrote fails on `undefined`, and Rust never hears of it. The error for a worker whose script is missing has no message, and a run then waited forever.
-- **What is shown stays in the page.** A service tells what it finds as events (`RunEvent`, `HelpEvent`), and the stores in `src/services/` make the state of the page from them.
-- **Starting workers** is left to `src/services/workers.js`. Vite finds the scripts of workers only where a script starts them.
+- **What is shown is up to the interface.** A service tells what it finds as events (`RunEvent`, `HelpEvent`), and `crates/interface` makes the state of the page from them.
+- **Starting workers** is left to `src/page/workers.js`. Vite finds the scripts of workers only where a script starts them.
+
+## The interface
+
+`crates/interface` is everything that the visitor sees, except for the insides of the editor and the terminal. One struct, `App`, has the whole state. What a click does is a method that changes it (`actions/`), and what the page then looks like is a function of it (`views/`), which returns a tree of elements. `crates/view` compares that tree with the one before, and changes on the page only what is different.
+
+- **State in one place.** What follows from something else is worked out when it is needed, so there is nothing to keep in step. Answers of workers and servers come in as changes like any other (`Link::update`), one after the other.
+- **No library.** The page used to be made with React, and there are libraries for Rust that do the same. Before the choice, the same page with twenty cases was written with each of them:
+
+  | | To download | First drawing | One case changes | All of them | A key | Crates |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Our own | 19 KB | 4 ms | 0.12 ms | 0.4 ms | 0.09 ms | 20 |
+  | Sycamore | 36 KB | 6 ms | 0.05 ms | 0.5 ms | 0.02 ms | 36 |
+  | Leptos | 50 KB | 8 ms | 0.05 ms | 0.5 ms | 0.04 ms | 180 |
+  | Yew | 54 KB | 10 ms | 0.27 ms | 0.7 ms | 0.19 ms | 92 |
+  | React | 57 KB | 9 ms | 0.11 ms | 0.6 ms | 0.04 ms | |
+
+  Sycamore and Leptos know what a change affects, and don't have to compare. But nobody can notice a tenth of a millisecond, while everyone waits for the download. And `crates/view` has only 700 lines.
+- **Cases are drawn only when they change** (`memo` in `crates/view`), since one can have 64 KB of output to show. Everything else is made again after each change. A key in one of twenty judged cases takes 0.8 ms of script that way, and took 1.7 with React.
+- **Text boxes belong to the visitor.** `crates/view` writes into one only if its text has changed in the state, or right after the visitor did something there. Otherwise a redraw between a click on a switch and the news that it changed would switch it back.
+- **The editor and the terminal** are drawn by their libraries, in elements that `App` makes once and that the tree only puts in their place (`hold`). After each drawing, `tell_editor` compares what the editor shows with what it should show, and hands over only the difference.
+- **What clangd says** is read in the one form that this version of it uses. For most answers the protocol allows several, and reading them all took 32 KB of code that never ran.
+- **Tests as a visitor.** The tests draw the page into the stand-in of `crates/browser`. Those in `tests/visits/` click and type there, find what they need by its role and its name, and look at what is shown. All 75 together take a second, so even small details have one.
 
 ## The build
 
@@ -81,14 +102,15 @@ At first there was one module, so everyone had to load the runner's part before 
 
 | Command | What it does |
 | --- | --- |
-| `cargo site engine` | Builds the three modules of the engine, writes the script and the types of the page's, and takes the zstd decoder out of its package. Modules that only an earlier version made are removed. That's all that the type check and the tests in Node need. |
+| `cargo site engine` | Builds the three modules of the engine, writes the script of the page's and the constants that scripts need, and takes the zstd decoder out of its package. What only an earlier version made is removed. That's all that the type check and the tests in Node need. |
+| `cargo site probe` | Builds the module that lets the tests in a browser use the services (`crates/probe`), so that nothing in the page's own is there only for them |
 | `cargo site docs` | Writes the documentation page |
 | `cargo site prepare` | Does both, and gets the compiler, clangd, their headers and their libraries ready in `public/` |
 | `cargo site finish` | Adds the service worker, which depends on everything else in `dist/` |
 
 - **Recipes.** Each file has a recipe, and its name ends in a hash of all that goes into it: the compiler's version, the flags, the source. So nothing is made twice, a change makes only the files it affects again, and no browser can take a new file for an old one. A file that no recipe makes any more is deleted. In CI, a build starts from the files of the last one. Every job there makes what is missing, because the first one to finish saves the files for the next build.
 - **At the same time.** No recipe waits for another, so there are as many at work as there are processors. From nothing, with four of them, that takes 65 s, and it took 122 s one after another. The precompiled headers take the longest. Telling V8 to optimize the compiler sooner didn't make them any faster.
-- **What the page has to know**, such as the names of those files, is in `target/site/made.json`, and Vite puts it into the code. It also has the headers from `public/_headers`, for the local servers and the end-to-end tests.
+- **What scripts have to know**, such as the limits and the names of those files, is in `src/engine/constants.js`, which is written from the constants in Rust. `target/site/headers.json` has the headers from `public/_headers`, for the local servers and the end-to-end tests.
 - **JavaScript** is left in two places. Clang is a WebAssembly program, and Node is here anyway because Vite needs it, so `crates/site/src/clang.mjs` runs Clang there, with the same builder and the same `src/workers/builder.js` as the browser. And Vite reads `vite.config.js`.
 - **Programs of the system.** `curl`, `tar` and `git` do the downloads. They are on every system that builds Skeletal, and a Rust crate that downloads over HTTPS (`ureq`) would bring 37 others along.
 - **`wasm-bindgen`** has two parts, one in the module and one that writes the script, and both have to be of the same version. So the second is a library of `crates/site` too, and not a program that everyone has to install. `Cargo.toml` holds both to one version.
@@ -96,12 +118,11 @@ At first there was one module, so everyone had to load the runner's part before 
 
 ## Why these languages
 
-Rust is the default. C++ is for what is linked into the visitor's program, and JavaScript for what only a script can do in the browser or in a library. The interface is still TypeScript. The page moves to Rust one part at a time, so nothing new is written in TypeScript.
+Rust is the default. C++ is for what is linked into the visitor's program, and JavaScript for what only a script can do in the browser or in a library. Some tests and the settings of some tools are still TypeScript, but nothing new is.
 
-- **Rust** has what reads bytes or text that anyone may have written, builds or runs a program, decides a verdict, or waits for a worker or a server, and what builds the site. It is fast at that: the stack check takes 3 ms on a typical program and took 45 in TypeScript, and comparing two million lines takes 0.07 s and took 0.4. Its types and its tools also find mistakes that hide well. The move turned up two in the pipes: a reader could be told that the output had ended and miss a line written just before, and a writer could wait forever for a reader that had just left.
+- **Rust** has the page, what reads bytes or text that anyone may have written, builds or runs a program, or decides a verdict, and what builds the site. It is fast at that: the stack check takes 3 ms on a typical program and took 45 in TypeScript, and comparing two million lines takes 0.07 s and took 0.4. Its types and its tools also find mistakes that hide well. The move turned up two in the pipes: a reader could be told that the output had ended and miss a line written just before, and a writer could wait forever for a reader that had just left.
 - **C++** has what becomes a part of the visitor's own program, in `cpp/`. The linker puts `fast-io.cpp` and `exceptions.cpp` in place of functions of libc++, so they take and return libc++'s own types.
-- **TypeScript** has what works on the page's own objects: React, Monaco, xterm.js and the stores. Rust would reach each of them through JavaScript anyway, one call at a time, and without the types that those libraries come with. Problem files are read there too: the browser turns JSON straight into the strings that the page shows, and a file can have 256 MB of it.
-- **JavaScript** has what only a script can do. A browser starts a worker or a service worker from nothing else. `src/workers/system.js` starts a program and copies between its memory and the module's, `src/workers/runner.js` asks for new stacks, `src/workers/assets.js` downloads and keeps files, `src/services/workers.js` starts workers, and one step of the build runs Clang. `src/docs.js` only changes a few elements that are already there, which WebAssembly would have to do through JavaScript anyway.
+- **JavaScript** has what only a script can do. A browser starts a worker or a service worker from nothing else. `src/workers/system.js` starts a program and copies between its memory and the module's, `src/workers/runner.js` asks for new stacks, `src/workers/assets.js` downloads and keeps files, `src/page/workers.js` starts workers, and one step of the build runs Clang. Monaco and xterm.js are made for scripts, so `src/page/editors.js` and `terminal.js` set them up, and offer Rust the few calls that it needs. `src/docs.js` only changes a few elements that are already there, which WebAssembly would have to do through JavaScript anyway.
 
 One language for the whole engine means one module, one set of types and one toolchain. So before another one comes in, it has to do something on the code that is here that these can't, and the difference has to be measured. These would also have fitted some of it:
 
@@ -116,23 +137,25 @@ One language for the whole engine means one module, one set of types and one too
 
 ## Opening the page
 
-Monaco is 3.4 MB of script, eleven times as much as the rest of the page. So the page comes first and its editor after it. `main.tsx` draws the page as soon as its module is there, and once more when `ui/widgets/editors.js` has arrived, which holds Monaco and everything that uses it. The page now shows after 0.15 s in Chrome, instead of 0.40 s with everything in one file. On a slow phone, with a quarter of the speed and 10 Mbit/s, it takes 0.7 s instead of 2.1.
+Monaco is 3.5 MB of script, more than four times as much as the rest of the page. So the page comes first and its editor after it. `src/main.js` starts the page's module as soon as it is there, and the module adds the editor once `src/page/editors.js` has arrived, which holds Monaco and everything that uses it. The page shows after 0.12 s in Chrome, and took 0.40 s with everything in one file. On a slow phone, with a quarter of the speed and 10 Mbit/s, it takes 0.6 s, and took 2.1.
 
 - **Until the editor is there**, everything else works: cases, files, settings, and running with Ctrl+Enter. The editor takes the focus only if nothing else has it.
 - **What can wait** does so until the editor is there: building ahead, and keeping the site's files for offline use.
-- **An editor that doesn't arrive** counts as one that fails to draw, so the screen from `ui/Recovery.tsx` offers the work for download.
-- **No `Suspense`.** React holds back what replaces a fallback for up to 300 ms, which made the editor 0.1 s later.
-- **No preload of the editor.** With a link for it in `index.html`, the editor came no sooner, and the page itself came 0.1 s later on the slow phone.
+- **An editor that doesn't arrive** counts as an error, so the screen for those offers the work for download.
+- **One after the other.** The editor is asked for only when the module has arrived. Asked for together, they share the line: on the slow phone, the page came 0.16 s later and the editor no sooner.
 - **The icons** of the page are in the font that Monaco brings along. `styles.css` loads that font under a name of its own, and leaves Monaco's style sheet for it with the editor. If that one comes before Monaco's others, some of Monaco's own icons get smaller.
 
 ## Nothing is saved
 
 The code, the cases and the settings live in memory and end with the page. So nothing stays behind on a shared computer, and each tab holds its own problem.
 
-- **Old saves.** `services/old-saves.ts` empties `localStorage` and deletes every IndexedDB database, because versions before 24 December 2026 saved there. Remove it once visitors from then have had time to come back.
-- **Leaving.** The browser asks before the page closes or reloads if it has work in it, or a problem that Undo can still bring back (`wouldLoseWork` in `services/workspace.ts`). `main.tsx` listens for this, not a component, so it still asks after an error has taken the page down.
-- **Errors.** React removes the whole page when a component throws, and the work went with it. `ui/Recovery.tsx` catches that and offers the code for download. **Try again** clears the results, the tabs and the layout (`recover` in `services/workspace.ts`), because the cause may be in one of them. Errors in event handlers and workers don't take the page down, so they don't come here.
-- **Idle tabs.** Chrome unloads idle tabs to free memory, and doesn't ask. It spares a tab once someone has typed into a text box, but it doesn't count `EditContext`, which Monaco uses by default. `ui/widgets/monaco.ts` turns that off, so typing in the editor counts. Code that was only pasted still doesn't. `chrome://discards` shows what protects a tab.
+- **Old saves.** `src/page/old-saves.js` empties `localStorage` and deletes every IndexedDB database, because versions before 24 December 2026 saved there. Remove it once visitors from then have had time to come back.
+- **Leaving.** The browser asks before the page closes or reloads if it has work in it, or a problem that Undo can still bring back (`would_lose_work` in `crates/interface`). It still asks after an error has taken the page down.
+- **Errors.** After a panic, or an error from the browser in the middle of a change, nothing in the module's memory can be trusted. So `src/main.js` ends everything that the page has started (`src/page/life.js`), clears that memory, and starts the module again with a screen that offers the code for download.
+  - The problem, the one before it and the settings survive, because the page hands them to its script after every change (`kept.rs` in `crates/interface`). Those are references to the texts, so it makes no difference how long they are.
+  - **Try again** goes back to the page without the results, the tabs and the layout (`try_again` in `crates/interface/src/app.rs`), because the cause may be in one of them.
+  - Errors in workers don't take the page down, so they don't come here.
+- **Idle tabs.** Chrome unloads idle tabs to free memory, and doesn't ask. It spares a tab once someone has typed into a text box, but it doesn't count `EditContext`, which Monaco uses by default. `src/page/editors.js` turns that off, so typing in the editor counts. Code that was only pasted still doesn't. `chrome://discards` shows what protects a tab.
 
 ## Working offline
 
@@ -144,39 +167,38 @@ After one visit the site opens without a connection. Two caches in the browser's
   - A new set is thrown away if a page in it needs a file that isn't on the list, which happens while a deploy is spreading. The browser tries again on the next visit.
   - The old set goes when no tab uses it any more.
 - **The compiler and clangd.** `unpack` in `workers/assets.js` keeps each file unpacked when it is first used. If a kept file can't be read or compiled, it is downloaded again. If there is no room, everything works as before, from the network.
-- **Right after a deploy.** A new page can reach a visitor a moment before all of its files do. So if one of the WebAssembly modules, a file of the compiler, or the script of the worker that builds or runs is missing, the page asks for it five more times within about 15 s (`core/once-there.js`). Without a connection it doesn't wait. If a worker's script is missing, the browser only reports an error without a message, so the worker is started again.
+- **Right after a deploy.** A new page can reach a visitor a moment before all of its files do. So if one of the WebAssembly modules, a file of the compiler, or the script of the worker that builds or runs is missing, the page asks for it five more times within about 15 s (`src/shared/once-there.js`). Without a connection it doesn't wait. If a worker's script is missing, the browser only reports an error without a message, so the worker is started again.
 - **No navigation preload.** With it, Firefox shows its own error page when there is no connection, although the worker has an answer.
 
 [Deploying](deploying.md#switching-offline-use-off) says how to switch all of this off.
 
 ## Problem files and Undo
 
-Ctrl+Shift+S writes plain JSON, `<name>.skeletal.json`, and Ctrl+O reads it (`core/problem-file.ts`). Neither has a button, except on the recovery screen.
+Ctrl+Shift+S writes plain JSON, `<name>.skeletal.json`, and Ctrl+O reads it (`crates/problem/src/saved.rs`). Neither has a button, except on the recovery screen.
 
 - **Reading.** A file can be damaged, edited by hand or made to cause harm, so each field is checked and held to the same limits as typing. Whatever doesn't fit is left out, and the page says so. Opening a file never runs it.
 - **Versions.** The file has a `version`. Raise it only for a change that older code would misread, because older code then refuses the file. A new field needs no new version: older code ignores it.
-- **Size.** Chrome's strings end at 512 MB, so a file larger than 256 MB (`problemFileBytes`) isn't written, since it might not open again. The file is written in parts, never as one string.
-- **Undo.** New problem and opening a file keep what they replace in memory (`previous` in `services/workspace.ts`), so they don't ask first. There is one step of it. An empty problem doesn't take its place, so pressing New problem twice loses nothing, and neither does a file opened by mistake and left unchanged.
+- **Size.** Chrome's strings end at 512 MB, so a file larger than 256 MB (`problem_file_bytes`) isn't written, since it might not open again. The file is written in parts, never as one string.
+- **Undo.** New problem and opening a file keep what they replace in memory (`previous` in `crates/interface/src/work.rs`), so they don't ask first. There is one step of it. An empty problem doesn't take its place, so pressing New problem twice loses nothing, and neither does a file opened by mistake and left unchanged.
 
 ## Importing a problem
 
 Codeforces lets no other site read its pages, so the page has to be brought by the visitor.
 
-- **The bookmark** (`readPage` in `services/bookmark.ts`) runs on Codeforces, as the text of a function, so it can use nothing outside of it. A bookmark can't be updated once someone has it, so it only collects: the statement's text and the samples. Bookmarks from before 25 December 2026 also send the address, which is ignored. It opens `/#import=…`, and `crates/statement` reads that.
-- **Reading.** `crates/statement` finds the name, the limits, the samples and the way to compare in the text, in English or Russian. A pasted page goes through the same function. `core/statement.ts` then makes a problem of it that keeps to the limits.
+- **The bookmark** (`readPage` in `src/page/bookmark.js`) runs on Codeforces, as the text of a function, so it can use nothing outside of it. A bookmark can't be updated once someone has it, so it only collects: the statement's text and the samples. Bookmarks from before 25 December 2026 also send the address, which is ignored. It opens `/#import=…`, and `crates/statement` reads that.
+- **Reading.** `crates/statement` finds the name, the limits, the samples and the way to compare in the text, in English or Russian. A pasted page goes through the same function. `crates/problem/src/imported.rs` then makes a problem of it that keeps to the limits.
 - **Samples.** A sample can have a line of its own that says `Input` or `Note`, which ends it early in the text. So the bookmark also sends each sample by itself.
-- **React** refuses `javascript:` links, so `ui/ImportDialog.tsx` sets the address on the element itself.
 
 ## Large test cases
 
 Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB and 2 s to show, and one of 2 million lines crashed the tab. So a text over 2,000 lines or 64 KB (`box_lines` and `box_chars` in `crates/common/src/limits.rs`) shows its first lines instead, and opens in Monaco, which draws only the lines in view.
 
-- **Pasting.** The browser lays a paste out before it sends `input`, so `ui/CaseText.tsx` catches a large one in `beforeinput`.
+- **Pasting.** The browser lays a paste out before it sends `input`, so `crates/interface/src/views/case_text.rs` catches a large one in `beforeinput`.
 - **Typing.** A box that grows past the limit while someone types in it stays until it loses focus.
-- **Tabs.** A case's tab is named `case/<id>/input` or `case/<id>/expected`, which no file can be called. `textOf` and `withText` in `core/problem.ts` read and write whatever a tab shows.
+- **Tabs.** A case's tab is named `case/<id>/input` or `case/<id>/expected`, which no file can be called (`Tab` in `crates/problem`). `text` and `set_text` of a `Problem` read and write whatever a tab shows.
 - **Long lines.** Monaco stops drawing a line after 10,000 characters, so a tab with a longer line wraps.
-- **Full texts.** Text past a limit is cut as it's written, and `CodeEditor` cuts the same part from the editor. Otherwise `@monaco-editor/react` puts the whole text in again: a key typed at the top of a full case took 4.8 s, and the cursor jumped to the end.
-- **Newlines.** Monaco ends lines with `\r\n` on Windows, which a program would read, so `setupModel` in `ui/widgets/monaco.ts` sets `\n`.
+- **Full texts.** Text past a limit is cut as it's written, and `hear_typing` in `crates/interface/src/editing.rs` cuts the same part from the editor. Putting the whole text in again took 4.8 s for each key typed at the top of a full case, and the cursor jumped to the end.
+- **Newlines.** Monaco ends lines with `\r\n` on Windows, which a program would read, so `tidy` in `src/page/editors.js` sets `\n`.
 
 ## Compiling
 
@@ -278,24 +300,24 @@ Some browsers have no shared memory at all, such as the one inside many Android 
 
 ## Check with GCC
 
-`gcc.rs` in `crates/services` sends one case to Compiler Explorer, to GCC 13.2 for C++20 or 14.2 for C++23 (`on_codeforces` in `crates/explorer`), and compares the output here with the same functions as **Run**. A custom checker also runs here. When Codeforces updates its compilers, change the ids there, run `cargo run -p contract`, correct the month in `docs/manual.md`, and record the programs in `parity/` again.
+`gcc.rs` in `crates/services` sends one case to Compiler Explorer, to GCC 13.2 for C++20 or 14.2 for C++23 (`on_codeforces` in `crates/explorer`), and compares the output here with the same functions as **Run**. A custom checker also runs here. When Codeforces updates its compilers, change the ids there, correct the month in `docs/manual.md`, and record the programs in `parity/` again.
 
 Compiler Explorer gives a program less than Codeforces does. The limits are in `etc/nsjail/user-execution.cfg` in its repository, so look there again if a verdict seems wrong.
 
 - **Half a processor core**, as 500 ms in every second. A program that needs 1.9 s of a whole core takes about 3.1 s there, and none takes over twice its time (`CORE_SLOWDOWN` in `crates/explorer`). Only past that is the time limit surely exceeded. Up to there, a right answer is accepted, but slow.
 - **200 MiB of memory**, less than the 256 MB of many problems. A program that needs more is killed, which is exit code 137 (`KILLED`). That doesn't show that it breaks the problem's own limit, so it gets no verdict.
 
-An answer belongs to the code, the case and the settings it was made with. `isCurrent` in `services/gcc-check.ts` decides that whenever the problem changes: an answer about something else goes away, and a request on its way is cancelled.
+An answer belongs to the code, the case and the settings it was made with. `is_about` in `crates/interface/src/judging.rs` decides that whenever the problem changes: an answer about something else goes away, and a request on its way is cancelled.
 
 ## The terminal
 
-`crates/terminal` is a small shell, and xterm.js draws it. The whole shell is one `async` function (`session.rs`). A command that needs a key or an answer waits for it right there, so there is no table of states, and one queue holds whatever was typed ahead. The page lends it the screen and the files (`ShellHost` in `crates/page/src/shell.rs`).
+`crates/terminal` is a small shell, and xterm.js draws it. The whole shell is one `async` function (`session.rs`). A command that needs a key or an answer waits for it right there, so there is no table of states, and one queue holds whatever was typed ahead. The page lends it the screen and the files (`Host`, in `crates/interface/src/terminal.rs`).
 
 `g++` and the programs it builds are requests to Compiler Explorer, which `crates/explorer` writes and reads. To use another GCC, change `GCC` there to an id from `https://godbolt.org/api/compilers/c++`. Compiler Explorer calls the source file `<source>`; the terminal puts the real name back in g++'s messages, but leaves what the program prints alone.
 
 ## Parity with GCC
 
-`parity/programs/` holds contest programs that use what solutions use, and `parity/gcc.json` holds what they print and how they end with GCC 13.2 for C++20 and 14.2 for C++23, with 256 MB of stack, as on Codeforces. `src/services/parity.browser.test.js` runs each one through the judge and compares. A program that can't get GCC's verdict is listed in `parity/corpus.ts` with the verdict it gets and the reason, and the suite fails when that verdict changes, so the reasons stay true.
+`parity/programs/` holds contest programs that use what solutions use, and `parity/gcc.json` holds what they print and how they end with GCC 13.2 for C++20 and 14.2 for C++23, with 256 MB of stack, as on Codeforces. `tests/parity.test.js` runs each one through the judge and compares. A program that can't get GCC's verdict is listed in `parity/corpus.ts` with the verdict it gets and the reason, and the suite fails when that verdict changes, so the reasons stay true.
 
 To add a program, write it, list it in `corpus.ts`, and record it. With no names, everything is recorded again:
 
@@ -311,8 +333,8 @@ Both versions are on conda-forge as `gxx_linux-64`. When a difference goes away,
 
 `e2e/accessibility.spec.ts` opens every part of the page and lets [axe](https://github.com/dequelabs/axe-core) look at it, which has to find nothing. Firefox skips that test, because version 162 crashes when axe looks at Settings. What axe can't see is tested with the keyboard alone.
 
-- **Arrow keys.** `stepFocus` in `ui/step-focus.ts` moves the focus between the tabs, files or menu items of a list. It doesn't open anything, so Enter does.
-- **Dividers.** `ui/Sash.tsx` is a separator with a value, which is its panel's size in pixels.
+- **Arrow keys.** `step_focus` in `crates/interface/src/views/parts.rs` moves the focus between the tabs, files or menu items of a list. It doesn't open anything, so Enter does.
+- **Dividers.** A `sash` (`views/workbench.rs`) is a separator with a value, which is its panel's size in pixels.
 - **Closing a tab.** The × isn't a button, because a tab may not contain one. The Delete key does the same, and then the focus goes to the tab that is open.
 - **The editor** keeps the Tab key for indenting until Ctrl+M, a switch that comes with Monaco.
 
@@ -349,11 +371,11 @@ Two plugins in `vite.config.js` change what comes from Monaco:
 
 ## Testing
 
-- `npm run test:rust` takes 11 s once it is built, and most of it is looking for input that breaks a rule. `proptest` makes that up, such as keys for the terminal or system calls with any arguments. `crates/rewrite/tests/generated.rs` changes random modules from `wasm-smith`, and compares what they do before and after in an interpreter. `null_page.rs` next to it does that for every instruction that reads or writes memory.
-- The crates are lightly optimized for tests too (`profile.dev` in `Cargo.toml`), or those 11 s would be 58. Building takes longer that way, so from nothing it comes out about even. The library behind `wasm-bindgen` is left out of that, because it works only once per build. That takes 0.1 s longer, and the first build 15 s less.
+- `npm run test:rust` takes 15 s once it is built, and most of it is looking for input that breaks a rule. `proptest` makes that up, such as keys for the terminal or system calls with any arguments. `crates/rewrite/tests/generated.rs` changes random modules from `wasm-smith`, and compares what they do before and after in an interpreter. `null_page.rs` next to it does that for every instruction that reads or writes memory.
+- The crates are lightly optimized for tests too (`profile.dev` in `Cargo.toml`), or it would take five times as long. Building takes longer that way, so from nothing it comes out about even. The library behind `wasm-bindgen` is left out of that, because it works only once per build. That takes 0.1 s longer, and the first build 15 s less.
 - `npm test` takes a few seconds, and uses the real engine. The tests that compile real programs take about a minute, so they are named `*.compile.test.*` and run with `npm run test:compile`. `scripts/architecture.test.ts` checks the names. `npm run test:parity` takes about a minute and a half. Every pull request and every deploy runs all four.
-- `npm run lint:rust` runs rustfmt and Clippy. It looks at `door`, `browser`, `page`, `runner` and `builder` a second time for WebAssembly, because that code exists only there.
-- GitHub runs everything with Node 26. The types are those of Node 22, the oldest version that is supported, so the type check fails if a script uses something newer. When that version goes up, change `engines` and `@types/node` in `package.json` together. Dependabot leaves them alone.
+- `npm run lint:rust` runs rustfmt and Clippy. It looks at `door`, `browser`, `page`, `probe`, `runner` and `builder` a second time for WebAssembly, because that code exists only there.
+- GitHub runs everything with Node 26. The types are those of Node 22, the oldest version that is supported, so the type check fails if a test uses something newer. When that version goes up, change `engines` and `@types/node` in `package.json` together. Dependabot leaves them alone.
 - The browser tests run one file at a time, so that the timing tests have the processor to themselves.
 - An unknown address gets an error 404 from Vite's servers too (`appType` in `vite.config.js`), as on the live site. By default they answer with the page. For the test of a missing script, Vite then got ready all that the page needs, and reloaded the tests while they ran.
 - `e2e/site.live.ts` checks the deployed site itself, because headers and caching come from Cloudflare and no local test sees them. [Deploying](deploying.md) explains it.

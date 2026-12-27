@@ -8,7 +8,6 @@ const SHOWN: usize = 60;
 const ROUNDING: f64 = 1e-15;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum Checker {
     Tokens,
@@ -23,6 +22,18 @@ pub enum Checker {
 impl Checker {
     pub const ALL: [Self; 7] =
         [Self::Tokens, Self::TokensCi, Self::Float, Self::Lines, Self::Exact, Self::Custom, Self::Interactive];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Tokens => "tokens",
+            Self::TokensCi => "tokens_ci",
+            Self::Float => "float",
+            Self::Lines => "lines",
+            Self::Exact => "exact",
+            Self::Custom => "custom",
+            Self::Interactive => "interactive",
+        }
+    }
 
     pub const fn label(self) -> &'static str {
         match self {

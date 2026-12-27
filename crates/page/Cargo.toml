@@ -12,14 +12,8 @@ test = false
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 browser.workspace = true
-explorer.workspace = true
-js-sys.workspace = true
-serde.workspace = true
-serde_json.workspace = true
-services.workspace = true
-source.workspace = true
-statement.workspace = true
-terminal.workspace = true
+interface.workspace = true
+view.workspace = true
 wasm-bindgen.workspace = true
 
 [lints]

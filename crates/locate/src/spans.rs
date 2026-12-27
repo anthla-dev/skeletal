@@ -9,7 +9,6 @@ const COSTS_MAY_BE_OFF_BY: f64 = 5.0;
 const NEXT_TO_EACH_OTHER: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(concrete(Name = String)))]
 pub struct Span<Name> {
     #[serde(flatten)]
     pub place: Place<Name>,

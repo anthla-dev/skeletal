@@ -1,6 +1,6 @@
-import { fetchOnceThere, loadOnce } from '../core/once-there.js';
-import { TOOLS_CACHE } from '../engine/contract';
+import { CLANGD_VERSION, CLANG_VERSION, TOOLS, TOOLS_CACHE } from '../engine/constants.js';
 import ZSTD from '../engine/zstd.wasm?url';
+import { fetchOnceThere, loadOnce } from '../shared/once-there.js';
 import { unzstd } from './zstd.js';
 
 const SIZE = 'x-skeletal-size';
@@ -8,10 +8,10 @@ const NO_DOWNLOAD = 'couldn’t download the compiler. Check your connection, th
 
 const folder = (name, version) => new URL(`${import.meta.env.BASE_URL}${name}/${version}/`, self.location.origin).href;
 
-const CLANG_FILES = folder('clang', __CLANG_VERSION__);
-export const CLANGD_FILES = folder('clangd', __CLANGD_VERSION__);
+const CLANG_FILES = folder('clang', CLANG_VERSION);
+export const CLANGD_FILES = folder('clangd', CLANGD_VERSION);
 
-export const tool = (name) => `${CLANG_FILES}${__TOOLS__[name]}`;
+export const tool = (name) => `${CLANG_FILES}${TOOLS[name]}`;
 
 export const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 

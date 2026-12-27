@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::fmt::{self, Debug, Formatter};
 use std::future::poll_fn;
-use std::task::{Context, Poll, Waker};
+use std::task::{Poll, Waker};
 
 pub struct Inbox<T> {
     letters: RefCell<VecDeque<T>>,
@@ -33,15 +33,14 @@ impl<T> Inbox<T> {
         self.letters.borrow().is_empty()
     }
 
-    pub fn poll_take(&self, context: &Context<'_>) -> Poll<T> {
-        if let Some(letter) = self.letters.borrow_mut().pop_front() {
-            return Poll::Ready(letter);
-        }
-        self.reader.set(Some(context.waker().clone()));
-        Poll::Pending
-    }
-
     pub async fn take(&self) -> T {
-        poll_fn(|context| self.poll_take(context)).await
+        poll_fn(|context| {
+            if let Some(letter) = self.letters.borrow_mut().pop_front() {
+                return Poll::Ready(letter);
+            }
+            self.reader.set(Some(context.waker().clone()));
+            Poll::Pending
+        })
+        .await
     }
 }

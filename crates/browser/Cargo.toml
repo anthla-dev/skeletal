@@ -33,7 +33,9 @@ web-sys = { workspace = true, features = [
 ] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+common.workspace = true
 futures-executor.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

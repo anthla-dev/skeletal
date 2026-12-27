@@ -15,7 +15,6 @@ use serde::Serialize;
 use cursor::{Cursor, is_word};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Statement {
     pub name: String,

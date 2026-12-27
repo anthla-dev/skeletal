@@ -8,10 +8,12 @@ use web_sys::MessageEvent;
 use super::{Bytes, Memory, Module, Text};
 use crate::{Heard, Inbox, Kind, Letter, Message};
 
-#[wasm_bindgen(raw_module = "../services/workers.js")]
+#[wasm_bindgen(raw_module = "../page/browser.js")]
 extern "C" {
     #[wasm_bindgen(js_name = startWorker)]
     fn start_worker(name: &str) -> web_sys::Worker;
+    #[wasm_bindgen(js_name = end)]
+    fn stop_worker(worker: &web_sys::Worker);
     #[wasm_bindgen(js_name = loadRunner)]
     fn start_loading_runner() -> Promise;
 }
@@ -118,6 +120,6 @@ impl Drop for Worker {
     fn drop(&mut self) {
         self.thread.set_onmessage(None);
         self.thread.set_onerror(None);
-        self.thread.terminate();
+        stop_worker(&self.thread);
     }
 }

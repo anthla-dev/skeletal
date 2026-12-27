@@ -6,7 +6,7 @@ import { CORPUS } from './corpus.ts';
 
 const STACK_KB = 256 * 1024;
 const TIMEOUT_MS = 4000;
-const COMPILERS = { 'c++20': process.env.GCC13, 'c++23': process.env.GCC14 };
+const COMPILERS: Record<string, string | undefined> = { 'c++20': process.env.GCC13, 'c++23': process.env.GCC14 };
 
 const RESULTS = join('parity', 'gcc.json');
 

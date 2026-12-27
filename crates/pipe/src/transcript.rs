@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use crate::shared::{Shared, WORD_BYTES, Word};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Side {
     Program,
@@ -11,7 +10,6 @@ pub enum Side {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Turn {
     pub from: Side,
     pub text: String,
@@ -19,7 +17,6 @@ pub struct Turn {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Transcript {
     pub turns: Vec<Turn>,
     pub earlier: u32,

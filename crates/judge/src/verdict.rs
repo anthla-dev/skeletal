@@ -10,7 +10,6 @@ use crate::failure::failure;
 const SHOWN_OF_A_HELPER: usize = 2000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Verdict {
     #[serde(rename = "AC")]
     Accepted,
