@@ -2,17 +2,18 @@ import { CHECKER, INTERACTOR, SOURCE, fileText } from '../core/files';
 import { asFile, judgeFiles } from '../core/judge-files';
 import { LIMITS, clamp } from '../core/limits';
 import type { Problem, TestCase } from '../core/problem';
-import type { ProgramJob } from '../core/protocol';
+import type { Program } from '../core/protocol';
 import type { CaseResult, RunEvent, RunSummary } from '../core/run';
 import { clangArgs } from '../core/toolchain';
-import { isAccepted, isFailure, overallVerdict } from '../core/verdicts';
-import { readLog } from '../engine/code';
+import { isAccepted, isFailure, overallVerdict, type Verdict } from '../core/verdicts';
+import { locateCrash, readLog } from '../engine/code';
+import type { Place } from '../engine/contract';
 import { judgeRun, judgeTooBig } from '../engine/judge';
 import { killAfterMs } from '../engine/limits';
 import { compile, compileFile } from './compiler';
 import { Stopped, cancel, newControl, type Control } from './control';
 import { load, type Executable } from './executable';
-import { interact, run, runOnce, type ProgramRun } from './runner';
+import { interact, run, type ProgramRun } from './runner';
 
 type RunRequest = Pick<Problem, 'std' | 'source' | 'tests' | 'timeLimitMs' | 'memoryLimitMb' | 'checker' | 'eps' | 'files'>;
 
@@ -22,12 +23,9 @@ export interface RunHandle {
 
 const SEND_STDOUT = 256 * 1024;
 const COMPILE_LOG_CHARS = 256 * 1024;
-const PRIME_MS = 100;
-const SETTLE_MS = 150;
-const PRIME_OUTPUT_BYTES = 1024 * 1024;
-const WARM_MODULES = 8;
+const KEPT_PROGRAMS = 8;
 
-const warmModules = new Map<string, WebAssembly.Module>();
+const kept = new Map<string, Executable>();
 
 const caseJob = (request: RunRequest, test: TestCase) => ({
   input: asFile(test.input),
@@ -38,36 +36,25 @@ const caseJob = (request: RunRequest, test: TestCase) => ({
   eps: request.eps,
 });
 
-const caseTiming = (request: RunRequest) => ({ killAfterMs: killAfterMs(request.timeLimitMs), stopAfterMs: null });
+const caseTiming = (request: RunRequest) => ({ killAfterMs: killAfterMs(request.timeLimitMs), isMeasured: true });
 
 const helperJob = (request: Pick<RunRequest, 'checker' | 'eps'>) =>
   ({ input: new Uint8Array(0), outputLimit: LIMITS.outputBytes, keepStdout: SEND_STDOUT, expected: null, checker: request.checker, eps: request.eps });
 
 function runChecker(control: Control, checker: Executable, request: Pick<RunRequest, 'checker' | 'eps'>, test: Pick<TestCase, 'input' | 'expected'>, output: Uint8Array): Promise<ProgramRun> {
   const files = judgeFiles(test, output);
-  return run(control, checker, { ...helperJob(request), args: Object.keys(files), files }, { killAfterMs: killAfterMs(LIMITS.maxTimeMs), stopAfterMs: null });
+  return run(control, checker, { ...helperJob(request), args: Object.keys(files), files }, { killAfterMs: killAfterMs(LIMITS.maxTimeMs), isMeasured: false });
 }
 
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function warmUp(control: Control, key: string | null, wasm: Uint8Array, job: ProgramJob, killAfter: number): Promise<WebAssembly.Module> {
-  const known = key === null ? undefined : warmModules.get(key);
+async function loadProgram(key: string | null, program: Program): Promise<Executable> {
+  const known = key === null ? undefined : kept.get(key);
   if (known) return known;
-  const module = await WebAssembly.compile(wasm as BufferSource);
-  const primed = await runOnce(control, module, { ...job, outputLimit: PRIME_OUTPUT_BYTES, keepStdout: SEND_STDOUT, expected: null }, { killAfterMs: killAfter, stopAfterMs: PRIME_MS });
-  if (control.cancelled || primed.error) return module;
-  await pause(SETTLE_MS);
+  const executable = await load(program);
   if (key !== null) {
-    warmModules.set(key, module);
-    if (warmModules.size > WARM_MODULES) warmModules.delete(warmModules.keys().next().value!);
+    kept.set(key, executable);
+    if (kept.size > KEPT_PROGRAMS) kept.delete(kept.keys().next().value!);
   }
-  return module;
-}
-
-function loadWarm(control: Control, key: string | null, wasm: Uint8Array, request: RunRequest): Promise<Executable> {
-  const [first] = request.tests;
-  if (!first) return load(wasm);
-  return load(wasm, (bytes, deepJob) => warmUp(control, key && `${key} ${deepJob ? 'deep' : 'plain'}`, bytes, deepJob ?? caseJob(request, first), killAfterMs(request.timeLimitMs)));
+  return executable;
 }
 
 interface Helpers {
@@ -75,16 +62,35 @@ interface Helpers {
   checker: Executable | null;
 }
 
+interface Finished {
+  executable: Executable | null;
+  ran: ProgramRun | null;
+}
+
+const STOPPED: readonly Verdict[] = ['RE', 'MLE', 'OLE'];
+
+function crashOf(verdict: Verdict, program: Finished, helper: Finished, files: RunRequest['files']): Place[] {
+  const crashed = STOPPED.includes(verdict) ? program : verdict === 'IE' ? helper : null;
+  if (!crashed?.executable || !crashed.ran?.trap) return [];
+  const places = locateCrash(crashed.executable.linked, crashed.ran.isDeep, crashed.ran.stack, [SOURCE, ...Object.keys(files)]);
+  return verdict === 'OLE' ? places.filter(({ exact }) => exact) : places;
+}
+
 async function judgeCase(control: Control, program: Executable, { interactor, checker }: Helpers, request: RunRequest, test: TestCase): Promise<CaseResult> {
-  const { program: ran, interactor: helper, transcript } = interactor
-    ? await interact(control, { program, interactor }, helperJob(request), judgeFiles(test), caseTiming(request))
+  const { program: ran, interactor: talked, transcript } = interactor
+    ? await interact(control, { program, interactor }, helperJob(request), judgeFiles(test), killAfterMs(request.timeLimitMs))
     : { program: await run(control, program, caseJob(request, test), caseTiming(request)), interactor: null, transcript: null };
   const rules = { timeLimitMs: request.timeLimitMs, memoryLimitMb: request.memoryLimitMb, checker: request.checker, hasExpected: test.expected !== null };
   const shown = { ...ran, stdout: ran.stdout.subarray(0, SEND_STDOUT) };
+  let helper = talked;
   let outcome = judgeRun(rules, shown, helper);
-  if (!outcome && checker) outcome = judgeRun(rules, shown, await runChecker(control, checker, request, test, ran.stdout));
+  if (!outcome && checker) {
+    helper = await runChecker(control, checker, request, test, ran.stdout);
+    outcome = judgeRun(rules, shown, helper);
+  }
   if (!outcome) throw new Error('the checker did not decide');
-  return { id: test.id, ...outcome, diff: outcome.verdict === 'WA' ? ran.diff : null, transcript };
+  const crash = crashOf(outcome.verdict, { executable: program, ran }, { executable: interactor ?? checker, ran: helper }, request.files);
+  return { id: test.id, ...outcome, diff: outcome.verdict === 'WA' ? ran.diff : null, transcript, crash };
 }
 
 type HelperRequest = Pick<Problem, 'std' | 'source' | 'files' | 'memoryLimitMb' | 'checker'>;
@@ -154,21 +160,19 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
       }
       return finish();
     }
-    if (!compiled.ok || !compiled.wasm) {
+    if (!compiled.ok || !compiled.program) {
       emit({ type: 'finished', summary: { verdict: 'CE', passed: 0, total: request.tests.length, maxTimeMs: 0, maxMemoryKb: 0, firstFailed: null } });
       return;
     }
     const helpers = await compileHelpers(control, request);
     const startedAt = performance.now();
-    const [first] = request.tests;
-    if (first) emit({ type: 'caseStarted', id: first.id });
-    const program = await (helpers.interactor ? load(compiled.wasm) : loadWarm(control, compiled.key, compiled.wasm, request));
+    const program = await loadProgram(compiled.key, compiled.program);
     for (const test of request.tests) {
       if (control.cancelled) record(skipped(test, 'cancelled'));
       else if (performance.now() - startedAt > LIMITS.runBudgetMs) {
         record(skipped(test, `not run: a run stops starting new cases after ${LIMITS.runBudgetMs / 60_000} minutes`));
       } else {
-        if (test !== first) emit({ type: 'caseStarted', id: test.id });
+        emit({ type: 'caseStarted', id: test.id });
         record(await judgeCase(control, program, helpers, request, test));
       }
     }

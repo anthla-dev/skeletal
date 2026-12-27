@@ -22,6 +22,7 @@ interface Props {
   onOpen: (field: CaseField) => void;
   onRemove: () => void;
   onRun: () => void;
+  onJump: (line: number, file?: string) => void;
   onUseOutput: () => void;
   onAskGcc: () => void;
   onCancelGcc: () => void;
@@ -29,7 +30,7 @@ interface Props {
 
 const JUDGED_BY: Partial<Record<Checker, string>> = { custom: 'checker', interactive: 'interactor' };
 
-export function CaseCard({ ref, index, test, state, canRemove, checker, std, gcc, onChange, onOpen, onRemove, onRun, onUseOutput, onAskGcc, onCancelGcc }: Props) {
+export function CaseCard({ ref, index, test, state, canRemove, checker, std, gcc, onChange, onOpen, onRemove, onRun, onJump, onUseOutput, onAskGcc, onCancelGcc }: Props) {
   const result = state?.status === 'done' ? state.result : null;
   const tone = result ? verdictTone(result.verdict) : state ? state.status : 'idle';
   const judge = JUDGED_BY[checker];
@@ -79,7 +80,7 @@ export function CaseCard({ ref, index, test, state, canRemove, checker, std, gcc
 
       {result && (
         <div className="result">
-          <CaseOutcome result={result} onUseOutput={onUseOutput} />
+          <CaseOutcome result={result} onUseOutput={onUseOutput} onJump={onJump} />
           {checker !== 'interactive' && <GccOpinion std={std} check={gcc} onAsk={onAskGcc} onCancel={onCancelGcc} />}
         </div>
       )}

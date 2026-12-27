@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { LIMITS } from '../core/limits';
 import type { TestCase } from '../core/problem';
 import type { CaseResult, RunEvent } from '../core/run';
 import { clangArgs } from '../core/toolchain';
 import { compile } from './compiler';
 import { newControl } from './control';
+import { load } from './executable';
 import { startRun } from './judge';
-import { runOnce } from './runner';
+import { run } from './runner';
 
 type Request = Parameters<typeof startRun>[0];
 
@@ -82,6 +84,42 @@ int main() { int kind; std::cin >> kind; volatile int zero = 0;
     expect(crashes[0]?.reason).toContain('SIGFPE');
     expect(crashes[1]?.reason).toContain('SIGABRT');
     expect(crashes[2]?.reason).toContain('stack overflow');
+    expect(crashes.map((r) => r.crash?.map(({ line }) => line))).toEqual([[5], [6], [3]]);
+  });
+
+  it('says on which line of which file it crashed, and nothing about a case that didn’t', async () => {
+    const files = { 'tree.h': 'struct Tree { int* values; };\n__attribute__((noinline)) inline int far(const Tree& tree, int at) {\n  return tree.values[at];\n}\n' };
+    const source = `#include <bits/stdc++.h>
+#include "tree.h"
+int main() {
+  int kind; std::cin >> kind;
+  if (kind == 0) return far(Tree{(int*)(1u << 31)}, 5);
+  if (kind == 1) return 3;
+  while (kind == 4) std::cout << "again" << std::endl;
+  std::vector<int> v(2000, kind);
+  if (kind == 2) for (;;) v.resize(v.size() * 2);
+  std::cout << v[5];
+}`;
+    const inputs = cases(['0', null], ['1', null], ['2', null], ['3', '3'], ['4', null]);
+    const [wild, exits, memory, fine, endless] = results(await judge(request(source, inputs, { files, memoryLimitMb: 64, timeLimitMs: 10_000 })));
+    expect(wild).toMatchObject({ verdict: 'RE', crash: [{ file: 'tree.h', line: 3, exact: true }, { line: 5, exact: true }] });
+    expect(memory).toMatchObject({ verdict: 'MLE', crash: [{ line: 9, exact: true }] });
+    expect(endless).toMatchObject({ verdict: 'OLE', crash: [{ line: 7, exact: true }] });
+    expect([exits?.verdict, exits?.crash, fine?.verdict, fine?.crash]).toEqual(['RE', [], 'AC', []]);
+  });
+
+  it('names no other line of a program that is all in main', async () => {
+    const source = `#include <bits/stdc++.h>
+using namespace std;
+int main(int count, char** names) {
+  ifstream in(names[count - 1]); int kind = 0; in >> kind;
+  int asked; cin >> asked;
+  int* volatile wild = (int*)(1u << 31);
+  if (kind == 0) cout << *wild << endl;
+  cout << kind << endl;
+}`;
+    const [result] = results(await judge(request(source, cases(['5', null]))));
+    expect(result).toMatchObject({ verdict: 'RE', crash: [{ line: 7, exact: true }] });
   });
 
   describe('deep recursion', () => {
@@ -107,12 +145,14 @@ int main() {
     it('goes a million calls down three times, and out again in any way a program can', async () => {
       const events = await judge(request(WALK, cases(['1000 0', '1000'], ['1000000 3', '1000000'], ['300000 1', 'from the bottom'], ['300000 2', null])));
       expect(results(events).map((r) => [r.verdict, r.reason])).toEqual([['AC', ''], ['AC', ''], ['AC', ''], ['RE', expect.stringContaining('SIGABRT')]]);
+      expect(results(events).at(-1)?.crash?.map(({ line }) => line)).toEqual([12, 13]);
     });
 
     it('says when it may never end, instead of waiting for the time limit', async () => {
       const [result] = results(await judge(request(ENDLESS, cases(['3', null]), { timeLimitMs: 10_000 })));
       expect(result).toMatchObject({ verdict: 'RE', reason: expect.stringMatching(/^stack overflow: .* it may never end$/) });
       expect(result?.timeMs).toBeLessThan(5000);
+      expect(result?.crash).toEqual([{ line: 2, exact: true }]);
     });
 
     it('works on both sides of an interactive problem', async () => {
@@ -167,17 +207,17 @@ int main() { int kind; std::cin >> kind; for (int i = 0; i < 60000; i++) std::ce
 
   it('holds a program to 256 KB of standard error, even in one huge write', async () => {
     const source = '#include <cstdio>\n#include <cstring>\nstatic char big[64 << 20];\nint main() { memset(big, 65, sizeof big); fwrite(big, 1, sizeof big, stderr); }\n';
-    const { wasm } = await compile(source, clangArgs(256, 'c++23')).result;
-    const module = await WebAssembly.compile(wasm as BufferSource);
+    const built = await compile(source, clangArgs(256, 'c++23')).result;
+    const program = await load(built.program!);
     const job = { input: new Uint8Array(0), outputLimit: 1024, keepStdout: 1024, expected: null, checker: 'tokens' as const, eps: 1e-6 };
-    const { stderr, exit } = await runOnce(newControl(), module, job, { killAfterMs: 10_000, stopAfterMs: null });
+    const { stderr, exit } = await run(newControl(), program, job, { killAfterMs: 10_000, isMeasured: false });
     expect([exit, stderr.length]).toEqual([0, 256 * 1024]);
   });
 
-  it('skips the rest of the cases once the run is stopped', async () => {
+  it.each([50, 200, 600])('skips the rest of the cases once the run is stopped, %i ms into the first', async (ms) => {
     const source = 'int main() { volatile unsigned long long x = 0; for (;;) x++; }';
     const events = await judge(request(source, cases(['', null], ['', null]), { timeLimitMs: 10_000 }), (event, cancel) => {
-      if (event.type === 'caseStarted') setTimeout(cancel, 300);
+      if (event.type === 'caseStarted') setTimeout(cancel, ms);
     });
     expect(results(events).map((r) => r.verdict)).toEqual(['SKIP', 'SKIP']);
   });
@@ -196,19 +236,44 @@ int main() { int kind; std::cin >> kind; for (int i = 0; i < 60000; i++) std::ce
     expect(summary(events)).toMatchObject({ summary: { verdict: 'SKIP', passed: 0, total: 2, firstFailed: null } });
   });
 
-  it('times the same algorithm the same whether its loops sit in main or in a helper, on every case', { retry: 2 }, async () => {
+  it('times loops in main like loops in a helper, also after small cases and in a second run', { retry: 2 }, async () => {
+    const notRunBefore = Math.floor(Math.random() * 2 ** 31);
     const floyd = (helper: boolean) => `#include <bits/stdc++.h>
 int d[605][605];
 ${helper ? '__attribute__((noinline)) void relax(int n, int k) { for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) d[i][j] = std::min(d[i][j], d[i][k] + d[k][j]); }' : ''}
-int main() { int n; std::cin >> n; unsigned s = 1;
+int main() { int n; std::cin >> n; unsigned s = ${notRunBefore};
   for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) { s = s * 1103515245u + 12345u; d[i][j] = i == j ? 0 : (int)((s >> 8) % 1000) + 1; }
   for (int k = 0; k < n; k++) ${helper ? 'relax(n, k);' : 'for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) d[i][j] = std::min(d[i][j], d[i][k] + d[k][j]);'}
   long long sum = 0; for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) sum += d[i][j]; std::cout << sum << '\\n'; }`;
-    const three = cases(['600', null], ['600', null], ['600', null]);
-    const inMain = results(await judge(request(floyd(false), three))).map((r) => r.timeMs ?? Number.NaN);
-    const inHelper = results(await judge(request(floyd(true), three))).map((r) => r.timeMs ?? Number.NaN);
+    const times = async (source: string) => {
+      await judge(request(source, cases(['2', null])));
+      const again = await judge(request(source, cases(['2', null], ['600', null], ['600', null])));
+      return results(again).slice(1).map((r) => r.timeMs ?? Number.NaN);
+    };
+    const inMain = await times(floyd(false));
+    const inHelper = await times(floyd(true));
     const all = [...inMain, ...inHelper];
     expect(Math.max(...all) / Math.min(...all), `times in ms: main ${inMain.join(', ')}; helper ${inHelper.join(', ')}`).toBeLessThan(1.6);
+  });
+
+  it.each([
+    ['1 2', 2],
+    ['30 30', 3],
+    ['30 90', 4],
+    ['300 300', 3],
+    ['30 300', 4],
+    ['300 30', 3],
+  ])('runs a case again only if it takes much longer than the ones before: %s ms', { retry: 2 }, async (times, runs) => {
+    const source = `#include <bits/stdc++.h>
+int main() { auto end = std::chrono::steady_clock::now(); int ms; std::cin >> ms; end += std::chrono::milliseconds(ms);
+  while (std::chrono::steady_clock::now() < end) {} std::cout << ${Math.random()}; }`;
+    await compile(source, clangArgs(256, 'c++23')).result;
+    const workers = vi.spyOn(globalThis, 'Worker');
+    const all = results(await judge(request(source, cases(...times.split(' ').map((ms): [string, null] => [ms, null])))));
+    const started = workers.mock.calls.filter(([url]) => String(url).includes('run.worker')).length;
+    workers.mockRestore();
+    expect(all.map((r) => r.verdict)).toEqual(['RAN', 'RAN']);
+    expect(started).toBe(runs);
   });
 
   it('reads and writes a million numbers about as fast as native code', async () => {
@@ -297,9 +362,17 @@ int main() {
       expect(result?.checkMessage).toBe('wrong answer: more than 3 queries');
     });
 
-    it('reports the program’s own runtime error', async () => {
-      const events = await judge(interactive('#include <bits/stdc++.h>\nint main() { std::cout << "? 1" << std::endl; std::abort(); }', cases(['42 10', null])));
-      expect(results(events)[0]?.verdict).toBe('RE');
+    it('reports the program’s own runtime error, however soon the interactor ends after it', async () => {
+      const often = cases(...Array.from({ length: LIMITS.maxCases }, (): [string, null] => ['42 10', null]));
+      const events = await judge(interactive('#include <bits/stdc++.h>\nint main() { std::cout << "? 1" << std::endl; std::abort(); }', often));
+      expect(results(events).map((r) => r.verdict)).toEqual(often.map(() => 'RE'));
+    });
+
+    it('keeps the interactor’s rejection, however soon the program crashes after it', async () => {
+      const often = cases(...Array.from({ length: LIMITS.maxCases }, (): [string, null] => ['42 1', null]));
+      const asksOn = '#include <bits/stdc++.h>\nint main() { for (std::string s;;) { std::cout << "? 1" << std::endl; if (!(std::cin >> s)) std::abort(); } }';
+      const events = await judge(interactive(asksOn, often));
+      expect(results(events).map((r) => [r.verdict, r.checkMessage])).toEqual(often.map(() => ['WA', 'wrong answer: more than 1 queries']));
     });
 
     const said = (result: CaseResult | undefined) => result?.transcript?.turns.map(({ from, text }) => `${from} ${text}`);
@@ -392,7 +465,7 @@ int main(int argc, char** argv) {
     it('isn’t asked about a program that crashed, and its own crash isn’t the program’s fault', async () => {
       const crashes = '#include <cstdlib>\nint main() { std::abort(); }';
       expect(results(await judge(checked(crashes, cases(['5', '1']))))[0]).toMatchObject({ verdict: 'RE', checkMessage: null });
-      expect(results(await judge(checked(ECHO, cases(['5 2 3', '1']), crashes)))[0]).toMatchObject({ verdict: 'IE', reason: expect.stringMatching(/^the checker crashed/) });
+      expect(results(await judge(checked(ECHO, cases(['5 2 3', '1']), crashes)))[0]).toMatchObject({ verdict: 'IE', reason: expect.stringMatching(/^the checker crashed/), crash: [{ file: 'checker.cpp', line: 2, exact: true }] });
     });
 
     it('is missed when it isn’t there or doesn’t compile', async () => {

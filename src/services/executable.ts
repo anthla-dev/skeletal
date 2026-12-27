@@ -1,20 +1,21 @@
-import type { ProgramJob } from '../core/protocol';
+import type { Program } from '../core/protocol';
 import { deepen } from '../engine/code';
 
 export interface Executable {
+  linked: Uint8Array;
   module: WebAssembly.Module;
-  deep: (job: ProgramJob) => Promise<WebAssembly.Module | null>;
+  deep: () => Promise<WebAssembly.Module | null>;
 }
 
 const switchesStacks = 'promising' in WebAssembly;
 
-const compile = (wasm: Uint8Array, _job: ProgramJob | null) => WebAssembly.compile(wasm as BufferSource);
+const compile = (wasm: Uint8Array) => WebAssembly.compile(wasm as BufferSource);
 
-export async function load(wasm: Uint8Array, prepare = compile): Promise<Executable> {
+export async function load({ linked, wasm }: Program): Promise<Executable> {
   let deep: Promise<WebAssembly.Module | null> | null = null;
-  const rewritten = async (job: ProgramJob) => {
+  const rewritten = async () => {
     const bytes = switchesStacks ? deepen(wasm) : null;
-    return bytes && prepare(bytes, job);
+    return bytes && compile(bytes);
   };
-  return { module: await prepare(wasm, null), deep: (job) => (deep ??= rewritten(job)) };
+  return { linked, module: await compile(wasm), deep: () => (deep ??= rewritten()) };
 }

@@ -2,15 +2,23 @@ import { formatBytes } from '../core/format';
 import { LIMITS } from '../core/limits';
 import type { CaseResult } from '../core/run';
 import { isFailure } from '../core/verdicts';
+import { CrashPlaces } from './CrashPlaces';
 import { DiffView } from './DiffView';
 import { TranscriptView } from './TranscriptView';
 
-export function CaseOutcome({ result, onUseOutput }: { result: CaseResult; onUseOutput?: () => void }) {
+interface Props {
+  result: CaseResult;
+  onUseOutput?: () => void;
+  onJump?: (line: number, file?: string) => void;
+}
+
+export function CaseOutcome({ result, onUseOutput, onJump }: Props) {
   const failed = isFailure(result.verdict);
   return (
     <>
       {result.reason && result.verdict !== 'AC' && <p className="reason">{result.reason}</p>}
       {result.checkMessage && failed && <p className="reason">{result.checkMessage}</p>}
+      {result.crash && onJump && <CrashPlaces places={result.crash} onJump={onJump} />}
       {result.diff && <DiffView diff={result.diff} />}
       {result.transcript && <TranscriptView transcript={result.transcript} open={failed} />}
       {result.stdout !== undefined && !result.transcript && (

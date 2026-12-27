@@ -43,6 +43,7 @@ export function CasesView({ workspace, cards, onAdd }: { workspace: Workspace; c
             onOpen={(field) => workspace.openFile(caseTab(t.id, field))}
             onRemove={() => workspace.removeCase(t.id)}
             onRun={() => workspace.runCases({ caseId: t.id })}
+            onJump={workspace.jumpTo}
             onUseOutput={() => workspace.copyOutputToExpected(t.id)}
             onAskGcc={() => void workspace.askGcc(t.id)}
             onCancelGcc={() => workspace.cancelGcc(t.id)}

@@ -26,6 +26,7 @@ fn place(id: u8) -> usize {
 #[derive(Debug)]
 struct Section<'a> {
     id: u8,
+    start: usize,
     payload: &'a [u8],
 }
 
@@ -45,7 +46,9 @@ impl<'a> Module<'a> {
         let mut reader = Reader::new(bytes.strip_prefix(HEADER).ok_or(Malformed::NotAModule)?);
         let mut sections = Vec::new();
         while !reader.is_done() {
-            sections.push(Section { id: reader.byte()?, payload: reader.sized()? });
+            let id = reader.byte()?;
+            let payload = reader.sized()?;
+            sections.push(Section { id, start: HEADER.len() + reader.position() - payload.len(), payload });
         }
         Ok(Self { sections })
     }
@@ -57,6 +60,17 @@ impl<'a> Module<'a> {
 
     pub(crate) fn find(&self, id: Id) -> Option<Reader<'a>> {
         self.sections.iter().find(|section| section.id == id as u8).map(|section| Reader::new(section.payload))
+    }
+
+    pub(crate) fn start_of(&self, id: Id) -> Option<usize> {
+        self.sections.iter().find(|section| section.id == id as u8).map(|section| section.start)
+    }
+
+    pub(crate) fn custom(&self, wanted: &[u8]) -> Option<&'a [u8]> {
+        self.sections.iter().filter(|section| section.id == Id::Custom as u8).find_map(|section| {
+            let mut reader = Reader::new(section.payload);
+            (reader.sized().ok()? == wanted).then(|| reader.rest())
+        })
     }
 
     pub(crate) fn section(&self, id: Id) -> Read<Reader<'a>> {
@@ -100,7 +114,7 @@ impl<'a> Module<'a> {
     }
 
     pub(crate) fn with(&self, replaced: &[(Id, Vec<u8>)]) -> Vec<u8> {
-        let mut sections: Vec<_> = self.sections.iter().map(|&Section { id, payload }| (id, payload)).collect();
+        let mut sections: Vec<_> = self.sections.iter().map(|&Section { id, payload, .. }| (id, payload)).collect();
         for (id, payload) in replaced {
             let id = *id as u8;
             if let Some((_, old)) = sections.iter_mut().find(|(known, _)| *known == id) {
@@ -137,6 +151,7 @@ fn skip_limits(reader: &mut Reader) -> Read<()> {
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Body<'a> {
+    pub(crate) start: usize,
     pub(crate) bytes: &'a [u8],
     pub(crate) locals: u32,
     pub(crate) code: usize,
@@ -145,13 +160,14 @@ pub(crate) struct Body<'a> {
 impl<'a> Body<'a> {
     pub(crate) fn read(reader: &mut Reader<'a>) -> Read<Self> {
         let bytes = reader.sized()?;
+        let start = reader.position() - bytes.len();
         let mut inside = Reader::new(bytes);
         let mut locals = 0_u32;
         for _ in 0..inside.unsigned()? {
             locals = locals.checked_add(inside.unsigned()?).ok_or(Malformed::NumberTooLarge)?;
             skip_value_type(&mut inside)?;
         }
-        Ok(Self { bytes, locals, code: inside.position() })
+        Ok(Self { start, bytes, locals, code: inside.position() })
     }
 
     pub(crate) fn instructions(&self) -> Read<Reader<'a>> {

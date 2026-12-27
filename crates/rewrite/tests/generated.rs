@@ -4,7 +4,7 @@ mod support;
 
 use arbitrary::Unstructured;
 use proptest::prelude::*;
-use rewrite::{check_stack, deepen};
+use rewrite::{Position, STACK_BYTES, check_stack, deepen, trace_back};
 use support::{call, is_valid, show};
 use wasm_smith::{Config, Module};
 use wasmi::{Val, ValType};
@@ -79,6 +79,46 @@ fn compare(before: &[u8], after: &[u8]) -> Result<(), TestCaseError> {
     Ok(())
 }
 
+fn instructions(module: &[u8]) -> (u32, Vec<(u32, String)>) {
+    let mut start = 0;
+    let mut all = Vec::new();
+    for part in wasmparser::Parser::new(0).parse_all(module) {
+        match part.unwrap() {
+            wasmparser::Payload::CodeSectionStart { unchecked_range, .. } => {
+                start = u32::try_from(unchecked_range.start).unwrap();
+            }
+            wasmparser::Payload::CodeSectionEntry(body) => {
+                for instruction in body.get_operators_reader().unwrap().into_iter_with_offsets() {
+                    let (instruction, at) = instruction.unwrap();
+                    let name = format!("{instruction:?}").split([' ', '(']).next().unwrap().to_string();
+                    all.push((u32::try_from(at).unwrap(), name));
+                }
+            }
+            _ => {}
+        }
+    }
+    (start, all)
+}
+
+fn every_instruction_is_found_again(linked: &[u8], ran: &[u8], is_deep: bool) -> Result<(), TestCaseError> {
+    let (start, before) = instructions(linked);
+    let (_, after) = instructions(ran);
+    let positions: Vec<_> = after.iter().map(|&(at, _)| Position::Byte(at)).collect();
+    let origins = trace_back(linked, is_deep, &positions).unwrap();
+    let known: std::collections::BTreeMap<_, _> = before.iter().map(|(at, name)| (at - start, name)).collect();
+    let mut found = std::collections::BTreeSet::new();
+    for ((_, name), origin) in after.iter().zip(origins) {
+        let Some(origin) = origin else { continue };
+        let was = known.get(&origin);
+        prop_assert!(was.is_some(), "{origin} is in the middle of an instruction");
+        if was == Some(&name) {
+            found.insert(origin);
+        }
+    }
+    prop_assert_eq!(found.len(), known.len());
+    Ok(())
+}
+
 fn seeds() -> impl Strategy<Value = Vec<u8>> {
     prop::collection::vec(any::<u8>(), 200..3000)
 }
@@ -126,12 +166,23 @@ proptest! {
     }
 
     #[test]
+    fn every_instruction_of_a_changed_module_knows_where_it_was(seed in seeds()) {
+        let Some(linked) = generated(&seed).filter(|module| !instructions(module).1.is_empty()) else { return Ok(()) };
+        let ran = check_stack(&linked).unwrap_or_else(|_| linked.clone());
+        every_instruction_is_found_again(&linked, &ran, false)?;
+        if let Ok(Some(deep)) = deepen(&ran, STACK_BYTES) {
+            every_instruction_is_found_again(&linked, &deep, true)?;
+        }
+    }
+
+    #[test]
     fn damaged_modules_are_refused_or_rewritten_but_never_crash_it(seed in seeds(), at: prop::sample::Index, byte: u8, cut: bool) {
         let Some(mut module) = generated(&seed) else { return Ok(()) };
         let at = at.index(module.len());
         if cut { module.truncate(at) } else { module[at] = byte }
         let _ = check_stack(&module);
         let _ = deepen(&module, 4000);
+        let _ = trace_back(&module, cut, &[Position::Byte(u32::from(byte) << 4), Position::Function(byte.into())]);
     }
 
     #[test]

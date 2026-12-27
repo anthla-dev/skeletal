@@ -13,6 +13,7 @@ crate-type = ["cdylib"]
 common.workspace = true
 explorer.workspace = true
 judge.workspace = true
+locate.workspace = true
 pipe.workspace = true
 rewrite.workspace = true
 sandbox.workspace = true

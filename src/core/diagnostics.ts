@@ -5,7 +5,11 @@ export interface Diagnostic extends Message {
   endColumn?: number;
 }
 
-export const placeOf = ({ file, line }: Diagnostic) => (file ? `${file}, line ${line}` : `Line ${line}`);
+type Line = Pick<Diagnostic, 'file' | 'line'>;
+
+export const placeOf = ({ file, line }: Line) => (file ? `${file}, line ${line}` : `Line ${line}`);
+
+export const lineOf = ({ file, line }: Line) => (file ? `line ${line} of ${file}` : `line ${line}`);
 
 export function countDiagnostics(diagnostics: readonly Diagnostic[]) {
   let errors = 0;

@@ -6,6 +6,7 @@ use crate::cycles::{self, Cycle};
 use crate::index::{Function, Global, Index, Original, Rewritten, Type};
 use crate::instructions::{Instruction, Instructions, skip_value_type};
 use crate::module::{Body, Id, Module, vector};
+use crate::origin::Followed;
 use crate::patch::Patch;
 use crate::reader::{Malformed, Read, Reader};
 
@@ -358,6 +359,10 @@ fn hop_name(number: u32) -> String {
 }
 
 pub fn deepen(module: &[u8], stack_bytes: u32) -> Result<Option<Vec<u8>>, Malformed> {
+    deepen_and_follow(module, stack_bytes, &mut Followed::default())
+}
+
+pub(crate) fn deepen_and_follow(module: &[u8], stack_bytes: u32, followed: &mut Followed) -> Read<Option<Vec<u8>>> {
     let module = Module::read(module)?.without_custom_sections();
     let program = Program::read(&module)?;
     let mut code = module.section(Id::Code)?;
@@ -420,8 +425,10 @@ pub fn deepen(module: &[u8], stack_bytes: u32) -> Result<Option<Vec<u8>>, Malfor
 
     let mut new_code = Vec::with_capacity(code.position() + code.position() / 8);
     new_code.unsigned(plan.bodies + plan.added());
-    for (function, body) in bodies.iter().enumerate() {
-        plan.rewritten(function, body)?.write_sized(&mut new_code);
+    for (function, analyzed) in bodies.iter().enumerate() {
+        let patch = plan.rewritten(function, analyzed)?;
+        patch.write_sized(&mut new_code);
+        followed.body(&patch, analyzed.body.start, &new_code);
     }
 
     for (number, &function) in (0..).zip(&plan.recursive) {

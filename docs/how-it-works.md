@@ -24,7 +24,7 @@ State lives in small stores (`services/store.ts`). `services/workspace.ts` creat
 
 ## The engine
 
-The page, the compile worker and every run worker start the same WebAssembly module, which `npm run build-engine` builds from `crates/`. It is 512 KB, or about 190 KB to download. The page can't open without it, so `index.html` preloads it.
+The page, the compile worker and every run worker start the same WebAssembly module, which `npm run build-engine` builds from `crates/`. It is 534 KB, or about 200 KB to download. The page can't open without it, so `index.html` preloads it.
 
 | Crate | What it does |
 | --- | --- |
@@ -34,6 +34,7 @@ The page, the compile worker and every run worker start the same WebAssembly mod
 | `sandbox` | The system a program runs in: its files, streams and clocks, as WASI defines them |
 | `pipe` | The ring buffers and the transcript of interactive problems |
 | `judge` | Compares the output, picks the lines to show, and decides the verdict |
+| `locate` | Finds the line of a crash |
 | `statement` | Reads a Codeforces problem from its text or from an import link |
 | `explorer` | What Compiler Explorer is asked, and what it answers |
 | `terminal` | The terminal's shell |
@@ -138,7 +139,10 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
 ## Running
 
 - **A worker per run.** `services/runner.ts` starts each program in its own worker and ends it at the time limit, so an endless loop can't freeze the page. The worker compares the output too.
-- **Warm-up.** V8 starts WebAssembly on a quick baseline compiler and never swaps optimized code into a call that is already running. Loops written in `main` therefore ran unoptimized to the end: Floyd–Warshall took 155 ms, against 72 ms with the loops in a helper and 61 ms native. The judge now compiles the program once, runs the first case for 100 ms in a throwaway worker, waits 150 ms for the optimizer, and gives every case the same module. The same loops in `main` now take 65 ms. The last eight modules stay warm.
+- **Warm-up.** V8 starts WebAssembly on a quick baseline compiler and never swaps optimized code into a call that is already running. Loops written in `main` would therefore run unoptimized to the end: Floyd–Warshall took 155 ms, against 72 ms with the loops in a helper and 61 ms native. So a case that takes longer than those before it runs twice (`runWarm` in `services/runner.ts`): first for at most 100 ms, and then again after 150 ms for the optimizer, with the same module. The same loops in `main` now take 65 ms.
+  - Longer means at least 10 ms, and twice as long as any case before. Once a case has run for 100 ms, the program counts as warm. So small samples don't wait for anything, and the last eight programs stay warm for the next run.
+  - At first only the first case ran beforehand. If that was a small sample, it warmed nothing up. The next case took up to 2.9 times as long, and a second run was fast again, so a right solution could get Time limit exceeded and then pass unchanged.
+  - 100 ms are enough. In 20 programs, the first full run took at most 12% longer than the third, also where the heavy part starts late.
 - **Fast `cin` and `cout`.** libc++ reads and prints numbers 10 to 70 times slower in WebAssembly than native. `src/workers/fast-io.cpp` replaces `>>` and `<<` for numbers, and the linker swaps them in with `--wrap`. Reading 700,000 integers went from 2.6 s to 35 ms. Anything unusual, such as hex or a width, still goes to libc++, and `core/fast-io.compile.test.ts` checks that the results are the same. A `double` is read the way GCC reads it, because libc++ also takes the letters of hex numbers, so it fails on `1.5apples`, where GCC reads 1.5.
 - **Stack overflow.** The stack grows down towards address 0. An overflow wrapped around to the top of memory and crashed the whole tab, so `crates/rewrite/src/stack.rs` changes each program to check the stack pointer whenever it moves.
 - **Deep recursion.** A browser's stack ends after 7,000 to 30,000 simple calls. When a program gets there, the judge starts the case over with a changed copy of it (`crates/rewrite/src/deep.rs`). In the copy, a call between functions that can recurse first adds up how much of the stack they use, and past 500,000 bytes it goes on in a new stack. A DFS along a path of a million nodes takes about 0.2 s.
@@ -146,6 +150,13 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
   - Only a program that needs the copy gets it, since the counting makes a function that does little else up to 1.7 times slower.
   - 1,024 stacks are the limit (`MOST_STACKS`). Endless recursion gets there in about half a second.
   - Back from a new stack, the old one may fill by 20% more. Otherwise a node with a million children, right where a stack ends, would switch stacks a million times.
+- **The line of a crash.** When a program traps, the browser's stack trace says where: Chrome and Firefox name the exact byte of the program, and Safari only the function. `crates/locate` turns that into lines of the visitor's own files.
+  - The compiler notes for each instruction which line it came from (`-gline-tables-only`). That makes a build 5% longer, and the program itself comes out the same, byte for byte. Mind the order of the two flags: with `-gdwarf-4` last, Clang writes ten times as much.
+  - The browser ran a changed program, with the stack check and maybe as the copy for deep recursion. So `trace_back` in `crates/rewrite` makes the same changes again and follows the places back. Nothing has to be kept for that, and a program that doesn't crash pays nothing.
+  - A crash inside `std::sort` happened in the library, but some line of the visitor's called it. That line is found even if the compiler put `sort` right into it. At most four lines are shown, from the crash outwards.
+  - The engine is WebAssembly too, and it stops a program that prints too much from inside a system call. Chrome and Firefox name the engine's file next to its calls, so `locate` can leave them out. Safari doesn't, so there that verdict comes without a line.
+  - The compiler's notes are in a format called DWARF, and `locate` reads the part of it that it needs. The usual library for it, `gimli`, would make the engine 114 KB larger, and this makes it 22 KB larger. `gimli` writes the notes that the tests read. LLVM's own `llvm-symbolizer` never disagreed about the 58 programs in `parity/` and `bench/` that compile, at any byte of their code and the library's. Where it knows no line for an instruction of ours, `locate` takes the line before it.
+  - An exception that nothing catches has no line, because its calls are gone by the time that is known.
 - **Exceptions.**
   - `exit()`, too much output and too deep a recursion stop a program from outside. A JavaScript error would do that, but WebAssembly runs the program's destructors for one on its way out, and GCC's programs don't. So the engine notes the reason and runs into an `unreachable` instruction of its own, which nothing in the program can catch.
   - If nothing catches an exception, GCC's programs stop at the `throw`. WebAssembly only looks for a `catch` while it leaves each call, so the destructors have run by the time it finds none. `src/workers/exceptions.cpp` then prints what GCC's programs print, and the verdict names the exception.
@@ -166,6 +177,8 @@ After each case, `checker.cpp` runs in a worker of its own on `input.txt`, `outp
 ## Interactive problems
 
 `main.cpp` and the interactor run at the same time, joined by two 64 KB ring buffers in shared memory (`crates/pipe`). A program that reads from an empty pipe or writes to a full one sleeps in `Atomics.wait`. Every 100 ms the page checks whether both are asleep. If two checks in a row find that, and nothing has moved in between, the case gets Idleness limit exceeded. One check isn't enough: it reads one pipe after the other, and a program may ask its question in between. Then the interactor still seems to wait, although it has something to read.
+
+If one side rejects and the other crashes, the first to end decides the verdict. So a worker says that its program has ended before it closes the pipes. The other side can only react after that, so its end always comes second. In the other order, a program that crashed got Wrong answer now and then.
 
 Rust's atomic operations work only on a module's own memory, and this memory belongs to two workers. So each step is one of JavaScript's `Atomics` functions, and `crates/pipe` decides which comes when. The tests give it other memories: one that two real threads share, and one from [loom](https://github.com/tokio-rs/loom), which runs a test once for every order in which threads can take their steps, with up to three interruptions, or two when the page watches as a third.
 

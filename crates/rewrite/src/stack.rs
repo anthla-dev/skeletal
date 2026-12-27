@@ -2,6 +2,7 @@ use crate::code::{Code, END, Emit, I32, I32_CONST, export};
 use crate::index::{Global, Index, Original, Rewritten};
 use crate::instructions::{Instruction, Instructions};
 use crate::module::{Body, Id, Module};
+use crate::origin::Followed;
 use crate::patch::Patch;
 use crate::reader::{Malformed, Read, Reader};
 
@@ -12,7 +13,11 @@ const GLOBAL_EXPORT: u8 = 3;
 const MUTABLE: u8 = 1;
 
 pub fn check_stack(module: &[u8]) -> Result<Vec<u8>, Malformed> {
-    let module = Module::read(module)?;
+    check_stack_and_follow(module, &mut Followed::default())
+}
+
+pub(crate) fn check_stack_and_follow(module: &[u8], followed: &mut Followed) -> Read<Vec<u8>> {
+    let module = Module::read(module)?.without_custom_sections();
     let imported = module.imported()?.globals;
     let mut globals = module.section(Id::Global)?;
     let mut exports = module.section(Id::Export)?;
@@ -29,7 +34,8 @@ pub fn check_stack(module: &[u8]) -> Result<Vec<u8>, Malformed> {
     }
     let pointer: Index<Global, Original> = Index::new(imported);
     let flag: Index<Global, Rewritten> = Index::new(imported + global_count);
-    let check = Code::default()
+    let set_and_check = Code::default()
+        .set(pointer.unmoved())
         .get(pointer.unmoved())
         .constant(floor)
         .when_less()
@@ -60,11 +66,12 @@ pub fn check_stack(module: &[u8]) -> Result<Vec<u8>, Malformed> {
         let mut instructions = Instructions::new(body.instructions()?);
         while let Some(instruction) = instructions.next()? {
             if instruction == Instruction::SetGlobal(pointer) {
-                patch.insert(instructions.position(), &check);
+                patch.replace(instructions.start()..instructions.position(), &set_and_check);
                 checks += 1;
             }
         }
         patch.write_sized(&mut new_code);
+        followed.body(&patch, body.start, &new_code);
     }
     if checks == 0 {
         return Err(Malformed::Unsupported("module that never moves its stack pointer"));

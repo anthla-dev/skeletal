@@ -7,7 +7,7 @@ import type { Control } from './control';
 import { engineModule } from './engine';
 import type { Executable } from './executable';
 
-export type ProgramRun = Run & { diff: CaseResult['diff'] };
+export type ProgramRun = Run & { diff: CaseResult['diff']; stack: string; isDeep: boolean };
 
 interface Program {
   done: Promise<ProgramRun>;
@@ -16,36 +16,41 @@ interface Program {
 
 interface Timing {
   killAfterMs: number;
-  stopAfterMs: number | null;
+  isMeasured: boolean;
 }
 
 const START_TIMEOUT_MS = 30_000;
 const CHECK_TIMEOUT_MS = 60_000;
 const IDLE_POLL_MS = 100;
+const WARM_MS = 100;
+const SETTLE_MS = 150;
+const QUICK_MS = 10;
 
 const empty = new Uint8Array(0);
 
+let ended = 0;
+
 const blankRun: ProgramRun = {
   exit: 0, trap: null, wallMs: 0, memoryBytes: 0, timedOut: false, error: null,
-  stdout: empty, stderr: empty, stdoutBytes: 0, check: null, diff: null, stuck: false, endedAt: 0,
+  stdout: empty, stderr: empty, stdoutBytes: 0, check: null, diff: null, stuck: false, endedAt: 0, stack: '', isDeep: false,
 };
 
-function startProgram(job: Omit<RunJob, 'engine'>, timing: Timing): Program {
+function startProgram(job: Omit<RunJob, 'engine'>, killAfterMs: number): Program {
   const w = new Worker(new URL('../workers/run.worker.ts', import.meta.url), { type: 'module' });
   let stop: Program['stop'] = () => {};
   const done = new Promise<ProgramRun>((resolve) => {
     let startedAt = 0;
     let endedAt = 0;
-    let ended = false;
+    let isDone = false;
     const finish = (r: Partial<ProgramRun>) => {
-      if (ended) return;
-      ended = true;
+      if (isDone) return;
+      isDone = true;
       clearTimeout(timer);
       w.terminate();
       if (job.stdout) closeWriter(job.stdout);
       if (job.stdin) closeReader(job.stdin);
       const cut = (r.timedOut || r.stuck) && startedAt ? { wallMs: Math.round(performance.now() - startedAt) } : {};
-      resolve({ ...blankRun, ...cut, ...r, endedAt: endedAt || performance.now() });
+      resolve({ ...blankRun, ...cut, ...r, endedAt: endedAt || ++ended });
     };
     stop = finish;
     let timer = setTimeout(() => finish({ error: `the program did not start within ${START_TIMEOUT_MS / 1000} s` }), START_TIMEOUT_MS);
@@ -54,12 +59,10 @@ function startProgram(job: Omit<RunJob, 'engine'>, timing: Timing): Program {
       if (m.type === 'started') {
         clearTimeout(timer);
         startedAt = performance.now();
-        timer = timing.stopAfterMs === null
-          ? setTimeout(() => finish({ timedOut: true }), timing.killAfterMs)
-          : setTimeout(() => finish({}), timing.stopAfterMs);
+        timer = setTimeout(() => finish({ timedOut: true }), killAfterMs);
       } else if (m.type === 'finished') {
         clearTimeout(timer);
-        endedAt = performance.now();
+        endedAt = ++ended;
         timer = setTimeout(() => finish({ error: `comparing the output took longer than ${CHECK_TIMEOUT_MS / 1000} s` }), CHECK_TIMEOUT_MS);
       } else {
         finish(m);
@@ -73,20 +76,38 @@ function startProgram(job: Omit<RunJob, 'engine'>, timing: Timing): Program {
 
 const overflowed = (ran: ProgramRun) => ran.trap?.kind === 'STACK';
 
-export async function runOnce(control: Control, module: WebAssembly.Module, job: ProgramJob, timing: Timing): Promise<ProgramRun> {
-  const program = startProgram({ args: [], stdin: null, stdout: null, transcript: null, files: {}, ...job, module }, timing);
+async function runOnce(control: Control, module: WebAssembly.Module, job: ProgramJob, killAfterMs: number): Promise<ProgramRun> {
+  const program = startProgram({ args: [], stdin: null, stdout: null, transcript: null, files: {}, ...job, module }, killAfterMs);
   control.abort = () => program.stop({ error: 'cancelled' });
   const ran = await program.done;
   control.abort = null;
   return ran;
 }
 
-export async function run(control: Control, program: Executable, job: ProgramJob, timing: Timing): Promise<ProgramRun> {
-  const ran = await runOnce(control, program.module, job, timing);
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const longestRuns = new WeakMap<WebAssembly.Module, number>();
+
+async function runWarm(control: Control, module: WebAssembly.Module, job: ProgramJob, killAfterMs: number): Promise<ProgramRun> {
+  const longest = longestRuns.get(module) ?? 0;
+  if (longest < WARM_MS) {
+    const ran = await runOnce(control, module, job, WARM_MS);
+    longestRuns.set(module, Math.max(longest, ran.wallMs));
+    const isWarmEnough = !ran.timedOut && ran.wallMs < Math.max(QUICK_MS, 2 * longest);
+    if (isWarmEnough || ran.error || overflowed(ran)) return ran;
+    await pause(SETTLE_MS);
+    if (control.cancelled) return { ...ran, error: 'cancelled' };
+  }
+  return runOnce(control, module, job, killAfterMs);
+}
+
+export async function run(control: Control, program: Executable, job: ProgramJob, { killAfterMs, isMeasured }: Timing): Promise<ProgramRun> {
+  const runModule = isMeasured ? runWarm : runOnce;
+  const ran = await runModule(control, program.module, job, killAfterMs);
   if (!overflowed(ran)) return ran;
-  const deep = control.cancelled ? null : await program.deep(job);
+  const deep = control.cancelled ? null : await program.deep();
   if (control.cancelled) return { ...ran, error: 'cancelled' };
-  return deep ? runOnce(control, deep, job, timing) : ran;
+  return deep ? { ...await runModule(control, deep, job, killAfterMs), isDeep: true } : ran;
 }
 
 interface Interaction<T> {
@@ -96,12 +117,12 @@ interface Interaction<T> {
 
 type Talk = Interaction<ProgramRun> & { transcript: Transcript };
 
-async function interactOnce(control: Control, modules: Interaction<WebAssembly.Module>, job: ProgramJob, files: RunJob['files'], timing: Timing): Promise<Talk> {
+async function interactOnce(control: Control, modules: Interaction<WebAssembly.Module>, job: ProgramJob, files: RunJob['files'], killAfterMs: number): Promise<Talk> {
   const toInteractor = createPipe();
   const toProgram = createPipe();
   const log = createTranscript();
-  const p = startProgram({ args: [], files: {}, ...job, module: modules.program, stdin: toProgram, stdout: toInteractor, transcript: { log, side: 'program' } }, timing);
-  const i = startProgram({ ...job, args: Object.keys(files), files, module: modules.interactor, stdin: toInteractor, stdout: toProgram, transcript: { log, side: 'interactor' } }, timing);
+  const p = startProgram({ args: [], files: {}, ...job, module: modules.program, stdin: toProgram, stdout: toInteractor, transcript: { log, side: 'program' } }, killAfterMs);
+  const i = startProgram({ ...job, args: Object.keys(files), files, module: modules.interactor, stdin: toInteractor, stdout: toProgram, transcript: { log, side: 'interactor' } }, killAfterMs);
   const stopBoth = (why: Partial<ProgramRun>) => {
     p.stop(why);
     i.stop(why);
@@ -118,12 +139,18 @@ async function interactOnce(control: Control, modules: Interaction<WebAssembly.M
   return { program, interactor, transcript: readTranscript(log) };
 }
 
-export async function interact(control: Control, programs: Interaction<Executable>, job: ProgramJob, files: RunJob['files'], timing: Timing): Promise<Talk> {
+const noteDeep = (ran: Talk, modules: Interaction<WebAssembly.Module>, programs: Interaction<Executable>): Talk => ({
+  ...ran,
+  program: { ...ran.program, isDeep: modules.program !== programs.program.module },
+  interactor: { ...ran.interactor, isDeep: modules.interactor !== programs.interactor.module },
+});
+
+export async function interact(control: Control, programs: Interaction<Executable>, job: ProgramJob, files: RunJob['files'], killAfterMs: number): Promise<Talk> {
   let modules = { program: programs.program.module, interactor: programs.interactor.module };
   for (;;) {
-    const ran = await interactOnce(control, modules, job, files, timing);
+    const ran = noteDeep(await interactOnce(control, modules, job, files, killAfterMs), modules, programs);
     if (!overflowed(ran.program) && !overflowed(ran.interactor)) return ran;
-    const deeper = async (side: keyof typeof modules) => (overflowed(ran[side]) && !control.cancelled ? await programs[side].deep(job) : null) ?? modules[side];
+    const deeper = async (side: keyof typeof modules) => (overflowed(ran[side]) && !control.cancelled ? await programs[side].deep() : null) ?? modules[side];
     const next = { program: await deeper('program'), interactor: await deeper('interactor') };
     if (control.cancelled) return { ...ran, program: { ...ran.program, error: 'cancelled' } };
     if (next.program === modules.program && next.interactor === modules.interactor) return ran;

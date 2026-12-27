@@ -1,4 +1,4 @@
-import { STACK_BYTES, type Facts, type Log, type Scope } from './contract';
+import { STACK_BYTES, type Facts, type Log, type Place, type Scope } from './contract';
 import { engine, put, replyBytes, replyOf } from './door';
 
 export function checkStack(program: Uint8Array): Uint8Array | null {
@@ -9,6 +9,11 @@ export function checkStack(program: Uint8Array): Uint8Array | null {
 export function deepen(program: Uint8Array, stackBytes = STACK_BYTES): Uint8Array | null {
   put(program);
   return replyBytes(engine().deepen(stackBytes));
+}
+
+export function locateCrash(linked: Uint8Array, isDeep: boolean, stack: string, fileNames: string[]): Place[] {
+  put(linked, stack, fileNames);
+  return replyOf<Place[]>(engine().locateCrash(isDeep));
 }
 
 export function factsOf(source: string): Facts {

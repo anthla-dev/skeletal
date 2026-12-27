@@ -13,6 +13,7 @@ publish = false
 common = { path = "crates/common" }
 explorer = { path = "crates/explorer" }
 judge = { path = "crates/judge" }
+locate = { path = "crates/locate" }
 pipe = { path = "crates/pipe" }
 rewrite = { path = "crates/rewrite" }
 sandbox = { path = "crates/sandbox" }

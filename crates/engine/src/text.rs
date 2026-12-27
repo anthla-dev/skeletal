@@ -23,6 +23,13 @@ extern "C" fn deepen_module(stack_bytes: u32) -> i32 {
     deepen(&module, stack_bytes).ok().flatten().map_or(NONE, reply)
 }
 
+#[unsafe(export_name = "locateCrash")]
+extern "C" fn locate_crash(is_deep: bool) -> i32 {
+    let [linked, stack, names] = letters();
+    let names: HashSet<String> = json(&names);
+    reply_json(&locate::crash(&linked, is_deep, &crate::door::text(stack), |name| names.contains(name)))
+}
+
 fn run() -> Run {
     let [ran, stdout, stderr] = letters();
     Run { ran: json::<Ran>(&ran), stdout, stderr }

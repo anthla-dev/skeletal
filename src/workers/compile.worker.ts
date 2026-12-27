@@ -126,14 +126,15 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
       });
     const out = viaPch || await runClang(args, { ...inputs, bits: headers }, { stdout: sink, stderr: sink });
     if (check) {
-      send({ type: 'compiled', id, ok: true, wasm: null, log, ms: Math.round(performance.now() - t0), reason: null });
+      send({ type: 'compiled', id, ok: true, program: null, log, ms: Math.round(performance.now() - t0), reason: null });
       return;
     }
-    const wasm = checkStack(out[PROGRAM]) ?? out[PROGRAM];
-    send({ type: 'compiled', id, ok: true, wasm, log, ms: Math.round(performance.now() - t0), reason: null }, [wasm.buffer]);
+    const linked = out[PROGRAM];
+    const wasm = checkStack(linked) ?? linked.slice();
+    send({ type: 'compiled', id, ok: true, program: { linked, wasm }, log, ms: Math.round(performance.now() - t0), reason: null }, [linked.buffer, wasm.buffer]);
   } catch (err) {
     const isExit = typeof (err as { code?: unknown })?.code === 'number';
     const reason = isExit ? null : String((err as Error)?.message ?? err);
-    send({ type: 'compiled', id, ok: false, wasm: null, log, ms: Math.round(performance.now() - t0), reason });
+    send({ type: 'compiled', id, ok: false, program: null, log, ms: Math.round(performance.now() - t0), reason });
   }
 };

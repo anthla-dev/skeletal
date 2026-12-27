@@ -35,7 +35,7 @@ int main() { int ms; std::cin >> ms; auto end = std::chrono::steady_clock::now()
   await expect(page.locator('.strip')).toContainText(/2 of 2 accepted.*over the time\slimit/);
 });
 
-test('names each kind of crash, in every browser’s words', async ({ page }) => {
+test('names each kind of crash and its line, in every browser’s words', async ({ page, browserName }) => {
   await openProblem(page, {
     source: `#include <bits/stdc++.h>
 using namespace std;
@@ -55,9 +55,26 @@ int main() {
     tests: ['0', '1', '2', '3', '4', '5'].map((input) => ({ input })),
   });
   await runAll(page);
-  for (const [i, reason] of ['SIGFPE', 'SIGFPE', 'SIGSEGV', 'SIGABRT', 'stack overflow', 'exit code 3'].entries()) {
-    await expect(page.getByRole('region', { name: `Case ${i + 1}`, exact: true }).locator('.reason')).toContainText(reason);
+  const main = browserName === 'webkit' ? 'It stopped in the function at line 5.' : null;
+  const deep = browserName === 'webkit' ? 'It stopped in the function at line 4.' : 'It stopped on line 4.';
+  const crashes = [
+    ['SIGFPE', main ?? 'It stopped on line 9.'],
+    ['SIGFPE', main ?? 'It stopped on line 10.'],
+    ['SIGSEGV', main ?? 'It stopped on line 11.'],
+    ['SIGABRT', main ?? 'It stopped on line 12.'],
+    ['stack overflow', deep],
+  ] as const;
+  const region = (number: number) => page.getByRole('region', { name: `Case ${number}`, exact: true });
+  for (const [i, [reason, place]] of crashes.entries()) {
+    await expect(region(i + 1).locator('.reason')).toContainText(reason);
+    await expect(region(i + 1).locator('.crash')).toHaveText(place);
   }
+  await expect(region(6).locator('.reason')).toContainText('exit code 3');
+  await expect(region(6).locator('.crash')).toHaveCount(0);
+
+  await region(5).getByRole('button', { name: 'line 4' }).click();
+  await expect(page.locator('.editor .active-line-number')).toHaveText('4');
+  await expect(page.locator('.editor .monaco-editor').first()).toHaveClass(/focused/);
 });
 
 test('marks a compile error in the editor and shows the compiler’s message', async ({ page }) => {

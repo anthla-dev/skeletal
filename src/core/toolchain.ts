@@ -39,6 +39,8 @@ const LIBRARY_FLAGS = [...HEADER_FLAGS, `-L${LIBRARIES}`, '-lc-printscan-long-do
 
 const WARNING_FLAGS = ['-Wall', '-Wextra', '-Wno-vla-cxx-extension', '-DONLINE_JUDGE'];
 
+const LINE_FLAGS = ['-gdwarf-4', '-gline-tables-only'];
+
 const memoryFlags = (memoryMb: number) => [
   `-Wl,-z,stack-size=${stackMb(memoryMb) * MB}`,
   `-Wl,--max-memory=${maxMemoryBytes(memoryMb)}`,
@@ -46,7 +48,7 @@ const memoryFlags = (memoryMb: number) => [
 
 export const clangArgs = (memoryMb: number, std: Standard, file = SOURCE) => [
   'clang++', file, '-o', PROGRAM, `-std=${std}`,
-  '-O2', '-flto=thin', ...WARNING_FLAGS, ...LIBRARY_FLAGS,
+  '-O2', '-flto=thin', ...LINE_FLAGS, ...WARNING_FLAGS, ...LIBRARY_FLAGS,
   ...RUNTIME_LINK_FLAGS, ...memoryFlags(memoryMb),
 ];
 

@@ -11,13 +11,18 @@ interface StackSwitching {
 
 const { promising, Suspending } = WebAssembly as unknown as StackSwitching;
 
-function newStacks(module: WebAssembly.Module, exports: () => WebAssembly.Exports): WebAssembly.ModuleImports {
+const stackOf = (err: unknown) => String((err as Error)?.stack ?? '');
+
+function newStacks(module: WebAssembly.Module, exports: () => WebAssembly.Exports, onFull: (stack: string) => void): WebAssembly.ModuleImports {
   if (!promising || !Suspending) return {};
   let open = 0;
   const hop = (name: string) => {
     let enter: Entry | null = null;
     return new Suspending(async (...args) => {
-      if (open === MOST_STACKS) stopTooDeep();
+      if (open === MOST_STACKS) {
+        onFull(stackOf(new Error()));
+        stopTooDeep();
+      }
       open++;
       try {
         await Promise.resolve();
@@ -41,11 +46,12 @@ export async function runProgram(job: ProgramSetup & { module: WebAssembly.Modul
   openProgram(job);
   let instance: WebAssembly.Instance | null = null;
   let thrown: Thrown | null = null;
+  let stack = '';
   let wallMs = 0;
   try {
     instance = await WebAssembly.instantiate(job.module, {
       wasi_snapshot_preview1: systemCalls(),
-      [HOPS]: newStacks(job.module, () => instance!.exports),
+      [HOPS]: newStacks(job.module, () => instance!.exports, (full) => { stack = full; }),
     });
     attach(instance.exports.memory as WebAssembly.Memory);
     const main = instance.exports._start as () => void;
@@ -59,9 +65,10 @@ export async function runProgram(job: ProgramSetup & { module: WebAssembly.Modul
   } catch (err) {
     const flag = instance?.exports[OVERFLOW_FLAG] as WebAssembly.Global | undefined;
     thrown = describe(err, flag?.value === 1);
+    stack ||= stackOf(err);
   }
-  const ending = endProgram(thrown);
   onEnd();
+  const ending = endProgram(thrown);
   const memory = instance?.exports.memory as WebAssembly.Memory | undefined;
-  return { ...ending, ...comparePrinted(), wallMs, memoryBytes: memory?.buffer.byteLength ?? 0, stdout: programStdout(), stderr: programStderr() };
+  return { ...ending, ...comparePrinted(), wallMs, memoryBytes: memory?.buffer.byteLength ?? 0, stdout: programStdout(), stderr: programStderr(), stack };
 }
