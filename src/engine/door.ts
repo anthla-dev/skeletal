@@ -6,11 +6,6 @@ interface Engine {
   reserve: (length: number) => number;
   replyAddress: () => number;
 
-  protect: () => Length;
-  deepen: (stackBytes: number) => Length;
-  sample: () => Length;
-  locateCrash: (isDeep: boolean) => Length;
-  hotLines: (isDeep: boolean) => Length;
   facts: () => Length;
   scopes: () => Length;
   readLog: () => Length;
@@ -26,14 +21,6 @@ interface Engine {
   judgeTooBig: (memoryNeeded: number, memoryLimitMb: number) => Length;
   judgeRequest: () => Length;
   judgeAnswer: (status: number, hasChecker: boolean) => Length;
-
-  openProgram: () => void;
-  stopTooDeep: () => never;
-  sampleNow: () => void;
-  endProgram: (hasThrown: boolean) => Length;
-  comparePrinted: () => Length;
-  programStdout: () => Length;
-  programStderr: () => Length;
 
   closeWriter: (pipe: number) => void;
   closeReader: (pipe: number) => void;
@@ -60,8 +47,8 @@ const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 let running: Engine | null = null;
 let memory = new Uint8Array(0);
 
-export function open(module: WebAssembly.Module, page: WebAssembly.ModuleImports) {
-  running = new WebAssembly.Instance(module, { page }).exports as unknown as Engine;
+export function open(module: WebAssembly.Module, script: WebAssembly.ModuleImports) {
+  running = new WebAssembly.Instance(module, { script }).exports as unknown as Engine;
   running.start();
 }
 
@@ -70,7 +57,7 @@ export function engine(): Engine {
   return running;
 }
 
-export function engineMemory(): Uint8Array {
+function engineMemory(): Uint8Array {
   const { buffer } = engine().memory;
   if (memory.buffer !== buffer) memory = new Uint8Array(buffer);
   return memory;
@@ -95,8 +82,6 @@ export function put(...letters: Letter[]) {
     bytesAt(address, bytes.length).set(bytes);
   }
 }
-
-export const replyBytes = (length: Length): Uint8Array | null => (length < 0 ? null : bytesAt(engine().replyAddress(), length).slice());
 
 export const replyText = (length: Length) => textAt(engine().replyAddress(), length);
 

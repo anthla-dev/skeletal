@@ -43,9 +43,10 @@ const PACKAGES: Record<Layer, string[]> = {
 const WIDGET_PACKAGES = ['monaco-editor', '@monaco-editor/react', '@xterm/xterm', '@xterm/addon-fit'];
 const EFFECTS = ['useEffect', 'useLayoutEffect', 'useInsertionEffect'];
 const STORAGE = ['localStorage', 'sessionStorage', 'indexedDB'];
-const KEEPS_FILES = ['src/services/early-start.ts', 'src/workers/assets.ts'];
+const KEEPS_FILES = ['src/services/early-start.ts', 'src/workers/assets.ts', 'src/workers/offline.sw.js', 'src/workers/retired.sw.js'];
 const PAGES = ['src/main.tsx', 'src/docs.js', 'src/docs.css'];
 const COMPILES = 'src/core/toolchain.test-support.ts';
+const WORKER = /\.worker\.(ts|js)$/;
 const PAGE_GLOBALS = [
   'window', 'document', 'navigator', 'self', 'globalThis', 'localStorage', 'sessionStorage', 'indexedDB', 'caches', 'fetch', 'Worker',
   'setTimeout', 'setInterval', 'requestAnimationFrame', 'performance', 'postMessage',
@@ -129,7 +130,7 @@ function readSource(path: string): SourceFile {
   const file: SourceFile = {
     path: rel(path),
     layer: layerOf(path),
-    test: /\.test(-support)?\.ts$/.test(path),
+    test: /\.test(-support)?\.(ts|js)$/.test(path),
     references: [],
     packages: [],
     exports: parsed.module.staticExports.flatMap((e) => e.entries.map((entry) => entry.exportName.name ?? 'default')),
@@ -179,7 +180,7 @@ function readSource(path: string): SourceFile {
   return file;
 }
 
-const files = walkFiles(SRC, (p) => /\.(ts|tsx)$/.test(p) && !p.endsWith('.d.ts')).map(readSource);
+const files = walkFiles(SRC, (p) => /\.(ts|tsx|js)$/.test(p) && !p.endsWith('.d.ts')).map(readSource);
 const byPath = new Map(files.map((f) => [f.path, f]));
 const product = files.filter((f) => !f.test);
 const where = (f: SourceFile, line: number) => `${f.path}:${line}`;
@@ -214,10 +215,10 @@ describe('architecture', () => {
     const violations = [
       ...product.flatMap((f) => f.newWorker.filter(() => f.layer !== 'services').map((line) => `${where(f, line)} starts a Worker outside services/`)),
       ...files.flatMap((f) => f.references
-        .filter((r) => r.to.endsWith('.worker.ts') && (!r.viaUrl || f.layer !== 'services'))
+        .filter((r) => WORKER.test(r.to) && (!r.viaUrl || f.layer !== 'services'))
         .map((r) => `${r.from} loads ${r.to} ${r.viaUrl ? 'outside services/' : 'with import'}`)),
     ];
-    expect(violations, "Start a worker from services/ with new Worker(new URL('../workers/name.worker.ts', import.meta.url), { type: 'module' }).").toEqual([]);
+    expect(violations, "Start a worker from services/ with new Worker(new URL('../workers/name.worker.js', import.meta.url), { type: 'module' }).").toEqual([]);
   });
 
   it('keeps effects in ui/hooks and ui/widgets', () => {
@@ -265,7 +266,7 @@ describe('architecture', () => {
   it('gives no two modules the same name in other letters', () => {
     const seen = new Map<string, string>();
     const clashes = product.flatMap((f) => {
-      const name = f.path.replace(/\.tsx?$/, '').toLowerCase();
+      const name = f.path.replace(/\.(tsx?|js)$/, '').toLowerCase();
       const other = seen.get(name);
       seen.set(name, f.path);
       return other ? [`${other} and ${f.path}`] : [];
@@ -293,9 +294,9 @@ describe('architecture', () => {
 
   it('names the tests that compile real programs, so that npm test stays quick', () => {
     const violations = files
-      .filter((f) => f.test && !f.path.endsWith('.compile.test.ts') && f.references.some((r) => r.to === COMPILES))
+      .filter((f) => f.test && !/\.compile\.test\.(ts|js)$/.test(f.path) && f.references.some((r) => r.to === COMPILES))
       .map((f) => `${f.path} imports ${COMPILES}`);
-    expect(violations, 'Name the file *.compile.test.ts; npm run test:compile runs those.').toEqual([]);
+    expect(violations, 'Name the file *.compile.test.js; npm run test:compile runs those.').toEqual([]);
   });
 
   it('has no import cycles', () => {

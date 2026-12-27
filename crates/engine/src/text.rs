@@ -1,47 +1,13 @@
 use std::collections::HashSet;
 
 use common::limits;
+use door::{NONE, json, letters, reply, reply_json, text, texts};
 use explorer::{Code, Reply};
 use judge::{Case, Ran, Rules, Run, judge_answer, judge_run, judge_too_big};
-use rewrite::{deepen, protect, sample};
 use source::{enclosing, facts, read_log};
 use statement::{read, read_link};
 
-use crate::door::{NONE, json, letters, reply, reply_json, texts};
-
 const UNREACHABLE: u16 = 0;
-
-#[unsafe(export_name = "protect")]
-extern "C" fn protect_module() -> i32 {
-    let [module] = letters();
-    protect(&module).map_or(NONE, reply)
-}
-
-#[unsafe(export_name = "deepen")]
-extern "C" fn deepen_module(stack_bytes: u32) -> i32 {
-    let [module] = letters();
-    deepen(&module, stack_bytes).ok().flatten().map_or(NONE, reply)
-}
-
-#[unsafe(export_name = "sample")]
-extern "C" fn sample_module() -> i32 {
-    let [linked] = letters();
-    sample(&linked).map_or(NONE, |sampled| reply(protect(&sampled).unwrap_or(sampled)))
-}
-
-#[unsafe(export_name = "locateCrash")]
-extern "C" fn locate_crash(is_deep: bool) -> i32 {
-    let [linked, stack, names] = letters();
-    let names: HashSet<String> = json(&names);
-    reply_json(&locate::crash(&linked, is_deep, &crate::door::text(stack), |name| names.contains(name)))
-}
-
-#[unsafe(export_name = "hotLines")]
-extern "C" fn hot_lines(is_deep: bool) -> i32 {
-    let [linked, moments, names] = letters();
-    let names: HashSet<String> = json(&names);
-    reply_json(&locate::hot(&linked, is_deep, &json::<Vec<locate::Moment>>(&moments), |name| names.contains(name)))
-}
 
 fn run() -> Run {
     let [ran, stdout, stderr] = letters();
@@ -72,15 +38,15 @@ pub(crate) fn reply_from(status: u16, text: String) -> Reply {
 #[unsafe(export_name = "judgeAnswer")]
 extern "C" fn judge_answer_json(status: u16, has_checker: bool) -> i32 {
     let checker = has_checker.then(run);
-    let [case, text] = letters();
-    let answer = reply_from(status, crate::door::text(text));
+    let [case, answer] = letters();
+    let answer = reply_from(status, text(answer));
     reply_json(&judge_answer(&json::<Case>(&case), &answer, checker.as_ref()))
 }
 
 #[unsafe(export_name = "judgeRequest")]
 extern "C" fn judge_request() -> i32 {
     let [code, stdin] = letters();
-    reply(json::<Code>(&code).judge_request(&crate::door::text(stdin)))
+    reply(json::<Code>(&code).judge_request(&text(stdin)))
 }
 
 #[unsafe(export_name = "facts")]

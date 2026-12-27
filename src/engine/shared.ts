@@ -13,7 +13,7 @@ export const createPipe = () => new SharedArrayBuffer(PIPE_BYTES);
 
 export const createTranscript = () => new SharedArrayBuffer(TRANSCRIPT_BYTES);
 
-export function share(memory: SharedArrayBuffer): number {
+function share(memory: SharedArrayBuffer): number {
   memories.set(nextMemory, { bytes: new Uint8Array(memory), words: new Int32Array(memory) });
   return nextMemory++;
 }
@@ -54,8 +54,6 @@ export const sharedMemory = {
   sharedLoad: (id: number, word: number) => Atomics.load(wordsOf(id), word),
   sharedStore: (id: number, word: number, value: number) => void Atomics.store(wordsOf(id), word, value),
   sharedAdd: (id: number, word: number, value: number) => Atomics.add(wordsOf(id), word, value),
-  sharedSleep: (id: number, word: number, value: number) => void Atomics.wait(wordsOf(id), word, value),
   sharedWake: (id: number, word: number) => void Atomics.notify(wordsOf(id), word),
   sharedRead: (id: number, at: number, into: number, length: number) => bytesAt(into, length).set(bytesOf(id).subarray(at, at + length)),
-  sharedWrite: (id: number, at: number, from: number, length: number) => bytesOf(id).set(bytesAt(from, length), at),
 };

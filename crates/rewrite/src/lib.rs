@@ -13,8 +13,9 @@ mod protect;
 mod reader;
 mod sample;
 
-pub use deep::{ENTER, HOPS, MOST_STACKS, STACK_BYTES, deepen};
-pub use origin::{Changes, Position, custom_section, trace_back};
+pub use deep::{EARLY_PAGES, HOPS, MOST_STACKS, STACK_BYTES, deepen};
+pub use module::PAGE_BYTES;
+pub use origin::{Changes, Position, copy, custom_section, trace_back};
 pub use protect::{OVERFLOW_FLAG, UNMAPPED, protect};
 pub use reader::Malformed;
 pub use sample::{FUEL, SAMPLER, block_from, sample};

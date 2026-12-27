@@ -4,7 +4,7 @@ A browser IDE for Codeforces-style problems. Write C++ next to your test cases, 
 
 **Try it: [skeletal.pages.dev](https://skeletal.pages.dev)**
 
-- **Runs in your browser.** Clang, built as WebAssembly, compiles C++20 or C++23, and each case runs in its own worker. There is no server, and your code stays on your machine. After the first visit it works offline.
+- **Runs in your browser.** Clang, built as WebAssembly, compiles C++20 or C++23, and each case runs in a sandbox. There is no server, and your code stays on your machine. After the first visit it works offline.
 - **Points at the line.** A crash comes with the line it happened on, and a time limit with the lines that took the most time.
 - **Checks code as you type**, with optional clangd for completions, hovers and go to definition.
 - **Imports from Codeforces**: a bookmark brings a problem's name, limits and samples.
@@ -60,7 +60,7 @@ The engine is written in Rust and runs as WebAssembly: it judges, runs programs 
 | `cpp/` | The C++ that goes into the visitor's own program |
 | `src/engine/` | The typed door between the engine and the page |
 | `src/core/` | Plain logic with no browser APIs, shared by the layers below |
-| `src/workers/` | Clang, clangd, and running one program |
+| `src/workers/` | Clang, clangd, and running programs |
 | `src/services/` | State, the compile queue and the runs |
 | `src/ui/` | React components |
 

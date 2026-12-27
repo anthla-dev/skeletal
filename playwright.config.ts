@@ -22,9 +22,9 @@ export default defineConfig({
     timeout: 300_000,
   },
   projects: [
-    { name: 'chromium', testMatch: /\.spec\.ts$/, use: chrome },
-    { name: 'firefox', testMatch: /\.spec\.ts$/, use: { ...devices['Desktop Firefox'], viewport } },
-    { name: 'webkit', testMatch: /\.spec\.ts$/, use: { browserName: 'webkit', viewport, ...(process.platform === 'linux' && linuxSafari) } },
+    { name: 'chromium', testMatch: /\.spec\.(ts|js)$/, use: chrome },
+    { name: 'firefox', testMatch: /\.spec\.(ts|js)$/, use: { ...devices['Desktop Firefox'], viewport } },
+    { name: 'webkit', testMatch: /\.spec\.(ts|js)$/, use: { browserName: 'webkit', viewport, ...(process.platform === 'linux' && linuxSafari) } },
     { name: 'bench', testMatch: /\.bench\.ts$/, use: chrome },
     { name: 'live', testMatch: /\.live\.ts$/, use: chrome },
   ],

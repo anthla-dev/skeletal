@@ -2,13 +2,11 @@ import STDCXX_H from '../../cpp/stdc++.h?raw';
 import { withPch } from '../core/pch';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
 import { GCC_HEADERS, LIBRARIES, PROGRAM, RUNTIME, hasExceptions, withGccHeaders } from '../core/toolchain';
-import { protect, readLog } from '../engine/code';
-import { startEngine } from '../engine/start';
 import { CLANG_FILES, importOnceThere, pbdsHeaders, unpack, unpackBytes, type Folder } from './assets';
 import { post } from './post';
 
 type RunClang = (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<typeof PROGRAM, Uint8Array>>;
-const send = (message: CompilerMessage, transfer: Transferable[] = []) => post(message, transfer);
+const send = (message: CompilerMessage) => post(message);
 
 const realFetch = globalThis.fetch.bind(globalThis);
 const modules = new Map<string, WebAssembly.Module>();
@@ -93,18 +91,23 @@ async function pchFor(headers: string | null, runClang: RunClang): Promise<Uint8
   return Promise.race([entry.ready, new Promise<null>((resolve) => setTimeout(() => resolve(null), PCH_WAIT_MS))]);
 }
 
+function shared(program: Uint8Array): SharedArrayBuffer {
+  const memory = new (globalThis.SharedArrayBuffer ?? ArrayBuffer)(program.length) as SharedArrayBuffer;
+  new Uint8Array(memory).set(program);
+  return memory;
+}
+
 self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
   if (e.data.type === 'init') {
-    startEngine(e.data.engine);
     for (const [url, module] of e.data.modules) modules.set(url, module);
     resources = e.data.resources;
     return;
   }
   const { id, source, files, name, check, needsTestlib, needsGccHeaders, precompiled: headersMade } = e.data;
   const t0 = performance.now();
-  let dec = new TextDecoder();
+  const decoder = new TextDecoder();
   let log = '';
-  const sink = (b: Uint8Array | null) => { if (b) log += dec.decode(b, { stream: true }); };
+  const sink = (b: Uint8Array | null) => { if (b) log += decoder.decode(b, { stream: true }); };
   try {
     const [{ runClang }, prepared, libraries, gcc] = await Promise.all([
       load(),
@@ -117,24 +120,12 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
     const headers = { 'stdc++.h': STDCXX_H };
     const inputs = { ...files, bitset: __BITSET_H__, [name]: source, ...prepared, [LIBRARIES]: libraries, ...(gcc && { [GCC_HEADERS]: gcc }) };
     const pch = await pchFor(headersMade, runClang);
-    const viaPch = pch && await runClang(withPch(args), { ...inputs, bits: { ...headers, 'stdc++.h.pch': pch } }, { stdout: sink, stderr: sink })
-      .catch((err: unknown) => {
-        if (!readLog(log, []).blamesPrecompiledHeaders) throw err;
-        log = '';
-        dec = new TextDecoder();
-        return null;
-      });
-    const out = viaPch || await runClang(args, { ...inputs, bits: headers }, { stdout: sink, stderr: sink });
-    if (check) {
-      send({ type: 'compiled', id, ok: true, program: null, log, ms: Math.round(performance.now() - t0), reason: null });
-      return;
-    }
-    const linked = out[PROGRAM];
-    const wasm = protect(linked) ?? linked.slice();
-    send({ type: 'compiled', id, ok: true, program: { linked, wasm }, log, ms: Math.round(performance.now() - t0), reason: null }, [linked.buffer, wasm.buffer]);
+    const bits = pch ? { ...headers, 'stdc++.h.pch': pch } : headers;
+    const out = await runClang(pch ? withPch(args) : args, { ...inputs, bits }, { stdout: sink, stderr: sink });
+    send({ type: 'compiled', id, ok: true, linked: check ? null : shared(out[PROGRAM]), log, ms: Math.round(performance.now() - t0), reason: null });
   } catch (err) {
     const isExit = typeof (err as { code?: unknown })?.code === 'number';
     const reason = isExit ? null : String((err as Error)?.message ?? err);
-    send({ type: 'compiled', id, ok: false, program: null, log, ms: Math.round(performance.now() - t0), reason });
+    send({ type: 'compiled', id, ok: false, linked: null, log, ms: Math.round(performance.now() - t0), reason });
   }
 };

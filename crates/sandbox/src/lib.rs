@@ -3,17 +3,19 @@
 mod abi;
 mod ending;
 mod files;
+mod run;
 mod streams;
 mod system;
 
 pub use abi::Errno;
 pub use ending::{Stop, Thrown};
+pub use run::{Contents, Host, Job, Report, Run, Said};
 pub use system::Halt;
 
 use common::text::output;
 use judge::{Checker, Comparison, DiffWindow, Trap, compare, window};
-use pipe::{Reader, Recorder, Shared, Side, Writer};
-use serde::{Deserialize, Serialize};
+use pipe::{Reader, Recorder, Shared, Writer};
+use serde::Serialize;
 
 use files::{Files, Node};
 use streams::{LastBytes, Output, Scratch};
@@ -29,20 +31,20 @@ pub trait Machine {
     fn sleep_ns(&self, ns: u64);
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct Job {
-    pub args: Vec<String>,
-    pub file_names: Vec<String>,
-    pub output_limit: usize,
-    pub keep_stdout: usize,
-    pub has_expected: bool,
-    pub checker: Checker,
-    pub eps: f64,
-    pub stdin: Option<u32>,
-    pub stdout: Option<u32>,
-    pub log: Option<(u32, Side)>,
+#[derive(Debug)]
+struct Guest<M> {
+    machine: M,
+    unmapped: u32,
+}
+
+impl<M: Machine> Guest<M> {
+    fn read(&self, at: u32, into: &mut [u8]) -> bool {
+        into.is_empty() || at.checked_sub(self.unmapped).is_some_and(|at| self.machine.read_guest(at, into))
+    }
+
+    fn write(&self, at: u32, from: &[u8]) -> bool {
+        from.is_empty() || at.checked_sub(self.unmapped).is_some_and(|at| self.machine.write_guest(at, from))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -82,7 +84,7 @@ enum Descriptor<S> {
 
 #[derive(Debug)]
 pub struct Sandbox<M, S> {
-    machine: M,
+    guest: Guest<M>,
     args: Vec<String>,
     table: Vec<Option<Descriptor<S>>>,
     files: Files,
@@ -132,7 +134,7 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
         }
         let kept = if expected.is_some() { output_limit } else { keep_stdout };
         Self {
-            machine,
+            guest: Guest { machine, unmapped: 0 },
             args: std::iter::once("main".into()).chain(args).collect(),
             table,
             files,

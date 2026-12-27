@@ -1,6 +1,6 @@
 #![allow(dead_code, unreachable_pub, clippy::panic, clippy::unwrap_used)]
 
-use rewrite::{ENTER, HOPS};
+use rewrite::HOPS;
 use wasmi::{Caller, Config, Engine, Extern, ExternType, Func, Instance, Linker, Module, Store, Val};
 
 pub struct Ran {
@@ -31,10 +31,10 @@ pub fn start(bytes: &[u8]) -> Result<Program, String> {
     let mut linker = Linker::new(&engine);
     for import in module.imports().filter(|import| import.module() == HOPS) {
         let ExternType::Func(of) = import.ty() else { panic!("{import:?}") };
-        let enter = format!("{ENTER}{}", import.name());
+        let name = import.name().to_string();
         let hop = Func::new(&mut store, of.clone(), move |mut caller: Caller<'_, u32>, given, results| {
             *caller.data_mut() += 1;
-            let Some(Extern::Func(entry)) = caller.get_export(&enter) else { panic!("{enter} is missing") };
+            let Some(Extern::Func(entry)) = caller.get_export(&name) else { panic!("{name} is missing") };
             entry.call(&mut caller, given, results)
         });
         linker.define(HOPS, import.name(), hop).unwrap();

@@ -1,10 +1,8 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
+use door::{SharedMemory, reply_json};
 use pipe::{Observer, Watcher, read_transcript};
-
-use crate::door::reply_json;
-use crate::page::SharedMemory;
 
 thread_local! {
     static WATCHED: RefCell<BTreeMap<u32, Watcher<SharedMemory>>> = const { RefCell::new(BTreeMap::new()) };

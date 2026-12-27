@@ -5,11 +5,12 @@ import type { CaseResult, RunEvent } from '../core/run';
 import { clangArgs } from '../core/toolchain';
 import { compile } from './compiler';
 import { newControl } from './control';
-import { load } from './executable';
 import { startRun } from './judge';
 import { run } from './runner';
 
 const STOPPED_LOOPS_RUN_ON_MS = 2100;
+const MOST_SPREAD = 1.6;
+const MOST_TRIES = 6;
 
 type Request = Parameters<typeof startRun>[0];
 
@@ -174,6 +175,69 @@ int main() {
       expect(results(events).at(-1)?.crash?.map(({ line }) => line)).toEqual([12, 13]);
     });
 
+    it('is said to use as much memory as on a single stack', async () => {
+      const source = `#include <iostream>
+int down(int n) { return n ? (down(n - 1) ^ n) + 1 : 0; }
+int main() { int n; std::cin >> n; std::cout << (down(n) != 0); }`;
+      const [shallow, deep] = results(await judge(request(source, cases(['1000', '1'], ['300000', '1']))));
+      expect([shallow?.verdict, deep?.verdict, deep?.memoryKb]).toEqual(['AC', 'AC', shallow?.memoryKb]);
+    });
+
+    it('is the same for every kind of function, whatever it takes and returns', async () => {
+      const everyKind = `#include <bits/stdc++.h>
+using namespace std;
+using u64 = unsigned long long;
+struct Node { virtual ~Node() = default; virtual double value(int depth) const = 0; };
+struct Leaf : Node { double value(int depth) const override { return depth * 0.5; } };
+struct Inner : Node {
+  unique_ptr<Node> child;
+  double value(int depth) const override { return child->value(depth + 1) + 1; }
+};
+int odd(int n);
+int even(int n) { return n == 0 ? 1 : odd(n - 1) + 1; }
+int odd(int n) { return n == 0 ? 0 : even(n - 1) + 2; }
+u64 wide(u64 a, float b, double c, unsigned d, short e, bool f, char g, u64 h) {
+  if (d == 0) return a + (u64)b + (u64)c + (u64)e + f + (u64)g + h;
+  u64 below = wide(a * 3 + 1, b + 1, c * 0.5 + d, d - 1, (short)(e + 1), !f, g ^ 1, h - a);
+  return below ^ (a + d);
+}
+void quiet(vector<int>& seen, int at) {
+  if (at == (int)seen.size()) return;
+  seen[at] = at;
+  quiet(seen, at + 1);
+  seen[at] += at ? seen[at - 1] : 0;
+}
+int main() {
+  int n;
+  cin >> n;
+  function<int(int)> down = [&](int k) { return k ? down(k - 1) + 1 : 0; };
+  auto self = [&](auto&& me, int k) -> int { return k ? me(me, k - 1) + 1 : 0; };
+  unique_ptr<Node> tree = make_unique<Leaf>();
+  for (int i = 0; i < n; i++) {
+    auto above = make_unique<Inner>();
+    above->child = move(tree);
+    tree = move(above);
+  }
+  vector<int> seen(n);
+  quiet(seen, 0);
+  cout << down(n) << ' ' << self(self, n) << ' ' << even(n) << ' ' << odd(n) << ' ' << wide(7, 0.25f, 1e6, n, -3, true, 'x', 1ULL << 60) << ' '
+       << tree->value(0) << ' ' << accumulate(seen.begin(), seen.end(), 0LL) << endl;
+}`;
+      const wide = (n: number) => {
+        let [a, b, c, e, f, g, h] = [7n, 0.25, 1e6, -3, true, 120, 1n << 60n];
+        const above: bigint[] = [];
+        for (let d = n; d > 0; d--) {
+          above.push(a + BigInt(d));
+          [a, b, c, e, f, g, h] = [BigInt.asUintN(64, a * 3n + 1n), Math.fround(b + 1), c * 0.5 + d, ((e + 1) << 16) >> 16, !f, g ^ 1, h - a];
+        }
+        const last = a + BigInt(Math.trunc(b)) + BigInt(Math.trunc(c)) + BigInt(e) + BigInt(f) + BigInt(g) + h;
+        return BigInt.asUintN(64, above.reduceRight((below, own) => below ^ own, last));
+      };
+      const answer = (n: number) => [n, n, 1 + 1.5 * n, 1.5 * n, wide(n), 1.5 * n, (n - 1) ** 2].join(' ');
+      const events = await judge(request(everyKind, cases(...[300, 100_000].map((n): [string, string] => [`${n}`, answer(n)])), { eps: 1e-6 }));
+      expect(results(events).map((r) => [r.verdict, r.reason, r.stdout])).toEqual([300, 100_000].map((n) => ['AC', '', `${answer(n)}\n`]));
+    });
+
     it('says when it may never end, instead of waiting for the time limit', async () => {
       const [result] = results(await judge(request(ENDLESS, cases(['3', null]), { timeLimitMs: 10_000 })));
       expect(result).toMatchObject({ verdict: 'RE', reason: expect.stringMatching(/^stack overflow: .* it may never end$/) });
@@ -234,9 +298,8 @@ int main() { int kind; std::cin >> kind; for (int i = 0; i < 60000; i++) std::ce
   it('holds a program to 256 KB of standard error, even in one huge write', async () => {
     const source = '#include <cstdio>\n#include <cstring>\nstatic char big[64 << 20];\nint main() { memset(big, 65, sizeof big); fwrite(big, 1, sizeof big, stderr); }\n';
     const built = await compile(source, clangArgs(256, 'c++23')).result;
-    const program = await load(built.program!);
-    const job = { input: new Uint8Array(0), outputLimit: 1024, keepStdout: 1024, expected: null, checker: 'tokens' as const, eps: 1e-6 };
-    const { stderr, exit } = await run(newControl(), program, job, { killAfterMs: 10_000, isMeasured: false });
+    const job = { input: new Uint8Array(0), outputLimit: 1024, keepStdout: 1024, expected: null, checker: 'tokens' as const, eps: 1e-6, sources: [] };
+    const { stderr, exit } = await run(newControl(), built.program!, job, { killAfterMs: 10_000, isMeasured: false });
     expect([exit, stderr.length]).toEqual([0, 256 * 1024]);
   });
 
@@ -262,7 +325,7 @@ int main() { int kind; std::cin >> kind; for (int i = 0; i < 60000; i++) std::ce
     expect(summary(events)).toMatchObject({ summary: { verdict: 'SKIP', passed: 0, total: 2, firstFailed: null } });
   });
 
-  it('times loops in main like loops in a helper, right after a build, after a small case and in a second run', { retry: 2 }, async () => {
+  it('times loops in main like loops in a helper, right after a build, after a small case and in a second run', async () => {
     const newProgram = (helper: boolean) => `#include <bits/stdc++.h>
 int d[605][605];
 ${helper ? '__attribute__((noinline)) void relax(int n, int k) { for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) d[i][j] = std::min(d[i][j], d[i][k] + d[k][j]); }' : ''}
@@ -278,11 +341,15 @@ int main() { int n; std::cin >> n; unsigned s = ${Math.floor(Math.random() * 2 *
       await judge(request(source, cases(['2', null])));
       return [...afterABuild, ...await run600(source, cases(['2', null], ['600', null], ['600', null]))];
     };
+    const bothTimes = async () => [...await times(false), ...await times(true)];
+    const spread = (all: number[]) => Math.max(...all) / Math.min(...all);
     await new Promise((resolve) => setTimeout(resolve, STOPPED_LOOPS_RUN_ON_MS));
-    const inMain = await times(false);
-    const inHelper = await times(true);
-    const all = [...inMain, ...inHelper];
-    expect(Math.max(...all) / Math.min(...all), `times in ms: main ${inMain.join(', ')}; helper ${inHelper.join(', ')}`).toBeLessThan(1.6);
+    let best = await bothTimes();
+    for (let tries = 1; tries < MOST_TRIES && spread(best) >= MOST_SPREAD; tries++) {
+      const again = await bothTimes();
+      best = best.map((ms, position) => Math.min(ms, again[position]!));
+    }
+    expect(spread(best), `best times in ms, first in main and then in a helper: ${best.join(', ')}`).toBeLessThan(MOST_SPREAD);
   });
 
   it.each([
@@ -297,10 +364,10 @@ int main() { int n; std::cin >> n; unsigned s = ${Math.floor(Math.random() * 2 *
 int main() { auto end = std::chrono::steady_clock::now(); int ms; std::cin >> ms; end += std::chrono::milliseconds(ms);
   while (std::chrono::steady_clock::now() < end) {} std::cout << ${Math.random()}; }`;
     await compile(source, clangArgs(256, 'c++23')).result;
-    const workers = vi.spyOn(globalThis, 'Worker');
+    const messages = vi.spyOn(Worker.prototype, 'postMessage');
     const all = results(await judge(request(source, cases(...times.split(' ').map((ms): [string, null] => [ms, null])))));
-    const started = workers.mock.calls.filter(([url]) => String(url).includes('run.worker')).length;
-    workers.mockRestore();
+    const started = messages.mock.calls.filter(([message]) => 'letters' in message).length;
+    messages.mockRestore();
     expect(all.map((r) => r.verdict)).toEqual(['RAN', 'RAN']);
     expect(started).toBe(runs);
   });

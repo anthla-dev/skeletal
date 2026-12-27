@@ -24,6 +24,8 @@ int main() {
 }
 `;
 
+const NO_TAB_MS = 500;
+
 const TOOLS = [
   'fast-io.o', 'libc++.a', 'libc++abi.a', 'llvm-resources.tar', 'llvm.core.wasm', 'llvm.core2.wasm', 'llvm.core3.wasm', 'llvm.core4.wasm', 'stdc++-c++23.pch',
 ];
@@ -114,6 +116,7 @@ test('shows a new version at once, and drops the old files when no tab uses them
   for (const tab of [page, second, third]) await tab.close();
   await expect(async () => {
     await last.goto('about:blank');
+    await last.waitForTimeout(NO_TAB_MS);
     await openEditor(last);
     await expect(last).toHaveTitle('Next', { timeout: 1000 });
   }).toPass();
