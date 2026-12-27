@@ -96,7 +96,6 @@ impl App {
         let options = json!({
             "autocomplete": prefs.autocomplete,
             "closesBrackets": prefs.closes_brackets,
-            "font": self.platform.mono_font(),
             "fontSize": prefs.font_size,
             "lineHeight": self.platform.line_height(prefs.font_size),
             "minimap": prefs.minimap,

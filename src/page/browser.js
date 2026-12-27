@@ -18,7 +18,7 @@ export function listenToPage(name, act, isFirst) {
 
 export const loadEditors = () => import('./editors.js').catch((error) => Promise.reject(describe(error)));
 
-export async function openTerminal(host, font, fontSize, hear) {
+export async function openTerminal(host, fontSize, hear) {
   const terminal = await import('./terminal.js');
-  return terminal.openTerminal(host, font, fontSize, hear);
+  return terminal.openTerminal(host, fontSize, hear);
 }

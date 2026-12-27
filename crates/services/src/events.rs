@@ -24,7 +24,7 @@ pub struct CaseResult {
 }
 
 impl CaseResult {
-    pub(crate) fn of(id: CaseId, outcome: Outcome) -> Self {
+    pub fn of(id: CaseId, outcome: Outcome) -> Self {
         Self { id, outcome, transcript: None, crash: Vec::new(), hot: Vec::new() }
     }
 

@@ -6,7 +6,6 @@ import { describe } from './page/describe.js';
 import { endEverything } from './page/life.js';
 import { deleteOldSaves } from './page/old-saves.js';
 import { load } from './page/workers.js';
-import './styles.css';
 
 const root = document.getElementById('root');
 
@@ -36,6 +35,7 @@ async function open() {
   const module = await load(PAGE);
   loadEditors().then(workOffline).catch(() => {});
   initSync({ module });
+  root.replaceChildren();
   start(root, CLANG_VERSION);
   addEventListener('error', ({ error, message }) => check(error ?? message));
   addEventListener('unhandledrejection', ({ reason }) => check(reason));

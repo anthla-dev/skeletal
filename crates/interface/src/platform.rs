@@ -1,7 +1,6 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Platform {
     Mac,
-    Windows,
     Other,
 }
 
@@ -12,25 +11,12 @@ impl Platform {
 
     fn named(name: &str) -> Self {
         let name = name.to_ascii_lowercase();
-        if ["mac", "iphone", "ipad"].iter().any(|known| name.contains(known)) {
-            Self::Mac
-        } else if name.contains("win") {
-            Self::Windows
-        } else {
-            Self::Other
-        }
+        let is_mac = ["mac", "iphone", "ipad"].iter().any(|known| name.contains(known));
+        if is_mac { Self::Mac } else { Self::Other }
     }
 
     pub(crate) const fn modifier_key(self) -> &'static str {
         if matches!(self, Self::Mac) { "⌘" } else { "Ctrl" }
-    }
-
-    pub(crate) const fn mono_font(self) -> &'static str {
-        match self {
-            Self::Mac => "Menlo, Monaco, 'Courier New', monospace",
-            Self::Windows => "Consolas, 'Courier New', monospace",
-            Self::Other => "'Droid Sans Mono', 'monospace', monospace",
-        }
     }
 
     pub(crate) const fn font_size(self) -> u32 {
@@ -48,7 +34,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fonts_and_keys_are_the_ones_of_the_platform() {
+    fn sizes_and_keys_are_the_ones_of_the_platform() {
         let names = ["MacIntel", "iPhone", "Win32", "Windows", "Linux x86_64", ""];
         let platforms = names.map(Platform::named);
         assert_eq!(platforms.map(Platform::modifier_key), ["⌘", "⌘", "Ctrl", "Ctrl", "Ctrl", "Ctrl"]);

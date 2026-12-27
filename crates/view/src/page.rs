@@ -97,6 +97,12 @@ impl<A: App> Page<A> {
 
 pub struct Link<A: App>(Weak<Page<A>>);
 
+impl<A: App> Default for Link<A> {
+    fn default() -> Self {
+        Self(Weak::new())
+    }
+}
+
 impl<A: App> Clone for Link<A> {
     fn clone(&self) -> Self {
         Self(Weak::clone(&self.0))

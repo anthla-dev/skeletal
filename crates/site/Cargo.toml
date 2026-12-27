@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 common.workspace = true
 explorer.workspace = true
+interface.workspace = true
 manual.workspace = true
 serde_json.workspace = true
 sha2 = "0.11.3"

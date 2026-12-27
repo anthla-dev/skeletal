@@ -52,7 +52,7 @@
 @font-face {
   font-family: icons;
   font-display: block;
-  src: url('../node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.ttf');
+  src: url('./engine/icons.ttf');
 }
 
 * { box-sizing: border-box; scrollbar-color: var(--scrollbar) transparent; scrollbar-width: thin; }
@@ -98,6 +98,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .tone-idle, .tone-pending, .tone-queued, .tone-running { --tone: var(--input-border); }
 
 .app { display: flex; flex-direction: column; height: 100%; }
+#root:has(> [inert]) { cursor: progress; }
 
 .recovery { max-width: 560px; height: 100%; margin: 0 auto; padding: 15vh 16px 16px; overflow: auto; font-size: 14px; }
 .recovery h1 { margin: 0 0 8px; font-size: 20px; font-weight: 600; color: var(--fg-strong); }

@@ -1,7 +1,6 @@
 #![forbid(unsafe_code)]
 
 mod code;
-mod html;
 mod interaction;
 mod speed;
 mod values;

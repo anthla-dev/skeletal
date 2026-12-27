@@ -7,7 +7,7 @@ use super::node::Node;
 #[wasm_bindgen(raw_module = "../page/browser.js")]
 extern "C" {
     #[wasm_bindgen(js_name = openTerminal)]
-    fn open_terminal(host: &Node, font: &str, font_size: u32, hear: &Hear) -> Promise;
+    fn open_terminal(host: &Node, font_size: u32, hear: &Hear) -> Promise;
 
     #[derive(Debug)]
     type Terminal;
@@ -34,9 +34,9 @@ pub struct Screen {
 }
 
 impl Screen {
-    pub async fn open(host: &Node, font: &str, font_size: u32, hear: impl Fn(String) + 'static) -> Option<Self> {
+    pub async fn open(host: &Node, font_size: u32, hear: impl Fn(String) + 'static) -> Option<Self> {
         let hear = Hear::new(hear);
-        let terminal = JsFuture::from(open_terminal(host, font, font_size, &hear)).await.ok()?;
+        let terminal = JsFuture::from(open_terminal(host, font_size, &hear)).await.ok()?;
         Some(Self { terminal: terminal.unchecked_into(), _hear: hear })
     }
 

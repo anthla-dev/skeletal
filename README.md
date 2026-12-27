@@ -38,9 +38,8 @@ The first start takes about a minute, because it builds the engine and precompil
 | Command | What it does |
 | --- | --- |
 | `npm run lint` and `npm run typecheck` | Run oxlint and TypeScript |
-| `npm run build-engine` | Builds the engine again after a change in `crates/` |
+| `npm run build-engine` | Builds the engine and both pages again after a change in `crates/` or `docs/manual.md` |
 | `npm run prepare-files` | Also makes the compiler's files again after a change in `cpp/` or `crates/site/` |
-| `cargo site docs` | Writes the documentation page again after a change in `docs/manual.md` |
 | `npm run lint:rust` | Runs rustfmt and Clippy |
 | `npm run test:rust` | Tests everything in `crates/` |
 | `npm test` | Unit tests in Node, in a few seconds |

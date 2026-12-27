@@ -2,6 +2,7 @@ use common::REPOSITORY;
 use common::files::{CHECKER, CHECKER_EXAMPLE, INTERACTOR, INTERACTOR_EXAMPLE, SOURCE};
 use common::limits::{KB, LIMITS, MB};
 use common::number::show;
+use common::text::escape;
 use explorer::{CORE_SLOWDOWN, GCC, HOST, on_codeforces};
 use judge::{Checker, DEFAULT_SETTINGS, Verdict};
 use serde::Deserialize;
@@ -9,8 +10,6 @@ use serde::de::IntoDeserializer;
 use serde::de::value::Error;
 use source::Standard;
 use terminal::DEFAULT_COMMAND;
-
-use crate::html::escape;
 
 pub(crate) struct Values<'a> {
     pub(crate) clang_version: &'a str,

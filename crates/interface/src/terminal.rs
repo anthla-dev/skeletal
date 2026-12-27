@@ -137,13 +137,13 @@ impl Host for Page {
 impl App {
     fn start_terminal(&mut self) {
         let (link, host) = (self.link.clone(), self.terminal.host.clone());
-        let (font, font_size) = (self.platform.mono_font(), self.prefs.font_size);
+        let font_size = self.prefs.font_size;
         self.terminal.starting = Some(Task::start(async move {
             let hears = link.clone();
             let hear = move |keys: String| {
                 hears.read(|app| app.terminal.running.as_ref().map(|running| running.shell.receive(&keys)));
             };
-            if let Some(screen) = Screen::open(&host, font, font_size, hear).await {
+            if let Some(screen) = Screen::open(&host, font_size, hear).await {
                 link.update(move |app| app.take_screen(screen, font_size));
             }
         }));

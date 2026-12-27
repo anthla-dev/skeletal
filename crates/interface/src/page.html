@@ -7,16 +7,17 @@
     <title>Skeletal</title>
     <link rel="icon" href="data:," />
     <link rel="preload" as="fetch" crossorigin href="/src/engine/page.wasm" />
+    <style>@import '/src/styles.css';</style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">{view}</div>
     <template id="failure">
       <main class="recovery">
         <div role="alert">
           <h1>Skeletal couldn’t start</h1>
           <p>It needs a recent version of Chrome, Edge, Firefox or Safari. If yours is recent, reload the page.</p>
         </div>
-        <p><a href="https://github.com/anthla-dev/skeletal/issues" target="_blank" rel="noreferrer">Report it on GitHub</a> with this message, so that it can be fixed:</p>
+        <p><a href="{repository}/issues" target="_blank" rel="noreferrer">Report it on GitHub</a> with this message, so that it can be fixed:</p>
         <pre></pre>
       </main>
     </template>
