@@ -1,7 +1,9 @@
+use std::ops::Range;
+
 use common::text::is_space;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Token<'a> {
+pub enum Token<'a> {
     Directive(&'a str),
     EndOfDirective,
     Header { name: &'a str, quoted: bool },
@@ -15,8 +17,9 @@ pub(crate) enum Token<'a> {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct Lexer<'a> {
+pub struct Lexer<'a> {
     source: &'a str,
+    start: usize,
     at: usize,
     line_is_new: bool,
     in_directive: bool,
@@ -35,8 +38,12 @@ fn is_word(byte: u8) -> bool {
 }
 
 impl<'a> Lexer<'a> {
-    pub(crate) fn new(source: &'a str) -> Self {
-        Self { source, at: 0, line_is_new: true, in_directive: false, wants_header: false }
+    pub fn new(source: &'a str) -> Self {
+        Self { source, start: 0, at: 0, line_is_new: true, in_directive: false, wants_header: false }
+    }
+
+    pub fn span(&self) -> Range<usize> {
+        self.start..self.at
     }
 
     fn bytes(&self) -> &'a [u8] {
@@ -185,6 +192,7 @@ impl<'a> Iterator for Lexer<'a> {
 
     fn next(&mut self) -> Option<Token<'a>> {
         self.skip_space();
+        self.start = self.at;
         let wants_header = std::mem::take(&mut self.wants_header);
         let byte = match self.peek(0) {
             None | Some(b'\n') if self.in_directive => {
@@ -298,6 +306,17 @@ mod tests {
         fn any_text_can_be_read_to_its_end(source in r#"([a-zR#"'/*\\\n<>(){}:.0-9 é-]|//|/\*|\*/|R"\(|\\\n){0,60}"#) {
             let count = Lexer::new(&source).count();
             prop_assert!(count <= 2 * source.len() + 1);
+        }
+
+        #[test]
+        fn each_token_has_a_place_of_its_own(source in r#"([a-zR#"'/*\\\n<>(){}:.0-9 é-]|//|/\*|\*/|R"\(|\\\n){0,60}"#) {
+            let mut lexer = Lexer::new(&source);
+            let mut end = 0;
+            while lexer.next().is_some() {
+                let span = lexer.span();
+                prop_assert!(end <= span.start && source.get(span.clone()).is_some());
+                end = span.end;
+            }
         }
     }
 }

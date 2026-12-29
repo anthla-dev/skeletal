@@ -11,8 +11,8 @@ engine ← core ← services ← ui
 
 | Folder | What goes there | What it may import |
 | --- | --- | --- |
-| `crates/` | The engine, in Rust: what reads text from outside, changes or runs a program, or decides a verdict. And `crates/site`, which builds the site | Other crates |
-| `cpp/` | The C++ that becomes a part of the visitor's own program, and the flags it needs | |
+| `crates/` | The engine, in Rust: what reads text from outside, changes or runs a program, or decides a verdict. And `crates/site` and `crates/manual`, which build the site and its documentation | Other crates and `cpp/` |
+| `cpp/` | The C++ that becomes a part of the visitor's own program, and the flags it needs. And the examples of a checker and an interactor | |
 | `src/engine/` | The typed door to it, which only carries values to and from the Rust code | Only `engine/` |
 | `src/core/` | Plain logic on the page's own objects: the problem, the layout, the compiler's flags. It uses no browser API, so the page, the workers and Node all run it. | `engine/` and `cpp/` |
 | `src/workers/` | Clang, clangd, and running one program | `engine/`, `core/` and `cpp/` |
@@ -56,7 +56,8 @@ The page, the compile worker and every run worker start the same WebAssembly mod
 | Command | What it does |
 | --- | --- |
 | `cargo site engine` | Builds the engine. That's all that the tests in Node need. |
-| `cargo site prepare` | Also gets the compiler, clangd, their headers and their libraries ready in `public/` |
+| `cargo site docs` | Writes the documentation page |
+| `cargo site prepare` | Does both, and gets the compiler, clangd, their headers and their libraries ready in `public/` |
 | `cargo site finish` | Adds what depends on everything else in `dist/`: the service worker, and the preload of the engine |
 
 - **Recipes.** Each file has a recipe, and its name ends in a hash of all that goes into it: the compiler's version, the flags, the source. So nothing is made twice, a change makes only the files it affects again, and no browser can take a new file for an old one. A file that no recipe makes any more is deleted. In CI, a build starts from the files of the last one. Every job there makes what is missing, because the first one to finish saves the files for the next build.
@@ -73,7 +74,7 @@ Rust is the default. C++ is for what is linked into the visitor's program, and J
 - **Rust** has what reads bytes or text that anyone may have written, runs a program, or decides a verdict, and what builds the site. It is fast at that: the stack check takes 3 ms on a typical program and took 45 in TypeScript, and comparing two million lines takes 0.07 s and took 0.4. Its types and its tools also find mistakes that hide well. The move turned up two in the pipes: a reader could be told that the output had ended and miss a line written just before, and a writer could wait forever for a reader that had just left.
 - **C++** has what becomes a part of the visitor's own program, in `cpp/`. The linker puts `fast-io.cpp` and `exceptions.cpp` in place of functions of libc++, so they take and return libc++'s own types.
 - **TypeScript** has what works on the browser's own objects: React, Monaco, xterm.js, workers, `fetch` and the caches. Rust would reach each of them through JavaScript anyway, one call at a time, and without the types that those libraries come with. Problem files are read there too: the browser turns JSON straight into the strings that the page shows, and a file can have 256 MB of it. And starting a program on a new stack stays there, because only JavaScript can ask for one.
-- **JavaScript** has the service worker, because a browser starts one only from a script, and the few lines of the build that a library asks for.
+- **JavaScript** has the service worker, because a browser starts one only from a script, the few lines of the build that a library asks for, and `src/docs.js`. That one only changes a few elements that are already there, which WebAssembly would have to do through JavaScript anyway.
 
 One language for the whole engine means one module, one set of types and one toolchain. So before another one comes in, it has to do something on the code that is here that these can't, and the difference has to be measured. These would also have fitted some of it:
 
@@ -207,7 +208,7 @@ After each case, `checker.cpp` runs in a worker of its own on `input.txt`, `outp
 
 `testlib.h` is slow to compile: a checker took 17 s without a precompiled header, and 10 s with one. Code that starts with `testlib.h` uses the precompiled `<bits/stdc++.h>`, which has all the headers it includes. It also skips Clang's own optimization passes (`quickBuild` in `core/toolchain.ts`), because the linker runs them again on the parts that are used. That takes 6 s, and the program is kept for later runs.
 
-`core/templates.ts` holds the examples of `checker.cpp` and `interactor.cpp` that Settings makes. The documentation page shows the same ones.
+`cpp/examples/` has the `checker.cpp` and `interactor.cpp` that Settings makes. The documentation page shows the same ones.
 
 ## Interactive problems
 
@@ -227,7 +228,7 @@ Shared memory needs the cross-origin isolation headers in `public/_headers`. cla
 
 ## Check with GCC
 
-`services/gcc-check.ts` sends one case to Compiler Explorer, to GCC 13.2 for C++20 or 14.2 for C++23 (`on_codeforces` in `crates/explorer`), and compares the output here with the same functions as **Run**. A custom checker also runs here. When Codeforces updates its compilers, change the ids there, run `cargo run -p contract`, change the table in the documentation, and record the programs in `parity/` again.
+`services/gcc-check.ts` sends one case to Compiler Explorer, to GCC 13.2 for C++20 or 14.2 for C++23 (`on_codeforces` in `crates/explorer`), and compares the output here with the same functions as **Run**. A custom checker also runs here. When Codeforces updates its compilers, change the ids there, run `cargo run -p contract`, correct the month in `docs/manual.md`, and record the programs in `parity/` again.
 
 Compiler Explorer gives a program less than Codeforces does. The limits are in `etc/nsjail/user-execution.cfg` in its repository, so look there again if a verdict seems wrong.
 
@@ -240,7 +241,7 @@ An answer belongs to the code, the case and the settings it was made with. `isCu
 
 `crates/terminal` is a small shell, and xterm.js draws it. The whole shell is one `async` function (`session.rs`). A command that needs a key or an answer waits for it right there, so there is no table of states, and one queue holds whatever was typed ahead (`mailbox.rs`). `services/shell.ts` lends it the screen, the files and `fetch`.
 
-`g++` and the programs it builds are requests to Compiler Explorer, which `crates/explorer` writes and reads. To use another GCC, change `GCC` there to an id from `https://godbolt.org/api/compilers/c++`, and run `cargo run -p contract`. Compiler Explorer calls the source file `<source>`; the terminal puts the real name back in g++'s messages, but leaves what the program prints alone.
+`g++` and the programs it builds are requests to Compiler Explorer, which `crates/explorer` writes and reads. To use another GCC, change `GCC` there to an id from `https://godbolt.org/api/compilers/c++`. Compiler Explorer calls the source file `<source>`; the terminal puts the real name back in g++'s messages, but leaves what the program prints alone.
 
 ## Parity with GCC
 
@@ -252,7 +253,7 @@ To add a program, write it, list it in `corpus.ts`, and record it. With no names
 GCC13=/path/to/g++-13.2 GCC14=/path/to/g++-14.2 node parity/record.ts NAME
 ```
 
-Both versions are on conda-forge as `gxx_linux-64`. When a difference goes away, take it out of `src/ui/docs/Codeforces.tsx` too.
+Both versions are on conda-forge as `gxx_linux-64`. When a difference goes away, take it out of `docs/manual.md` too.
 
 `cpp/stdc++.h` stands in for GCC's `<bits/stdc++.h>`. It includes what GCC's does, except for threads, the file system, and a few headers that libc++ lacks or contests don't need. It turns on the old names that libc++ hides, such as `random_shuffle`, and defines `__gcd` and `__lg`, which are GCC's own and common in contest code. `cpp/bitset-find.h` does the same for `_Find_first` and `_Find_next`: the build adds it to libc++'s `<bitset>`, and stops if that header has changed too much.
 
@@ -267,14 +268,27 @@ Both versions are on conda-forge as `gxx_linux-64`. When a difference goes away,
 
 ## The documentation page
 
-`/docs` is a page of its own (`docs.html` and `src/docs.tsx`), so it opens without loading Monaco or the compiler. Its sections are in `src/ui/docs/`, which imports the limits, the verdict names, the default g++ command and the test case component from the app. When those change, the page changes too.
+`docs/manual.md` is the text of `/docs`, and `crates/manual` makes `docs.html` of it. That is a finished page: it can be read before any script has run, and loads neither Monaco nor the compiler.
+
+| In `manual.md` | On the page |
+| --- | --- |
+| `{max_cases}` | What the code says: a limit, a name, a version, the default g++ command (`values.rs`). An unknown name stops the build. |
+| `{verdict WA}` | The name of a verdict, in its color |
+| `*Ctrl/⌘ + S*` | Keys. After the `/` comes the key of a Mac, and `/Shift` is needed only there. |
+| `{#speed tab=Speed}` | The address of a section, and the name of its tab |
+| A block of `cpp`, `command`, `session` or `speed-chart` | Code in the editor's colors, a command to copy, what someone types, the chart |
+| `![…](interaction)` and `![…](wrong-answer)` | The diagram, and the case with a wrong answer. `crates/judge` decides what that case says, and `e2e/docs.spec.ts` compares it with a real one. |
+
+`src/docs.js` does what needs a script: the keys of a Mac, the Copy buttons, the current tab, and closing the page on the way back to the editor.
+
+The page used to be made of React components, which were mostly text between tags. As a finished page it shows after 64 ms instead of 116, and on a slow phone after 0.6 s instead of 1.1. It takes 21 KB instead of 92. Text that is just text is also easier to change, and GitHub shows it.
 
 Two things on it don't update themselves:
 
-- The times in the chart are in `src/ui/docs/timings.ts`. After a change that affects speed, run `npm run bench` and copy the new ones there.
-- The differences from Codeforces are written out in `src/ui/docs/Codeforces.tsx`. Check them after updating `@yowasp/clang`.
+- The times in the chart. After a change that affects speed, run `npm run bench` and copy the new ones into `manual.md`.
+- The differences from Codeforces. Check them after updating `@yowasp/clang`.
 
-`src/ui/docs/docs.test.ts` checks the links, and that every verdict, g++ flag and benchmark program is there. `e2e/docs.spec.ts` runs the example programs in the app.
+The tests of `crates/manual` check the links, and that every verdict, g++ flag and benchmark program is there. `e2e/docs.spec.ts` runs the example programs in the app.
 
 ## The bundle
 

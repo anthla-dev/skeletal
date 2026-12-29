@@ -7,6 +7,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
+repository = "https://github.com/anthla-dev/skeletal"
 publish = false
 
 [workspace.dependencies]
@@ -14,6 +15,7 @@ common = { path = "crates/common" }
 explorer = { path = "crates/explorer" }
 judge = { path = "crates/judge" }
 locate = { path = "crates/locate" }
+manual = { path = "crates/manual" }
 pipe = { path = "crates/pipe" }
 rewrite = { path = "crates/rewrite" }
 sandbox = { path = "crates/sandbox" }

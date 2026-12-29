@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from 'react';
+import { REPOSITORY } from '../engine/contract';
 import { MOD_KEY } from '../services/platform';
 import type { Workspace } from '../services/workspace';
-import { REPOSITORY } from './docs/repository';
 import { useEventListener } from './hooks/useEventListener';
 import { Icon } from './Icon';
 import { downloadProblem } from './problem-actions';

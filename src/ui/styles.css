@@ -41,7 +41,7 @@
   --v-ie: #8c8c8c;
 
   --sans: -apple-system, BlinkMacSystemFont, 'Segoe WPC', 'Segoe UI', system-ui, Ubuntu, 'Droid Sans', sans-serif;
-  --mono: Consolas, Menlo, 'Droid Sans Mono', 'Courier New', monospace;
+  --mono: Menlo, Monaco, Consolas, 'Droid Sans Mono', monospace;
   --r: 8px;
   --r-tab: 6px;
   --r-sm: 4px;

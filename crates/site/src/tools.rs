@@ -62,6 +62,11 @@ impl Sources {
         files::write_if_new(&Path::new(WORK).join("made.json"), made.to_string().as_bytes())
     }
 
+    pub(crate) fn document(&self) -> Result<()> {
+        let page = manual::page(&files::read_text(Path::new("docs/manual.md"))?, &self.clang.version)?;
+        files::write_if_new(Path::new("docs.html"), page.as_bytes())
+    }
+
     pub(crate) fn prepare(&self) -> Result<()> {
         let (mut clang, mut clangd) =
             (Folder::new("clang", &self.clang.version), Folder::new("clangd", &self.clangd.version));

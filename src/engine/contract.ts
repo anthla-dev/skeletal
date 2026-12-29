@@ -20,25 +20,30 @@ export const LIMITS = {
   "shownStderrChars": 16384,
   "terminalChars": 2097152,
   "runBudgetMs": 120000,
+  "checkPauseMs": 500,
   "timeAllowance": 3,
   "graceMs": 500,
   "maxStackMb": 256
 } as const;
 
+export const REPOSITORY = "https://github.com/anthla-dev/skeletal";
+
 export const SOURCE = "main.cpp";
+
+export const CHECKER = "checker.cpp";
+
+export const INTERACTOR = "interactor.cpp";
 
 export const FIRST_INPUT = "in1";
 
 export const TOOLS_CACHE = "skeletal-tools";
 
-export const EXPLORER_HOST = "godbolt.org";
-
-export const CORE_SLOWDOWN = 2;
-
-export const GCC = {
-  "id": "g162",
-  "version": "16.2"
+export const EXAMPLES = {
+  "checker.cpp": "#include \"testlib.h\"\n\nint main(int argc, char* argv[]) {\n  registerTestlibCmd(argc, argv);\n  int n = inf.readInt();\n  int a = ouf.readInt(1, n);\n  int b = ouf.readInt(1, n);\n  if (a + b != n) quitf(_wa, \"%d + %d is not %d\", a, b, n);\n  quitf(_ok, \"%d + %d is %d\", a, b, n);\n}\n",
+  "interactor.cpp": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n  ifstream input(\"input.txt\");\n  int secret;\n  input >> secret;\n  for (int guess, turn = 0; turn < 20 && cin >> guess; turn++) {\n    if (guess == secret) {\n      cout << \"found\" << endl;\n      return 0;\n    }\n    cout << (guess < secret ? \"higher\" : \"lower\") << endl;\n  }\n  cerr << \"The number was not found in 20 guesses.\\n\";\n  return 1;\n}\n"
 } as const;
+
+export const EXPLORER_HOST = "godbolt.org";
 
 export const CODEFORCES_GCC = {
   "c++20": {
@@ -50,6 +55,61 @@ export const CODEFORCES_GCC = {
     "version": "14.2"
   }
 } as const;
+
+export const CHECKERS = [
+  {
+    "id": "tokens",
+    "label": "Tokens (whitespace ignored)"
+  },
+  {
+    "id": "tokens_ci",
+    "label": "Tokens, ignore case"
+  },
+  {
+    "id": "float",
+    "label": "Numbers with tolerance"
+  },
+  {
+    "id": "lines",
+    "label": "Lines, ignore trailing spaces"
+  },
+  {
+    "id": "exact",
+    "label": "Exact"
+  },
+  {
+    "id": "custom",
+    "label": "Any right answer, with checker.cpp"
+  },
+  {
+    "id": "interactive",
+    "label": "Interactive, with interactor.cpp"
+  }
+] as const;
+
+export const VERDICT_LABELS = {
+  "AC": "Accepted",
+  "SLOW": "Accepted, but slow",
+  "WA": "Wrong answer",
+  "TLE": "Time limit exceeded",
+  "ILE": "Idleness limit exceeded",
+  "MLE": "Memory limit exceeded",
+  "OLE": "Output limit exceeded",
+  "RE": "Runtime error",
+  "CE": "Compilation error",
+  "RAN": "Ran without a check",
+  "IE": "Judge error",
+  "SKIP": "Stopped"
+} as const;
+
+export const DEFAULT_SETTINGS = {
+  "timeLimitMs": 2000,
+  "memoryLimitMb": 256,
+  "checker": "tokens",
+  "eps": 1e-6
+} as const;
+
+export const DEFAULT_COMPILE_COMMAND = "g++ -std=c++20 -O2\n-Wall -Wextra -Wshadow\n-DLOCAL -D_GLIBCXX_DEBUG\n-fsanitize=address,undefined -g\nmain.cpp -o main";
 
 export const IMPORT_HASH = "#import=";
 
@@ -80,6 +140,8 @@ export type Standard = "c++20" | "c++23";
 export type Code = { std: Standard, source: string, files: { [key in string]: string }, };
 
 export type Checker = "tokens" | "tokens_ci" | "float" | "lines" | "exact" | "custom" | "interactive";
+
+export type Settings = { timeLimitMs: number, memoryLimitMb: number, checker: Checker, eps: number, };
 
 type Comparison = { ok: boolean, message: string, expectedLine: number | null, actualLine: number | null, };
 

@@ -1,23 +1,13 @@
-import type { Checker, Standard } from '../engine/contract';
+import { CHECKERS, DEFAULT_SETTINGS, type Checker, type Settings, type Standard } from '../engine/contract';
 import { caseOf } from './case-text';
 import { SOURCE, fileRoom, fileText, hasFile, nameProblem, type Files } from './files';
 import { LIMITS } from './limits';
 
-export type { Checker, Standard };
+export { CHECKERS, DEFAULT_SETTINGS, type Checker, type Standard };
 
 export const STANDARDS: readonly { id: Standard; label: string }[] = [
   { id: 'c++23', label: 'C++23' },
   { id: 'c++20', label: 'C++20' },
-];
-
-export const CHECKERS: readonly { id: Checker; label: string }[] = [
-  { id: 'tokens', label: 'Tokens (whitespace ignored)' },
-  { id: 'tokens_ci', label: 'Tokens, ignore case' },
-  { id: 'float', label: 'Numbers with tolerance' },
-  { id: 'lines', label: 'Lines, ignore trailing spaces' },
-  { id: 'exact', label: 'Exact' },
-  { id: 'custom', label: 'Any right answer, with checker.cpp' },
-  { id: 'interactive', label: 'Interactive, with interactor.cpp' },
 ];
 
 export const isStandard = (value: unknown): value is Standard => STANDARDS.some((s) => s.id === value);
@@ -30,14 +20,7 @@ export interface TestCase {
   expected: string | null;
 }
 
-interface ProblemSettings {
-  timeLimitMs: number;
-  memoryLimitMb: number;
-  checker: Checker;
-  eps: number;
-}
-
-export interface Problem extends ProblemSettings {
+export interface Problem extends Settings {
   name: string;
   std: Standard;
   source: string;
@@ -45,10 +28,9 @@ export interface Problem extends ProblemSettings {
   files: Files;
 }
 
-export const DEFAULT_SETTINGS: ProblemSettings = { timeLimitMs: 2000, memoryLimitMb: 256, checker: 'tokens', eps: 1e-6 };
 const DEFAULT_STANDARD: Standard = 'c++23';
 
-const SETTING_KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof ProblemSettings)[];
+const SETTING_KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[];
 
 export const newCaseId = () => Math.random().toString(36).slice(2, 14);
 

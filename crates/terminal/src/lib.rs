@@ -21,6 +21,12 @@ use keys::Keys;
 use mailbox::{Event, Mailbox};
 use session::Session;
 
+pub const DEFAULT_COMMAND: &str = "g++ -std=c++20 -O2
+-Wall -Wextra -Wshadow
+-DLOCAL -D_GLIBCXX_DEBUG
+-fsanitize=address,undefined -g
+main.cpp -o main";
+
 pub trait Host {
     fn write(&self, text: &str);
     fn clear_screen(&self);

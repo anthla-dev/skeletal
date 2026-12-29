@@ -28,6 +28,7 @@ use crate::offline::Offline;
 use crate::tools::Sources;
 
 const USAGE: &str = "cargo site engine   builds the engine, which the tests in Node need
+cargo site docs     writes the documentation page
 cargo site prepare  makes every file that the site needs next to its own code
 cargo site finish   adds to dist/ what depends on everything in it
 cargo site retire   does the same, but switches offline use off in every browser";
@@ -39,9 +40,11 @@ fn run(command: Option<&str>) -> Result<()> {
             Sources::find()?.describe()?;
             engine::build()
         }
+        Some("docs") => Sources::find()?.document(),
         Some("prepare") => {
             let sources = Sources::find()?;
             sources.describe()?;
+            sources.document()?;
             sources.prepare()
         }
         Some("finish") => offline::finish(Path::new("dist"), Offline::Works),

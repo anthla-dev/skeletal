@@ -8,4 +8,5 @@ playwright-report
 public/clangd
 target
 src/engine/engine.wasm
+docs.html
 proptest-regressions

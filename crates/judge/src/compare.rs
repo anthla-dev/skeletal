@@ -20,6 +20,23 @@ pub enum Checker {
     Interactive,
 }
 
+impl Checker {
+    pub const ALL: [Self; 7] =
+        [Self::Tokens, Self::TokensCi, Self::Float, Self::Lines, Self::Exact, Self::Custom, Self::Interactive];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Tokens => "Tokens (whitespace ignored)",
+            Self::TokensCi => "Tokens, ignore case",
+            Self::Float => "Numbers with tolerance",
+            Self::Lines => "Lines, ignore trailing spaces",
+            Self::Exact => "Exact",
+            Self::Custom => "Any right answer, with checker.cpp",
+            Self::Interactive => "Interactive, with interactor.cpp",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]

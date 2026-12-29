@@ -8,7 +8,7 @@ use crate::failure::failure;
 pub(crate) const CANCELLED: &str = "cancelled";
 const SHOWN_OF_A_HELPER: usize = 2000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Verdict {
     #[serde(rename = "AC")]
@@ -35,6 +35,40 @@ pub enum Verdict {
     JudgeError,
     #[serde(rename = "SKIP")]
     Skipped,
+}
+
+impl Verdict {
+    pub const ALL: [Self; 12] = [
+        Self::Accepted,
+        Self::Slow,
+        Self::WrongAnswer,
+        Self::TimeLimit,
+        Self::IdlenessLimit,
+        Self::MemoryLimit,
+        Self::OutputLimit,
+        Self::RuntimeError,
+        Self::CompilationError,
+        Self::Unchecked,
+        Self::JudgeError,
+        Self::Skipped,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Accepted => "Accepted",
+            Self::Slow => "Accepted, but slow",
+            Self::WrongAnswer => "Wrong answer",
+            Self::TimeLimit => "Time limit exceeded",
+            Self::IdlenessLimit => "Idleness limit exceeded",
+            Self::MemoryLimit => "Memory limit exceeded",
+            Self::OutputLimit => "Output limit exceeded",
+            Self::RuntimeError => "Runtime error",
+            Self::CompilationError => "Compilation error",
+            Self::Unchecked => "Ran without a check",
+            Self::JudgeError => "Judge error",
+            Self::Skipped => "Stopped",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
