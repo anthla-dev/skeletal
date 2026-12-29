@@ -37,6 +37,7 @@ pub fn typescript() -> String {
     contract.constant("LIMITS", &common::limits::LIMITS);
     contract.constant("SOURCE", &common::files::SOURCE);
     contract.constant("FIRST_INPUT", &common::files::FIRST_INPUT);
+    contract.constant("TOOLS_CACHE", &common::files::TOOLS_CACHE);
 
     let on_codeforces: BTreeMap<_, _> =
         explorer::Standard::ALL.map(|standard| (standard.name(), standard.on_codeforces())).into();

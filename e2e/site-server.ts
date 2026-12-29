@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createServer, type ServerResponse } from 'node:http';
 import { extname, join } from 'node:path';
-import { siteHeaders } from '../scripts/site-headers';
+import { siteHeaders } from './support';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

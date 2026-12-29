@@ -1,7 +1,7 @@
 import * as yowasp from '@yowasp/clang';
-import FAST_IO from '../workers/fast-io.cpp?raw';
-import RUNTIME_FLAGS from '../workers/fast-io.flags.json';
-import STDCXX_H from '../workers/stdc++.h?raw';
+import FAST_IO from '../../cpp/fast-io.cpp?raw';
+import RUNTIME_FLAGS from '../../cpp/fast-io.flags.json';
+import STDCXX_H from '../../cpp/stdc++.h?raw';
 import type { Files } from './files';
 import type { Standard } from './problem';
 import { PROGRAM, RUNTIME, clangArgs } from './toolchain';

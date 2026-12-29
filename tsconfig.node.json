@@ -13,5 +13,5 @@
     "noUncheckedIndexedAccess": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["vite.config.ts", "playwright.config.ts", "scripts/*.ts", "e2e/**/*.ts", "bench/**/*.ts", "parity/**/*.ts"]
+  "include": ["src/env.d.ts", "playwright.config.ts", "scripts/*.ts", "e2e/**/*.ts", "bench/**/*.ts", "parity/**/*.ts"]
 }

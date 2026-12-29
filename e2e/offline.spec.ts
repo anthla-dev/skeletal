@@ -1,7 +1,6 @@
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import { RETIRED } from '../scripts/offline';
 import { SiteServer } from './site-server';
 import { openEditor, openProblem, runAll, test, verdicts } from './support';
 
@@ -103,7 +102,8 @@ test('shows a new version at once, and drops the old files when no tab uses them
   const second = await context.newPage();
   await openEditor(second);
   await expect(second).toHaveTitle('Next');
-  await expect.poll(() => siteCaches(page)).toEqual([old, 'skeletal-site-next'].sort());
+  await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.waiting?.state)).toBe('installed');
+  expect(await siteCaches(page)).toEqual([old, 'skeletal-site-next'].sort());
 
   await site.stop();
   const third = await context.newPage();
@@ -178,7 +178,7 @@ test('replaces kept files that are damaged', async ({ page, context }) => {
 test('can be switched off for everyone', async ({ page }) => {
   await openEditor(page);
   await takenOver(page);
-  site.changed.set('/sw.js', RETIRED);
+  site.changed.set('/sw.js', readFileSync('src/workers/retired.sw.js', 'utf8'));
   await update(page);
   await expect.poll(() => page.evaluate(async () => [(await navigator.serviceWorker.getRegistrations()).length, (await window.caches.keys()).length])).toEqual([0, 0]);
   await openEditor(page);

@@ -1,5 +1,5 @@
 name: Set up
-description: Install Rust, Node and the locked dependencies, and restore the compiler files
+description: Install Rust, Node and the locked dependencies, and get the compiler files ready
 
 runs:
   using: composite
@@ -15,6 +15,16 @@ runs:
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          target
+        key: cargo-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml', 'Cargo.lock') }}
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: |
           public/clang
           public/clangd
-        key: compilers-${{ hashFiles('node_modules/@yowasp/clang/package.json', 'node_modules/@decompme/clangd-wasm-core/package.json', 'src/core/exceptions.flags.json', 'src/workers/stdc++.h', 'src/workers/exceptions.cpp', 'src/workers/fast-io.*', 'scripts/bitset.ts', 'scripts/download.ts', 'scripts/pack.ts', 'scripts/prepare-*.mjs', 'scripts/pb_ds/**') }}
+        key: compilers-${{ hashFiles('node_modules/@yowasp/clang/package.json', 'node_modules/@decompme/clangd-wasm-core/package.json', 'cpp/**', 'crates/site/**') }}
+        restore-keys: compilers-
+    - run: cargo site prepare
+      shell: bash

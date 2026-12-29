@@ -67,4 +67,4 @@ Visitors get the older version at once too, because pages come from the network 
 
 ## Switching offline use off
 
-A service worker stays in people's browsers until a new `sw.js` replaces it, so deleting it from the build changes nothing for them. To remove it from every browser, along with the files it kept, change `offlineSite()` to `offlineSite({ retired: true })` in `vite.config.ts` and deploy. Leave it like that for a few months, so that people who rarely come back get it too.
+A service worker stays in people's browsers until a new `sw.js` replaces it, so deleting it from the build changes nothing for them. To remove it from every browser, along with the files it kept, change `cargo site finish` to `cargo site retire` in `package.json` and deploy. Leave it like that for a few months, so that people who rarely come back get it too.

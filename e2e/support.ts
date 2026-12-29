@@ -14,6 +14,8 @@ interface Axe {
   run: () => Promise<{ violations: { id: string; help: string; nodes: { target: string[]; failureSummary: string }[] }[] }>;
 }
 
+export const siteHeaders = (): Record<string, string> => JSON.parse(readFileSync('target/site/made.json', 'utf8')).headers;
+
 const AXE = readFileSync('node_modules/axe-core/axe.min.js', 'utf8');
 
 interface GccRequest {

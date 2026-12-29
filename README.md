@@ -39,8 +39,9 @@ The first start takes about a minute, because it builds the engine and precompil
 | --- | --- |
 | `npm run lint` and `npm run typecheck` | Run oxlint and TypeScript |
 | `npm run build-engine` | Builds the engine again after a change in `crates/` |
+| `npm run prepare-files` | Also makes the compiler's files again after a change in `cpp/` or `crates/site/` |
 | `npm run lint:rust` | Runs rustfmt and Clippy |
-| `npm run test:rust` | Tests the engine's crates |
+| `npm run test:rust` | Tests everything in `crates/` |
 | `npm test` | Unit tests in Node, in a few seconds |
 | `npm run test:compile` | Compiles and runs real programs with the site's Clang, in Node |
 | `npm run test:browser` | Tests the judge, the compiler and clangd in Chromium |
@@ -54,7 +55,8 @@ The engine is written in Rust and runs as WebAssembly: it judges, runs programs 
 
 | Folder | What goes there |
 | --- | --- |
-| `crates/` | The engine, in Rust |
+| `crates/` | The engine, in Rust, and `crates/site`, which builds the site |
+| `cpp/` | The C++ that goes into the visitor's own program |
 | `src/engine/` | The typed door between the engine and the page |
 | `src/core/` | Plain logic with no browser APIs, shared by the layers below |
 | `src/workers/` | Clang, clangd, and running one program |

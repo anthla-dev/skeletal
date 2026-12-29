@@ -29,6 +29,8 @@ export const SOURCE = "main.cpp";
 
 export const FIRST_INPUT = "in1";
 
+export const TOOLS_CACHE = "skeletal-tools";
+
 export const EXPLORER_HOST = "godbolt.org";
 
 export const CORE_SLOWDOWN = 2;

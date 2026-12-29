@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TOOLS_CACHE } from '../core/kept-files';
+import { TOOLS_CACHE } from '../engine/contract';
 import type { TestCase } from '../core/problem';
 import type { CaseResult, RunEvent } from '../core/run';
 import { checkArgs, clangArgs } from '../core/toolchain';

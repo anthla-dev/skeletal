@@ -1,4 +1,4 @@
-import STDCXX_H from './stdc++.h?raw';
+import STDCXX_H from '../../cpp/stdc++.h?raw';
 import { withPch } from '../core/pch';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
 import { GCC_HEADERS, LIBRARIES, PROGRAM, RUNTIME, hasExceptions, withGccHeaders } from '../core/toolchain';
