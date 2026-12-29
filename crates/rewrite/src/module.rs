@@ -152,7 +152,6 @@ impl<'a> Module<'a> {
 }
 
 fn skip_limits(reader: &mut Reader) -> Read<()> {
-    const HAS_MOST: u32 = 1;
     const HAS_PAGE_SIZE: u32 = 8;
     let flags = reader.unsigned()?;
     reader.skip_number()?;
@@ -162,6 +161,39 @@ fn skip_limits(reader: &mut Reader) -> Read<()> {
         }
     }
     Ok(())
+}
+
+pub const PAGE_BYTES: u32 = 64 * 1024;
+const MOST_PAGES: u32 = u32::MAX / PAGE_BYTES + 1;
+const NO_MOST: u32 = 0;
+const HAS_MOST: u32 = 1;
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Pages {
+    pub(crate) least: u32,
+    pub(crate) most: Option<u32>,
+}
+
+impl Pages {
+    pub(crate) fn read(mut memories: Reader) -> Read<Self> {
+        match (memories.unsigned()?, memories.unsigned()?) {
+            (1, NO_MOST) => Ok(Self { least: memories.unsigned()?, most: None }),
+            (1, HAS_MOST) => Ok(Self { least: memories.unsigned()?, most: Some(memories.unsigned()?) }),
+            _ => Err(Malformed::Unsupported("memory")),
+        }
+    }
+
+    pub(crate) fn with_room_for(self, more: u32) -> Self {
+        Self { most: self.most.map(|pages| pages.saturating_add(more).min(MOST_PAGES)), ..self }
+    }
+
+    pub(crate) fn section(self) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.unsigned(1);
+        out.unsigned(if self.most.is_some() { HAS_MOST } else { NO_MOST });
+        [Some(self.least), self.most].into_iter().flatten().for_each(|pages| out.unsigned(pages));
+        out
+    }
 }
 
 pub(crate) const FUNCTION_TYPE: u8 = 0x60;

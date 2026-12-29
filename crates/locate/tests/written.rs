@@ -5,8 +5,9 @@ mod support;
 use std::ops::Range;
 
 use gimli::LineEncoding;
-use locate::crash;
+use locate::{Trace, crash};
 use proptest::prelude::*;
+use rewrite::Changes;
 use support::{Call, Function, Spot, Written, write};
 
 const OURS: [Option<&str>; 2] = [None, Some("tree.h")];
@@ -95,7 +96,7 @@ fn program(functions: &[Function], line_encoding: LineEncoding, chance: &mut Cha
 impl Program {
     fn lines_at(&self, at: u32) -> Vec<(Option<&str>, u32)> {
         let stack = format!("RuntimeError: x\n    at wasm://wasm/1a23c6f2:wasm-function[0]:{:#x}", self.0.code + at);
-        let places = crash(&self.0.module, false, &stack, |name| NAMES.contains(&name));
+        let places = crash(&self.0.module, Changes::default(), &Trace::of(&stack), |name| NAMES.contains(&name));
         places.iter().map(|place| (place.file, place.line)).collect()
     }
 }

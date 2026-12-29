@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { run } from '../workers/program.test-support';
+import { run } from '../workers/runner.test-support.js';
 import { FAST_IO_SYMBOLS, PROGRAM, RUNTIME, clangArgs } from './toolchain';
 import { compileFiles } from './toolchain.test-support';
 
 const withoutFastIo = (args: string[]) =>
   args.filter((a) => a !== RUNTIME && !FAST_IO_SYMBOLS.some((symbol) => a === `-Wl,--wrap=${symbol}`));
 
-async function build(source: string, fast: boolean): Promise<WebAssembly.Module> {
+async function build(source: string, fast: boolean): Promise<Uint8Array> {
   const args = clangArgs(256, 'c++23');
   const { out, log } = await compileFiles(source, fast ? args : withoutFastIo(args));
   const wasm = out?.[PROGRAM];
   if (!(wasm instanceof Uint8Array)) throw new Error(`compiling failed:\n${log}`);
-  return WebAssembly.compile(wasm as BufferSource);
+  return wasm;
 }
 
 async function both(source: string, input: string) {

@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildProgram } from '../core/toolchain.test-support';
-import { run as runModule } from '../workers/program.test-support';
-import { protect } from './code';
+import { run } from './runner.test-support.js';
 
-const build = (source: string) => buildProgram(source, 'c++23', 64);
-
-const run = async (wasm: Uint8Array, input: string) => runModule(await WebAssembly.compile(wasm as BufferSource), input);
+const build = (source) => buildProgram(source, 'c++23', 64);
 
 const DEEP = `#include <bits/stdc++.h>
 char *volatile sink;
@@ -44,31 +41,25 @@ int main() {
 }`;
 
 describe('what a native program gets from the system', () => {
-  it('is not added to input that is not a module', () => {
-    expect(protect(new Uint8Array([1, 2, 3]))).toBeNull();
-  });
-
   it('turns stack overflow into a trap of its own and leaves normal runs alone', async () => {
-    const plain = await build(DEEP);
-    const safe = protect(plain);
-    expect(safe).not.toBeNull();
-    expect(await run(safe!, '300\n')).toMatchObject({ stdout: '45\n', trap: null });
-    expect((await run(safe!, '2000\n')).trap?.kind).toBe('STACK_OVERFLOW');
-    expect((await run(plain, '2000\n')).trap?.kind).toBe('SIGSEGV');
+    const program = await build(DEEP);
+    expect(await run(program, '300\n')).toMatchObject({ stdout: '45\n', trap: null });
+    expect((await run(program, '2000\n')).trap.kind).toBe('STACK_OVERFLOW');
+    const unprotected = await WebAssembly.compile(program);
+    expect((await run(program, '2000\n', {}, unprotected)).trap.kind).toBe('SIGSEGV');
   }, 120_000);
 
   it('handles a large local array in main', async () => {
-    const fits = protect(await build(LOCAL.replaceAll('MB_INTS', '10000000')))!;
+    const [fits, tooBig] = await Promise.all(['10000000', '20000000'].map((ints) => build(LOCAL.replaceAll('MB_INTS', ints))));
     expect(await run(fits, '8192\n')).toMatchObject({ stdout: '8192\n', trap: null });
-    const tooBig = protect(await build(LOCAL.replaceAll('MB_INTS', '20000000')))!;
-    expect((await run(tooBig, '8192\n')).trap?.kind).toBe('STACK_OVERFLOW');
+    expect((await run(tooBig, '8192\n')).trap.kind).toBe('STACK_OVERFLOW');
   }, 120_000);
 
   it('has nothing at address 0, so a null pointer crashes, and everything else is where it was', async () => {
-    const plain = await build(NULL);
-    const module = await WebAssembly.compile(protect(plain)! as BufferSource);
-    for (let kind = 0; kind < 10; kind++) expect([kind, (await runModule(module, `${kind} 2`)).trap?.kind]).toEqual([kind, 'SIGSEGV']);
-    expect(await runModule(module, '10 2')).toMatchObject({ trap: null, exit: 0, stdout: '5014002' });
-    expect(await run(plain, '1 2')).toMatchObject({ trap: null, exit: 0 });
+    const program = await build(NULL);
+    const { module, ...fine } = await run(program, '10 2');
+    expect(fine).toMatchObject({ trap: null, exit: 0, stdout: '5014002' });
+    for (let kind = 0; kind < 10; kind++) expect([kind, (await run(program, `${kind} 2`, {}, module)).trap?.kind]).toEqual([kind, 'SIGSEGV']);
+    expect(await run(program, '1 2', {}, await WebAssembly.compile(program))).toMatchObject({ trap: null, exit: 0 });
   }, 120_000);
 });

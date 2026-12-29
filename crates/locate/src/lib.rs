@@ -3,6 +3,7 @@
 mod cursor;
 mod entries;
 mod rows;
+mod sampler;
 mod spans;
 mod trace;
 
@@ -11,13 +12,15 @@ use std::iter::zip;
 
 use common::files::SOURCE;
 use rewrite::{Changes, Position, block_from, custom_section, trace_back};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use entries::{Sections, Unit, read_units};
 use rows::File;
 use spans::heaviest;
 
+pub use sampler::{Sampler, Sampling};
 pub use spans::Span;
+pub use trace::Trace;
 
 const MOST: usize = 4;
 const HERE: &str = ".";
@@ -30,13 +33,6 @@ pub struct Place<'a> {
     pub file: Option<&'a str>,
     pub line: u32,
     pub exact: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct Moment {
-    pub ms: f64,
-    pub stack: String,
 }
 
 struct Lines<'a, F> {
@@ -69,12 +65,16 @@ const fn is_exact(position: Position) -> bool {
     matches!(position, Position::Byte(_))
 }
 
-pub fn crash<'a>(linked: &'a [u8], is_deep: bool, stack: &str, is_ours: impl Fn(&str) -> bool) -> Vec<Place<'a>> {
-    let positions = trace::positions(stack);
+pub fn crash<'a>(
+    linked: &'a [u8],
+    made: Changes,
+    Trace(positions): &Trace,
+    is_ours: impl Fn(&str) -> bool,
+) -> Vec<Place<'a>> {
     let Some(lines) = Lines::read(linked, is_ours) else { return Vec::new() };
-    let Ok(origins) = trace_back(linked, Changes { is_deep, is_sampled: false }, &positions) else { return Vec::new() };
+    let Ok(origins) = trace_back(linked, made, positions) else { return Vec::new() };
     let mut places = Vec::new();
-    for (position, origin) in zip(positions, origins) {
+    for (&position, origin) in zip(positions, origins) {
         let Some(address) = origin else { continue };
         for found in lines.at(address, is_exact(position)) {
             if !places.contains(&found) {
@@ -88,44 +88,43 @@ pub fn crash<'a>(linked: &'a [u8], is_deep: bool, stack: &str, is_ours: impl Fn(
 
 type Origins = BTreeMap<Position, Option<u32>>;
 
-fn origins_of(linked: &[u8], made: Changes, stacks: &[Vec<Position>]) -> Option<Origins> {
-    let mut origins = Origins::new();
-    for &position in stacks.iter().flatten() {
-        origins.insert(position, None);
-    }
+fn origins_of<'a>(linked: &[u8], made: Changes, traces: impl Iterator<Item = &'a Trace>) -> Option<Origins> {
+    let mut origins: Origins =
+        traces.flat_map(|Trace(positions)| positions).map(|&position| (position, None)).collect();
     let positions: Vec<_> = origins.keys().copied().collect();
-    let traced = trace_back(linked, made, &positions).ok()?;
-    for (origin, found) in zip(origins.values_mut(), traced) {
-        *origin = found;
+    let addresses = trace_back(linked, made, &positions).ok()?;
+    for (origin, address) in zip(origins.values_mut(), addresses) {
+        *origin = address;
     }
     Some(origins)
 }
 
-pub fn hot<'a>(linked: &'a [u8], is_deep: bool, moments: &[Moment], is_ours: impl Fn(&str) -> bool) -> Vec<Span<'a>> {
-    let stacks: Vec<_> = moments.iter().map(|moment| trace::positions_below_the_engine(&moment.stack)).collect();
-    let made = Changes { is_deep, is_sampled: true };
-    let known = Lines::read(linked, is_ours).zip(origins_of(linked, made, &stacks));
+pub fn hot<'a>(
+    linked: &'a [u8],
+    made: Changes,
+    sampled: &BTreeMap<Trace, f64>,
+    is_ours: impl Fn(&str) -> bool,
+) -> Vec<Span<'a>> {
+    let known = Lines::read(linked, is_ours).zip(origins_of(linked, made, sampled.keys()));
     let Some((lines, origins)) = known else { return Vec::new() };
 
     let mut spent = BTreeMap::new();
-    let mut total = 0.0;
-    for (moment, stack) in zip(moments, &stacks) {
-        total += moment.ms;
-        let mut calls = stack.iter().filter_map(|position| Some((is_exact(*position), (*origins.get(position)?)?)));
+    for (Trace(positions), &ms) in sampled {
+        let mut calls = positions.iter().filter_map(|position| Some((is_exact(*position), (*origins.get(position)?)?)));
         let Some((exact, address)) = calls.next() else { continue };
         let block = if exact { block_from(linked, address).unwrap_or_default() } else { vec![(address, 1)] };
         let whole: u32 = block.iter().map(|(_, cost)| cost).sum();
-        let mut left = moment.ms;
+        let mut left = ms;
         for (address, cost) in block {
-            let ms = moment.ms * f64::from(cost) / f64::from(whole.max(1));
+            let share = ms * f64::from(cost) / f64::from(whole.max(1));
             if let Some(place) = lines.at(address, exact).next() {
-                *spent.entry(place).or_default() += ms;
-                left -= ms;
+                *spent.entry(place).or_default() += share;
+                left -= share;
             }
         }
         if let Some(caller) = calls.find_map(|(exact, address)| lines.at(address, exact).next()) {
             *spent.entry(caller).or_default() += left;
         }
     }
-    heaviest(&spent, total)
+    heaviest(&spent, sampled.values().sum())
 }

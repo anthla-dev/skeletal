@@ -2,14 +2,15 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use door::{json, letters, text, texts};
 use terminal::{Host, Shell};
 
-use crate::door::{json, letters, text, texts};
-use crate::page::steady_clock_ms;
 use crate::text::reply_from;
 
-#[link(wasm_import_module = "page")]
+#[link(wasm_import_module = "script")]
 unsafe extern "C" {
+    #[link_name = "steadyClockMs"]
+    safe fn steady_clock_ms() -> f64;
     #[link_name = "terminalWrite"]
     fn terminal_write(host: u32, text: *const u8, length: usize);
     #[link_name = "terminalClear"]

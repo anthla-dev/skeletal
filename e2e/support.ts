@@ -77,6 +77,7 @@ async function addFile(page: Page, name: string, text: string) {
 }
 
 export async function openStart(page: Page) {
+  page.on('filechooser', () => {});
   await page.goto('/');
   await expect(page.locator('.monaco-editor .view-lines').first()).toBeVisible({ timeout: 60_000 });
 }

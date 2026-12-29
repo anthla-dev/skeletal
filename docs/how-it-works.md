@@ -15,7 +15,7 @@ engine ← core ← services ← ui
 | `cpp/` | The C++ that becomes a part of the visitor's own program, and the flags it needs. And the examples of a checker and an interactor | |
 | `src/engine/` | The typed door to it, which only carries values to and from the Rust code | Only `engine/` |
 | `src/core/` | Plain logic on the page's own objects: the problem, the layout, the compiler's flags. It uses no browser API, so the page, the workers and Node all run it. | `engine/` and `cpp/` |
-| `src/workers/` | Clang, clangd, and running one program | `engine/`, `core/` and `cpp/` |
+| `src/workers/` | Clang, clangd, and running programs | `engine/`, `core/` and `cpp/` |
 | `src/services/` | What the page does outside React: stores, the compile queue, the judge, the requests to Compiler Explorer. Only this layer starts workers. | `engine/` and `core/` |
 | `src/ui/` | React components. Effects live in `ui/hooks/`, and Monaco and xterm in `ui/widgets/`. | `engine/`, `core/`, `services/` and those libraries |
 
@@ -25,28 +25,35 @@ State lives in small stores (`services/store.ts`). `services/workspace.ts` creat
 
 ## The engine
 
-The page, the compile worker and every run worker start the same WebAssembly module, which `cargo site engine` builds from `crates/`. It is 580 KB, or about 200 KB to download. The page can't open without it, so `index.html` preloads it.
+`cargo site engine` builds two WebAssembly modules from `crates/`:
+
+- **The engine** is what the page asks: it reads code, problems and commands, and decides the verdicts. It is 387 KB, or 130 KB to download. The page can't open without it, so `index.html` preloads it.
+- **The runner** is what a worker needs to run a program. It is 348 KB, or 116 KB to download, and comes with the first build.
+
+At first both were one module, so everyone had to load the runner's part before the page could open.
 
 | Crate | What it does |
 | --- | --- |
 | `common` | The limits, and how JavaScript measures text and writes numbers, since both sides have to agree |
 | `source` | Reads C++, and what the compiler says about it |
 | `rewrite` | Changes a compiled program: the stack check, the empty page at address 0, the copy for deep recursion, and the copy that says where it is |
-| `sandbox` | The system a program runs in: its files, streams and clocks, as WASI defines them |
+| `sandbox` | One run of a program: the system it sees, with files, streams and clocks as WASI defines them, and the report about it |
 | `pipe` | The ring buffers and the transcript of interactive problems |
 | `judge` | Compares the output, picks the lines to show, and decides the verdict |
 | `locate` | Finds the line of a crash, and the lines that took the time |
 | `statement` | Reads a Codeforces problem from its text or from an import link |
 | `explorer` | What Compiler Explorer is asked, and what it answers |
 | `terminal` | The terminal's shell |
-| `engine` | What the crates above offer to TypeScript and to running programs |
+| `door` | How JavaScript hands texts and bytes to a module, and gets an answer |
+| `engine` | What the page can ask the crates above |
+| `runner` | What a worker can ask them |
 | `contract` | Writes `src/engine/contract.ts`, the same types and constants for TypeScript |
 
-- **The door.** A WebAssembly function takes only numbers. So TypeScript asks for memory with `reserve`, puts a text, a file or some JSON there, calls the function, and reads the reply at `replyAddress`. `src/engine/door.ts` lists the functions, and `scripts/engine.test.ts` compares that list with the module itself.
+- **The door.** A WebAssembly function takes only numbers. So a script asks for memory with `reserve`, puts a text, a file or some JSON there, calls the function, and reads the reply at `replyAddress` (`crates/door`). `src/engine/door.ts` lists what the engine can do, and `scripts/engine.test.ts` compares that list with the module itself. `src/workers/runner.test.js` does the same for the runner.
 - **The contract.** `cargo run -p contract` writes the types and constants that both sides use. A test fails when that file is out of date. So a new verdict in Rust can't be forgotten in the page, because TypeScript stops compiling there.
-- **System calls.** The exports that start with `wasi.` have the signatures that WASI gives them, so a program links to them with no JavaScript in between. A module can't reach the memory of another, so what a call reads or writes in the program's memory goes through `programMemory` in `src/engine/program.ts`. It copies up to 32 bytes one by one, because making views of both memories takes longer. A million lines printed with `endl` take 0.7 s that way and 0.9 s with views.
+- **System calls.** The runner has them with the signatures that WASI gives them, so a program calls the runner itself, with no JavaScript in between. Their names start with `wasi.`, and a program is offered only those. C++ can import any function by its name, so with all of the runner's functions a program could call `report` and have the page believe that it was done. A module can't reach the memory of another, so what a call reads or writes in the program's memory goes through `src/workers/runner.js`. It copies up to 32 bytes one by one, because making views of both memories takes longer. A million lines printed with `endl` take 0.7 s that way and 0.9 s with views. It also stores its view of a whole memory only when that memory has grown. Doing that on every call made those lines 8% slower, because V8 then can't treat the view as fixed.
 - **Mistakes that don't compile.** In `rewrite`, an index of a function, of a type and of a global are three types, and each has one for before the change and one for after it. In `sandbox`, each field of a WASI record is held against the size of that record while compiling, and so are the limits in `common` against each other. A pipe that was closed can't be used, because closing takes it away.
-- **`unsafe`.** Only `crates/engine` may use it, for the calls that pass an address. Every other crate forbids it. Clippy also refuses `unwrap`, `panic!` and indexing outside of tests, because strangers write most of the input. If the engine fails all the same, it throws a JavaScript error with the reason.
+- **`unsafe`.** Only `door`, `engine` and `runner` may use it, for the calls that pass an address. Every other crate forbids it. Clippy also refuses `unwrap`, `panic!` and indexing outside of tests, because strangers write most of the input. If the engine fails all the same, it throws a JavaScript error with the reason.
 - **Size against speed.** Only the crates with loops over much data are built for speed. With all of them, the module would be a third larger.
 
 ## The build
@@ -55,7 +62,7 @@ The page, the compile worker and every run worker start the same WebAssembly mod
 
 | Command | What it does |
 | --- | --- |
-| `cargo site engine` | Builds the engine. That's all that the tests in Node need. |
+| `cargo site engine` | Builds the engine and the runner. That's all that the tests in Node need. |
 | `cargo site docs` | Writes the documentation page |
 | `cargo site prepare` | Does both, and gets the compiler, clangd, their headers and their libraries ready in `public/` |
 | `cargo site finish` | Adds what depends on everything else in `dist/`: the service worker, and the preload of the engine |
@@ -73,8 +80,8 @@ Rust is the default. C++ is for what is linked into the visitor's program, and J
 
 - **Rust** has what reads bytes or text that anyone may have written, runs a program, or decides a verdict, and what builds the site. It is fast at that: the stack check takes 3 ms on a typical program and took 45 in TypeScript, and comparing two million lines takes 0.07 s and took 0.4. Its types and its tools also find mistakes that hide well. The move turned up two in the pipes: a reader could be told that the output had ended and miss a line written just before, and a writer could wait forever for a reader that had just left.
 - **C++** has what becomes a part of the visitor's own program, in `cpp/`. The linker puts `fast-io.cpp` and `exceptions.cpp` in place of functions of libc++, so they take and return libc++'s own types.
-- **TypeScript** has what works on the browser's own objects: React, Monaco, xterm.js, workers, `fetch` and the caches. Rust would reach each of them through JavaScript anyway, one call at a time, and without the types that those libraries come with. Problem files are read there too: the browser turns JSON straight into the strings that the page shows, and a file can have 256 MB of it. And starting a program on a new stack stays there, because only JavaScript can ask for one.
-- **JavaScript** has the service worker, because a browser starts one only from a script, the few lines of the build that a library asks for, and `src/docs.js`. That one only changes a few elements that are already there, which WebAssembly would have to do through JavaScript anyway.
+- **TypeScript** has what works on the browser's own objects: React, Monaco, xterm.js, workers, `fetch` and the caches. Rust would reach each of them through JavaScript anyway, one call at a time, and without the types that those libraries come with. Problem files are read there too: the browser turns JSON straight into the strings that the page shows, and a file can have 256 MB of it.
+- **JavaScript** has what only a script can do. A browser starts a worker or a service worker from nothing else. `src/workers/runner.js` copies between the memories of two modules and asks for new stacks, `src/services/run-worker.js` starts and ends workers, and one step of the build hands files to a library. `src/docs.js` only changes a few elements that are already there, which WebAssembly would have to do through JavaScript anyway.
 
 One language for the whole engine means one module, one set of types and one toolchain. So before another one comes in, it has to do something on the code that is here that these can't, and the difference has to be measured. These would also have fitted some of it:
 
@@ -106,7 +113,7 @@ After one visit the site opens without a connection. Two caches in the browser's
   - A new set is thrown away if a page in it needs a file that isn't on the list, which happens while a deploy is spreading. The browser tries again on the next visit.
   - The old set goes when no tab uses it any more.
 - **The compiler and clangd.** `unpack` in `workers/assets.ts` keeps each file unpacked when it is first used. If a kept file can't be read or compiled, it is downloaded again. If there is no room, everything works as before, from the network.
-- **Right after a deploy.** A new page can reach a visitor a moment before all of its files do. So if the engine, a file of the compiler, or the script of the worker that builds or runs is missing, the page asks for it five more times within about 15 s (`core/once-there.ts`). Without a connection it doesn't wait. If a worker's script is missing, the browser only reports an error without a message, so the worker is started again.
+- **Right after a deploy.** A new page can reach a visitor a moment before all of its files do. So if the engine, the runner, a file of the compiler, or the script of the worker that builds or runs is missing, the page asks for it five more times within about 15 s (`core/once-there.ts`). Without a connection it doesn't wait. If a worker's script is missing, the browser only reports an error without a message, so the worker is started again.
 - **No navigation preload.** With it, Firefox shows its own error page when there is no connection, although the worker has an answer.
 
 [Deploying](deploying.md#switching-offline-use-off) says how to switch all of this off.
@@ -161,7 +168,10 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
 
 ## Running
 
-- **A worker per run.** `services/runner.ts` starts each program in its own worker and ends it at the time limit, so an endless loop can't freeze the page. The worker compares the output too.
+- **Workers.** A program runs in a worker, and `services/runner.ts` ends that worker at the time limit, so an endless loop can't freeze the page. All the work around a program happens in the worker too: changing it before it runs, comparing its output, and finding the line of a crash.
+  - Starting a worker takes 8 ms, which is longer than most small cases run. So one waits while no program runs, and it takes the next program too when it is done (`services/run-worker.js`). Every program gets a new memory and a new system, so nothing of the last one is left for it. Twenty small cases took 247 ms with a worker for each, and now take 54.
+  - V8 gives back the memory of a program only when it looks for garbage, but that of a worker as soon as it ends. So a worker is ended once its programs have run for 20 ms, after a crash, and after a second without a new one. When twenty cases touched 40 MB each, workers that stayed held 280 MB, and these hold 83.
+- **Copies.** No program runs the way the compiler made it. The first worker that gets it makes a changed copy (`copy` in `crates/rewrite`) and compiles that, and the page keeps the result for the next cases. There is one copy for most runs, one for deep recursion, and one that says where it is. The next points explain them.
 - **Warm-up.** V8 starts WebAssembly on a quick baseline compiler and never swaps optimized code into a call that is already running. Loops written in `main` would therefore run unoptimized to the end: Floyd–Warshall took 155 ms, against 72 ms with the loops in a helper and 61 ms native. So a case that takes longer than those before it runs twice (`runWarm` in `services/runner.ts`): first for at most 100 ms, and then again after 150 ms for the optimizer, with the same module. The same loops in `main` now take 65 ms.
   - Longer means at least 10 ms, and twice as long as any case before. Once a case has run for 100 ms, the program counts as warm. So small samples don't wait for anything, and the last eight programs stay warm for the next run.
   - At first only the first case ran beforehand. If that was a small sample, it warmed nothing up. The next case took up to 2.9 times as long, and a second run was fast again, so a right solution could get Time limit exceeded and then pass unchanged.
@@ -169,7 +179,7 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
 - **Fast `cin` and `cout`.** libc++ reads and prints numbers 10 to 70 times slower in WebAssembly than native. `cpp/fast-io.cpp` replaces `>>` and `<<` for numbers, and the linker swaps them in with `--wrap`. Reading 700,000 integers went from 2.6 s to 35 ms. Anything unusual, such as hex or a width, still goes to libc++, and `core/fast-io.compile.test.ts` checks that the results are the same. A `double` is read the way GCC reads it, because libc++ also takes the letters of hex numbers, so it fails on `1.5apples`, where GCC reads 1.5.
 - **Stack overflow.** The stack grows down towards address 0. An overflow wrapped around to the top of memory and crashed the whole tab, so `crates/rewrite/src/protect.rs` changes each program to check the stack pointer whenever it moves. The stack ends 128 bytes early, because a function that calls nothing may use that much below the pointer without moving it.
 - **Null pointers.** On Windows and Linux nothing is at the first 64 KB of addresses, so a null pointer crashes a program. In WebAssembly it is ordinary memory, so a solution could write through one and still be accepted. `crates/rewrite/src/null_page.rs` takes those 64 KB away.
-  - Every address that the program uses gets 65,536 subtracted from it. An address below that wraps around to the end of the 4 GB that WebAssembly can address. No program has memory there, so the check that the browser makes anyway stops it. Every other address works as before, and system calls subtract the same in `programMemory`.
+  - Every address that the program uses gets 65,536 subtracted from it. An address below that wraps around to the end of the 4 GB that WebAssembly can address. No program has memory there, so the check that the browser makes anyway stops it. Every other address works as before, and system calls subtract the same (`Guest` in `crates/sandbox`).
   - That is free where the compiler adds a number to the address anyway: for a global array, or in `a[i - 1]`, the two become one. The programs in `bench/` take 3 to 4% longer, in Chrome as in the engines of Firefox and Safari. The worst are loops that do little but read and write memory, with 12%.
   - Folding the subtraction into more of the arithmetic, which needs a model of the program's operand stack, wasn't any faster.
   - Clang has a check of its own, `-fsanitize=null`, which takes only 1% longer. But it goes by the rules of C++, not by what a machine does. It stops `&v[0]` of an empty vector, which does no harm on Codeforces, and it misses a null pointer that goes into `strlen`.
@@ -179,22 +189,23 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
   - Only a program that needs the copy gets it, since the counting makes a function that does little else up to 1.7 times slower.
   - 1,024 stacks are the limit (`MOST_STACKS`). Endless recursion gets there in about half a second.
   - Back from a new stack, the old one may fill by 20% more. Otherwise a node with a million children, right where a stack ends, would switch stacks a million times.
+  - V8 looks for garbage when a program gets its memory, and once more when that first grows. In the middle of a deep recursion it has to look at each call on every stack, which takes 35 ms for 500,000 calls. So this copy grows by one page before the program starts, and the worker waits a moment (`grow_early` in `crates/sandbox/src/run.rs`). That brings both forward. A recursion of a million calls took 98 ms before, and now takes 46. The page comes on top of the memory limit and isn't counted as used.
 - **The line of a crash.** When a program traps, the browser's stack trace says where: Chrome and Firefox name the exact byte of the program, and Safari only the function. `crates/locate` turns that into lines of the visitor's own files.
   - The compiler notes for each instruction which line it came from (`-gline-tables-only`). That makes a build 5% longer, and the program itself comes out the same, byte for byte. Mind the order of the two flags: with `-gdwarf-4` last, Clang writes ten times as much.
   - The browser ran a changed program, with other addresses, the stack check, and maybe as the copy for deep recursion. So `trace_back` in `crates/rewrite` makes the same changes again and follows the places back. Nothing has to be kept for that, and a program that doesn't crash pays nothing.
   - A crash inside `std::sort` happened in the library, but some line of the visitor's called it. That line is found even if the compiler put `sort` right into it. At most four lines are shown, from the crash outwards.
-  - The engine is WebAssembly too, and it stops a program that prints too much from inside a system call. Chrome and Firefox name the engine's file next to its calls, so `locate` can leave them out. Safari doesn't, so there that verdict comes without a line.
-  - The compiler's notes are in a format called DWARF, and `locate` reads the part of it that it needs. The usual library for it, `gimli`, would make the engine 114 KB larger, and this makes it 22 KB larger. `gimli` writes the notes that the tests read. LLVM's own `llvm-symbolizer` never disagreed about the 58 programs in `parity/` and `bench/` that compile, at any byte of their code and the library's. Where it knows no line for an instruction of ours, `locate` takes the line before it.
+  - The runner is WebAssembly too, and it stops a program that prints too much from inside a system call. Chrome and Firefox name the runner's file next to its calls, so `locate` can leave them out. Safari doesn't, so there that verdict comes without a line.
+  - The compiler's notes are in a format called DWARF, and `locate` reads the part of it that it needs. The usual library for it, `gimli`, would make the runner 114 KB larger, and this makes it 22 KB larger. `gimli` writes the notes that the tests read. LLVM's own `llvm-symbolizer` never disagreed about the 58 programs in `parity/` and `bench/` that compile, at any byte of their code and the library's. Where it knows no line for an instruction of ours, `locate` takes the line before it.
   - An exception that nothing catches has no line, because its calls are gone by the time that is known.
 - **The lines that take the time.** After the first case that is too slow, the judge runs a copy of the program that says where it is (`crates/rewrite/src/sample.rs`). It runs for twice the time limit, but at most 3 s. The verdict is already there by then.
-  - JavaScript can't look into a running program, so the copy has to ask to be looked at. Each stretch of code without a branch takes its cost off a counter. When the counter is used up, the copy calls `src/workers/sampling.ts`, which notes the stack trace and the time since the last one, and sets the counter for about another 0.25 ms. The added calls go through a table of their own, so no function changes its number.
+  - JavaScript can't look into a running program, so the copy has to ask to be looked at. Each stretch of code without a branch takes its cost off a counter. When the counter is used up, the copy calls the runner, which notes the stack trace and the time since the last one, and sets the counter for about another 0.25 ms (`crates/locate/src/sampler.rs`). The added calls go through a table of their own, so no function changes its number.
   - The time of a stretch is shared between its lines by what their instructions cost. A division counts 25 times as much as an addition, and 10 times when it is by a constant. With decimal numbers it counts 16 times as much, and anything else 3 times. `memset` is a single instruction, so it pays by its size. It is the slowest line of many solutions with many tests, and at first the loop after it was blamed. Time in the library goes to the line that called it.
   - Shares found this way are only estimates. Between long phases of a program the clock decides, but the copy slows code with many branches down more than the rest: 45% of a program's time in `sort` became 61%. Between the lines of one loop only the costs decide, and no list of costs can be right. A processor works on several instructions at once, unless each has to wait for the one before, and memory that isn't in its cache takes many times longer.
   - So the page gives no percentages. It names every line that got at least a fifth of the time of the top one, in at most four ranges, and says nothing if they don't make up half of the time (`crates/locate/src/spans.rs`). In 48 small loops with two lines each, leaving lines out showed which one really takes longest, and 47 times it was named. The last time, the compiler had noted its work under the line of the loop. Percentages were off by 23 points on average, and in 9 of 36 loops the wrong line came first.
   - The programs in `bench/` take 1.7 times as long as such a copy. One sample takes about 15 µs, which isn't counted. Keeping the counter in a local variable, which every function hands on when it calls another, made no difference.
   - For a program that was stopped, only the second half counts, since what comes first isn't what keeps it from ending.
 - **Exceptions.**
-  - `exit()`, too much output and too deep a recursion stop a program from outside. A JavaScript error would do that, but WebAssembly runs the program's destructors for one on its way out, and GCC's programs don't. So the engine notes the reason and runs into an `unreachable` instruction of its own, which nothing in the program can catch.
+  - `exit()`, too much output and too deep a recursion stop a program from outside. A JavaScript error would do that, but WebAssembly runs the program's destructors for one on its way out, and GCC's programs don't. So the runner notes the reason and runs into an `unreachable` instruction of its own, which nothing in the program can catch.
   - If nothing catches an exception, GCC's programs stop at the `throw`. WebAssembly only looks for a `catch` while it leaves each call, so the destructors have run by the time it finds none. `cpp/exceptions.cpp` then prints what GCC's programs print, and the verdict names the exception.
   - An exception skips the end of each call it leaves, where the copy for deep recursion takes that call off its count. So in that copy a function with a `catch` notes the count when it starts and puts it back when it catches something. Otherwise its stack would seem emptier than it is, and a deeper recursion would overflow it.
   - One `throw` takes about 0.3 µs in Chrome and 15 µs in Firefox. Firefox also gets slower with depth: an exception that passes 5,000 calls with something to destroy takes about a second there.
@@ -202,7 +213,7 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
 
 ## Checkers and testlib.h
 
-After each case, `checker.cpp` runs in a worker of its own on `input.txt`, `output.txt` and `answer.txt`, and `crates/judge` reads its exit code as `testlib.h` means it. An interactor gets the same files and arguments, and can write `output.txt`, which `registerInteraction` insists on. The checker gets 1 GB of memory and 30 s, whatever the problem's limits are, because it isn't the program being judged.
+After each case, `checker.cpp` runs as a program of its own on `input.txt`, `output.txt` and `answer.txt`, and `crates/judge` reads its exit code as `testlib.h` means it. An interactor gets the same files and arguments, and can write `output.txt`, which `registerInteraction` insists on. The checker gets 1 GB of memory and 30 s, whatever the problem's limits are, because it isn't the program being judged.
 
 `crates/site/src/testlib.rs` downloads `testlib.h` from one fixed commit when the site is built, checks its SHA-256 and changes four places in it: two `try` blocks and one `throw`, so that checkers can be built without exceptions, and `PC_BASE_EXIT_CODE`, so that part of the points can't look like another result. If a new version has nothing to change there, the build fails. The compiler gets the file only when code includes it, and a file named `testlib.h` in the problem comes first.
 
@@ -221,6 +232,8 @@ Rust's atomic operations work only on a module's own memory, and this memory bel
 **The transcript** is a second piece of shared memory (`crates/pipe/src/transcript.rs`), so it can be read after a worker was ended. Each side notes what it prints, with a number from a common counter, before it writes to the pipe, so an answer always has a higher number than its question. The page reads it before it stops an idle pair. Stopping closes the pipes, which wakes both programs, and Chrome lets them print the rest that was never flushed. What a side prints without being interrupted is one message. The last 256 of each side are kept, and the first 1 KB of each. 100,000 round trips take as long as without it, about 1.3 s.
 
 Shared memory needs the cross-origin isolation headers in `public/_headers`. clangd's threads need them too. Safari doesn't start a worker if they are missing from the answer that its file hasn't changed. Cloudflare sends them there, and `headersOnEveryAnswer` in `vite.config.js` makes the local servers do the same.
+
+Some browsers have no shared memory at all, such as the one inside many Android apps. There an interactive problem says that it can't run, and every other program runs as usual (`e2e/no-shared-memory.spec.js`).
 
 ## clangd
 
@@ -301,13 +314,15 @@ Two plugins in `vite.config.js` change what comes from Monaco:
 
 - `npm run test:rust` takes 11 s once it is built, and most of it is looking for input that breaks a rule. `proptest` makes that up, such as keys for the terminal or system calls with any arguments. `crates/rewrite/tests/generated.rs` changes random modules from `wasm-smith`, and compares what they do before and after in an interpreter. `null_page.rs` next to it does that for every instruction that reads or writes memory.
 - The crates are lightly optimized for tests too (`profile.dev` in `Cargo.toml`), or those 11 s would be 58. Building takes longer that way, so from nothing it comes out about even.
-- `npm test` takes a few seconds, and uses the real engine. The tests that compile real programs take about two minutes, so they are named `*.compile.test.ts` and run with `npm run test:compile`. `scripts/architecture.test.ts` checks the names. `npm run test:parity` takes about a minute and a half. Every pull request and every deploy runs all four.
-- `npm run lint:rust` runs rustfmt and Clippy. It looks at `crates/engine` a second time for WebAssembly, because that code exists only there.
+- `npm test` takes a few seconds, and uses the real engine. The tests that compile real programs take about two minutes, so they are named `*.compile.test.*` and run with `npm run test:compile`. `scripts/architecture.test.ts` checks the names. `npm run test:parity` takes about a minute and a half. Every pull request and every deploy runs all four.
+- `npm run lint:rust` runs rustfmt and Clippy. It looks at `door`, `engine` and `runner` a second time for WebAssembly, because that code exists only there.
 - GitHub runs everything with Node 26. The types are those of Node 22, the oldest version that is supported, so the type check fails if a script uses something newer. When that version goes up, change `engines` and `@types/node` in `package.json` together. Dependabot leaves them alone.
 - The browser tests run one file at a time, so that the timing tests have the processor to themselves.
 - `e2e/site.live.ts` checks the deployed site itself, because headers and caching come from Cloudflare and no local test sees them. [Deploying](deploying.md) explains it.
 - The end-to-end tests run in Chrome, Firefox and WebKit, the engine inside Safari. For one of them, run `npx playwright test --project=webkit`. Playwright's WebKit says that it runs on a Mac even on Linux, where Monaco would then wait for the Mac's keys, so `playwright.config.ts` corrects it.
 - The end-to-end tests fill in each problem through the page, as a visitor would (`openProblem` in `e2e/support.ts`).
-- Chrome lets a worker compute for up to 2 more seconds after `terminate()`. So after a test that stops an endless loop, the next one has to share the processors with it. That made the test that compares loops in `main` and in a helper fail its first try in 15 of 25 runs on GitHub. Now it waits first. Each try also gets a new program, because the old one is warm by then.
+- Playwright catches a file dialog only after a test has asked for one, and a busy page can learn of that later than of the key that opens it. About 1 in 90 dialogs got lost that way, and the test waited until its time was up. So `openStart` asks for them before the page even loads.
+- Chrome switches to a new service worker once no tab uses the old one and that one has nothing left to do. The offline test closes all tabs and opens the site again, so it waits half a second in between. At once, 4 of 72 attempts failed.
+- Chrome lets a worker compute for up to 2 more seconds after `terminate()`. So after a test that stops an endless loop, the next one has to share the processors with it. That made the test that compares loops in `main` and in a helper fail its first try in 15 of 25 runs on GitHub. Now it waits first. The test keeps the best time for each position out of up to six tries, each with a new program, because the old one is warm by then. A busy computer slows down any of them, but a loop that runs unoptimized is slow every time.
 - `e2e/look.spec.ts` compares a screenshot only when `VISUAL=1`, because fonts differ between machines. The **visual** job in `ci.yml` uploads the screenshots it records. To start comparing against them, commit the `e2e/look.spec.ts-snapshots` folder from that artifact.
 - After updating `@yowasp/clang`, run `npm run test:compile`, which fails if its output can't be protected any more, and `npm run test:parity`, which shows what changed for real programs. After updating clangd, run `npm run test:browser` and `npm run test:e2e`, which start the real one.

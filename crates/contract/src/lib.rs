@@ -61,15 +61,6 @@ pub fn typescript() -> String {
 
     contract.constant("IMPORT_HASH", &statement::LINK_START);
 
-    contract.constant("OVERFLOW_FLAG", &rewrite::OVERFLOW_FLAG);
-    contract.constant("UNMAPPED", &rewrite::UNMAPPED);
-    contract.constant("SAMPLER", &rewrite::SAMPLER);
-    contract.constant("FUEL", &rewrite::FUEL);
-    contract.constant("HOPS", &rewrite::HOPS);
-    contract.constant("ENTER", &rewrite::ENTER);
-    contract.constant("MOST_STACKS", &rewrite::MOST_STACKS);
-    contract.constant("STACK_BYTES", &rewrite::STACK_BYTES);
-
     contract.constant("PIPE_BYTES", &pipe::PIPE_BYTES);
     contract.constant("TRANSCRIPT_BYTES", &pipe::TRANSCRIPT_BYTES);
     contract.constant("TURN_BYTES", &pipe::TURN_BYTES);
@@ -92,17 +83,16 @@ pub fn typescript() -> String {
     contract.shared::<judge::Opinion>();
 
     contract.shared::<locate::Place>();
-    contract.shared::<locate::Moment>();
     contract.shared::<locate::Span>();
+    contract.part::<locate::Sampling>();
 
     contract.shared::<pipe::Side>();
     contract.shared::<pipe::Turn>();
     contract.shared::<pipe::Transcript>();
 
     contract.shared::<sandbox::Job>();
-    contract.shared::<sandbox::Thrown>();
-    contract.shared::<sandbox::Ending>();
-    contract.shared::<sandbox::Printed>();
+    contract.part::<sandbox::Report>();
+    contract.shared::<sandbox::Said>();
 
     contract.shared::<source::Facts>();
     contract.part::<source::ScopeKind>();

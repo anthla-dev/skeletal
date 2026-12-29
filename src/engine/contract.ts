@@ -113,22 +113,6 @@ export const DEFAULT_COMPILE_COMMAND = "g++ -std=c++20 -O2\n-Wall -Wextra -Wshad
 
 export const IMPORT_HASH = "#import=";
 
-export const OVERFLOW_FLAG = "__skeletal_stack_overflow";
-
-export const UNMAPPED = "__skeletal_unmapped";
-
-export const SAMPLER = "__skeletal_sampler";
-
-export const FUEL = "__skeletal_fuel";
-
-export const HOPS = "deep";
-
-export const ENTER = "enter ";
-
-export const MOST_STACKS = 1024;
-
-export const STACK_BYTES = 500000;
-
 export const PIPE_BYTES = 65568;
 
 export const TRANSCRIPT_BYTES = 528396;
@@ -167,9 +151,9 @@ export type Opinion = { "outcome": Outcome } | { "toCheck": string };
 
 export type Place = { file?: string, line: number, exact: boolean, };
 
-export type Moment = { ms: number, stack: string, };
-
 export type Span = { to: number, file?: string, line: number, exact: boolean, };
+
+type Sampling = { fromMs: number, forMs: number, };
 
 export type Side = "program" | "interactor";
 
@@ -177,13 +161,11 @@ export type Turn = { from: Side, text: string, bytes: number, };
 
 export type Transcript = { turns: Array<Turn>, earlier: number, };
 
-export type Job = { args: Array<string>, fileNames: Array<string>, outputLimit: number, keepStdout: number, hasExpected: boolean, checker: Checker, eps: number, stdin: number | null, stdout: number | null, log: [number, Side] | null, };
+export type Job = { args: Array<string>, fileNames: Array<string>, outputLimit: number, keepStdout: number, hasExpected: boolean, checker: Checker, eps: number, side: Side | null, sources: Array<string>, isDeep: boolean, willGoDeeper: boolean, sampling: Sampling | null, };
 
-export type Thrown = { message: string, overflowed: boolean, exception: boolean, };
+type Report = { wallMs: number, memoryBytes: number, crash: Array<Place>, hot: Array<Span>, exit: number, trap: Trap | null, stdoutBytes: number, check: Comparison | null, diff: DiffWindow | null, };
 
-export type Ending = { exit: number, trap: Trap | null, };
-
-export type Printed = { stdoutBytes: number, check: Comparison | null, diff: DiffWindow | null, };
+export type Said = { "type": "started" } | { "type": "finished" } | { "type": "sampled", hot: Array<Span>, } | { "type": "result" } & Report;
 
 export type Facts = { includes: Array<string>, usesExceptions: boolean, usesTestlib: boolean, usesPbDs: boolean, startsWithStandardHeaders: boolean, };
 

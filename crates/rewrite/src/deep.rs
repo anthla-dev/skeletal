@@ -5,15 +5,15 @@ use crate::code::{Code, END, Emit, I32, I32_CONST, export, global, import, lengt
 use crate::cycles::{self, Cycle};
 use crate::index::{Function, Global, Index, Original, Rewritten, Type};
 use crate::instructions::{Instruction, Instructions, skip_value_type};
-use crate::module::{Body, Functions, Id, Module, Signature, vector};
+use crate::module::{Body, Functions, Id, Module, Pages, Signature, vector};
 use crate::origin::Followed;
 use crate::patch::Patch;
 use crate::reader::{Malformed, Read, Reader};
 
 pub const HOPS: &str = "deep";
-pub const ENTER: &str = "enter ";
 pub const MOST_STACKS: u32 = 1024;
 pub const STACK_BYTES: u32 = 500_000;
+pub const EARLY_PAGES: u32 = 1;
 
 const FUNCTION_EXPORT: u8 = 0;
 const DECLARES: u8 = 3;
@@ -319,10 +319,15 @@ fn hop_name(number: u32) -> String {
 }
 
 pub fn deepen(module: &[u8], stack_bytes: u32) -> Result<Option<Vec<u8>>, Malformed> {
-    deepen_and_follow(module, stack_bytes, &mut Followed::default())
+    deepen_and_follow(module, stack_bytes, 0, &mut Followed::default())
 }
 
-pub(crate) fn deepen_and_follow(module: &[u8], stack_bytes: u32, followed: &mut Followed) -> Read<Option<Vec<u8>>> {
+pub(crate) fn deepen_and_follow(
+    module: &[u8],
+    stack_bytes: u32,
+    early_pages: u32,
+    followed: &mut Followed,
+) -> Read<Option<Vec<u8>>> {
     let module = Module::read(module)?.without_custom_sections();
     let program = Program::read(&module)?;
     let mut code = module.section(Id::Code)?;
@@ -399,7 +404,7 @@ pub(crate) fn deepen_and_follow(module: &[u8], stack_bytes: u32, followed: &mut 
         let name = hop_name(number);
         import(&mut new_imports, HOPS, &name, of.unmoved());
         new_functions.unsigned(of.number());
-        export(&mut new_exports, &format!("{ENTER}{name}"), FUNCTION_EXPORT, plan.moved(original(function)).number());
+        export(&mut new_exports, &name, FUNCTION_EXPORT, plan.moved(original(function)).number());
         let signature = program.functions.signature(function)?;
         new_code.sized(&plan.guard_body(number, original(function), signature, locals));
     }
@@ -412,6 +417,9 @@ pub(crate) fn deepen_and_follow(module: &[u8], stack_bytes: u32, followed: &mut 
         (Id::Code, new_code),
     ];
     replaced.extend(plan.elements(&program.elements, &bodies).map(|elements| (Id::Element, elements)));
+    if let Some(memories) = module.find(Id::Memory) {
+        replaced.push((Id::Memory, Pages::read(memories)?.with_room_for(early_pages).section()));
+    }
     if let Some(mut start) = module.find(Id::Start) {
         let mut moved = Vec::new();
         moved.unsigned(plan.moved(Index::read(&mut start)?).number());

@@ -1,12 +1,5 @@
-import type { Ending, Printed, Span } from '../engine/contract';
-import type { ProgramSetup } from '../engine/program';
 import type { Files } from './files';
 import type { LspMessage } from './lsp';
-
-export interface Program {
-  linked: Uint8Array;
-  wasm: Uint8Array;
-}
 
 export interface CompileOrder {
   source: string;
@@ -20,37 +13,14 @@ export interface CompileOrder {
 }
 
 export type CompilerRequest =
-  | { type: 'init'; engine: WebAssembly.Module; modules: [string, WebAssembly.Module][]; resources: ArrayBuffer | null }
+  | { type: 'init'; modules: [string, WebAssembly.Module][]; resources: ArrayBuffer | null }
   | ({ type: 'compile'; id: number } & CompileOrder);
 
 export type CompilerMessage =
   | { type: 'module'; url: string; module: WebAssembly.Module }
   | { type: 'resources'; bytes: ArrayBuffer }
   | { type: 'compiling'; id: number }
-  | { type: 'compiled'; id: number; ok: boolean; program: Program | null; log: string; ms: number; reason: string | null };
-
-export interface Sampling {
-  linked: Uint8Array;
-  fileNames: string[];
-  fromMs: number;
-  forMs: number;
-}
-
-export interface RunJob extends ProgramSetup {
-  sampling?: Sampling;
-  engine: WebAssembly.Module;
-  module: WebAssembly.Module;
-}
-
-export type ProgramJob = Omit<ProgramSetup, 'args' | 'stdin' | 'stdout' | 'transcript' | 'files'> & Partial<Pick<ProgramSetup, 'args' | 'files'>> & { sampling?: Sampling };
-
-export type ProgramResult = Ending & Printed & { wallMs: number; memoryBytes: number; stdout: Uint8Array; stderr: Uint8Array; stack: string; hot: Span[] };
-
-export type RunnerMessage =
-  | { type: 'started' }
-  | { type: 'finished' }
-  | { type: 'hot'; hot: Span[] }
-  | ({ type: 'result' } & ProgramResult);
+  | { type: 'compiled'; id: number; ok: boolean; linked: SharedArrayBuffer | null; log: string; ms: number; reason: string | null };
 
 export type ClangdRequest =
   | { type: 'lsp'; message: LspMessage }

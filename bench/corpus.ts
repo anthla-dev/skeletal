@@ -29,6 +29,7 @@ export const CORPUS: BenchProgram[] = [
   { name: 'set-ops', input: () => '1000000\n' },
   { name: 'hash-map', input: () => '2000000\n' },
   { name: 'recursion', input: () => '38\n' },
+  { name: 'deep-recursion', input: () => '500000\n' },
   { name: 'matrix-mod', input: () => '500\n' },
   { name: 'grid-bfs', input: () => '3000\n' },
 ];

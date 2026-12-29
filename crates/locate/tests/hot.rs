@@ -2,8 +2,10 @@
 
 mod support;
 
+use std::collections::BTreeMap;
+
 use gimli::LineEncoding;
-use locate::{Moment, Place, Span, hot};
+use locate::{Place, Span, Trace, hot};
 use rewrite::{Changes, Position, trace_back};
 use support::{Function, Spot, Written, write};
 
@@ -40,26 +42,23 @@ fn program() -> Written {
     write(&[library, main], &functions, LineEncoding::default(), &mut |_| 0)
 }
 
+const SAMPLED: Changes = Changes { is_sampled: true, is_deep: false };
+
 fn seen_in_the_copy(program: &Written, wanted: u32) -> u32 {
-    let made = Changes { is_sampled: true, is_deep: false };
     let positions: Vec<_> = (0..500).map(Position::Byte).collect();
-    let origins = trace_back(&program.module, made, &positions).unwrap();
+    let origins = trace_back(&program.module, SAMPLED, &positions).unwrap();
     u32::try_from(origins.iter().rposition(|&origin| origin == Some(wanted)).unwrap()).unwrap()
 }
 
-fn chrome(calls: &[u32]) -> String {
-    let engine = "at http://localhost/engine.wasm:wasm-function[508]:0x55fd8";
+fn at(calls: &[u32]) -> Trace {
+    let engine = "at http://localhost/runner.wasm:wasm-function[508]:0x55fd8";
     let calls = calls.iter().map(|at| format!("at wasm://wasm/1a23c6f2:wasm-function[1]:{at:#x}"));
-    std::iter::once(engine.into()).chain(calls).collect::<Vec<_>>().join("\n")
+    Trace::below_the_engine(&std::iter::once(engine.into()).chain(calls).collect::<Vec<_>>().join("\n"))
 }
 
-fn moments(program: &Written) -> Vec<Moment> {
+fn sampled(program: &Written) -> BTreeMap<Trace, f64> {
     let [library, main, call] = [IN_THE_LIBRARY, IN_MAIN, CALL].map(|at| seen_in_the_copy(program, at));
-    vec![
-        Moment { ms: 17.0, stack: chrome(&[main, call]) },
-        Moment { ms: 5.0, stack: chrome(&[library, call]) },
-        Moment { ms: 3.0, stack: chrome(&[library, call, main]) },
-    ]
+    [(at(&[main, call]), 17.0), (at(&[library, call]), 5.0), (at(&[library, call, main]), 3.0)].into()
 }
 
 const fn exactly(line: u32) -> Place<'static> {
@@ -69,14 +68,10 @@ const fn exactly(line: u32) -> Place<'static> {
 #[test]
 fn a_block_shares_its_time_by_cost_and_the_library_leaves_it_to_its_caller() {
     let program = program();
-    let spans = hot(&program.module, false, &moments(&program), |name| name == "main.cpp");
-    assert_eq!(spans, [Span { place: exactly(11), to: 12 }]);
+    let named = |sampled| hot(&program.module, SAMPLED, &sampled, |name| name == "main.cpp");
+    assert_eq!(named(sampled(&program)), [Span { place: exactly(11), to: 12 }]);
     let [library, main, call] = [IN_THE_LIBRARY, IN_MAIN, CALL].map(|at| seen_in_the_copy(&program, at));
-    let mostly = |ms_in_the_library| {
-        let library = Moment { ms: ms_in_the_library, stack: chrome(&[library, call]) };
-        let moments = [Moment { ms: 17.0, stack: chrome(&[main]) }, library];
-        hot(&program.module, false, &moments, |name| name == "main.cpp")
-    };
+    let mostly = |ms_in_the_library| named([(at(&[main]), 17.0), (at(&[library, call]), ms_in_the_library)].into());
     assert_eq!(mostly(51.0), [Span { place: exactly(11), to: 12 }]);
     assert_eq!(mostly(51.1), [Span { place: exactly(12), to: 12 }]);
 }
@@ -85,9 +80,9 @@ fn a_block_shares_its_time_by_cost_and_the_library_leaves_it_to_its_caller() {
 fn time_that_no_line_of_ours_explains_counts_as_well() {
     let program = program();
     let named = |ms| {
-        let lost = Moment { ms, stack: chrome(&[seen_in_the_copy(&program, IN_THE_LIBRARY)]) };
-        let moments: Vec<_> = moments(&program).into_iter().chain([lost]).collect();
-        hot(&program.module, false, &moments, |name| name == "main.cpp").len()
+        let mut sampled = sampled(&program);
+        sampled.insert(at(&[seen_in_the_copy(&program, IN_THE_LIBRARY)]), ms);
+        hot(&program.module, SAMPLED, &sampled, |name| name == "main.cpp").len()
     };
     assert_eq!((named(21.0), named(21.1)), (1, 0));
 }
@@ -97,8 +92,8 @@ fn safari_says_only_in_which_function() {
     let program = program();
     let spans = |calls: &[u32]| {
         let engine_and_calls = std::iter::once(&1).chain(calls).map(|call| format!("{call}@wasm-function[{call}]\n"));
-        let stack = format!("note@http://localhost/sampling.ts:9:1\n{}", engine_and_calls.collect::<String>());
-        hot(&program.module, false, &[Moment { ms: 4.0, stack }], |name| name == "main.cpp")
+        let stack = format!("trace@http://localhost/runner.js:9:1\n{}", engine_and_calls.collect::<String>());
+        hot(&program.module, SAMPLED, &[(Trace::below_the_engine(&stack), 4.0)].into(), |name| name == "main.cpp")
             .iter()
             .map(|span| (span.place.line, span.place.exact, span.to))
             .collect::<Vec<_>>()
@@ -109,9 +104,16 @@ fn safari_says_only_in_which_function() {
 }
 
 #[test]
+fn a_program_that_never_recurses_is_no_other_when_it_should_go_deeper() {
+    let program = program();
+    let deep = Changes { is_deep: true, ..SAMPLED };
+    let spans = hot(&program.module, deep, &sampled(&program), |name| name == "main.cpp");
+    assert_eq!(spans, [Span { place: exactly(11), to: 12 }]);
+}
+
+#[test]
 fn nothing_is_said_without_samples_or_debug_information() {
     let program = program();
-    assert_eq!(hot(&program.module, false, &[], |_| true), []);
-    assert_eq!(hot(&[1, 2, 3], false, &moments(&program), |_| true), []);
-    assert_eq!(hot(&program.module, true, &moments(&program), |_| true), []);
+    assert_eq!(hot(&program.module, SAMPLED, &BTreeMap::new(), |_| true), []);
+    assert_eq!(hot(&[1, 2, 3], SAMPLED, &sampled(&program), |_| true), []);
 }

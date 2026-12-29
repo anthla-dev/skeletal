@@ -40,7 +40,7 @@ const PROGRAM: &str = r#"
   (func (export "floats") (param $given i32)
     (global.set $out (i32.trunc_f64_s
       (f64.sqrt (f64.div (f64.add (f64.convert_i32_s (local.get $given)) (f64.const 1)) (f64.const 2))))))
-  (func (export "enter away"))
+  (func (export "away"))
   (func (export "asks") (param i32)
     (call $away)
     (global.set $out (local.get 0)))

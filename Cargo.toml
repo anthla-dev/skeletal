@@ -12,6 +12,7 @@ publish = false
 
 [workspace.dependencies]
 common = { path = "crates/common" }
+door = { path = "crates/door" }
 explorer = { path = "crates/explorer" }
 judge = { path = "crates/judge" }
 locate = { path = "crates/locate" }

@@ -105,7 +105,6 @@ dependencies = [
  "judge",
  "locate",
  "pipe",
- "rewrite",
  "sandbox",
  "serde",
  "serde_json",
@@ -162,18 +161,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "door"
+version = "0.1.0"
+dependencies = [
+ "pipe",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "engine"
 version = "0.1.0"
 dependencies = [
  "common",
+ "door",
  "explorer",
  "judge",
- "locate",
  "pipe",
- "rewrite",
- "sandbox",
- "serde",
- "serde_json",
  "source",
  "statement",
  "terminal",
@@ -563,14 +567,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "runner"
+version = "0.1.0"
+dependencies = [
+ "door",
+ "locate",
+ "sandbox",
+]
+
+[[package]]
 name = "sandbox"
 version = "0.1.0"
 dependencies = [
  "common",
  "judge",
+ "locate",
  "pipe",
  "proptest",
+ "rewrite",
  "serde",
+ "serde_json",
  "ts-rs",
 ]
 

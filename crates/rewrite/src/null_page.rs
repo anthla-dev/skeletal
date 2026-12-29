@@ -2,17 +2,14 @@ use std::ops::Range;
 
 use crate::code::{Code, END, Emit, I32, I32_CONST};
 use crate::instructions::{Argument, Instruction, Memory};
-use crate::module::{Body, Id, Module};
+use crate::module::{Body, Id, Module, PAGE_BYTES, Pages};
 use crate::patch::Patch;
 use crate::reader::{Malformed, Read};
 
 pub(crate) const UNMAPPED_BYTES: u32 = UNMAPPED_PAGES * PAGE_BYTES;
 
-const PAGE_BYTES: u32 = 64 * 1024;
 const UNMAPPED_PAGES: u32 = 1;
 const FAILED: i32 = -1;
-const NO_MOST: u32 = 0;
-const HAS_MOST: u32 = 1;
 const ACTIVE: u32 = 0;
 
 fn moved(address: u32) -> i32 {
@@ -113,21 +110,9 @@ pub(crate) fn sections(module: &Module) -> Read<[(Id, Vec<u8>); 2]> {
 }
 
 fn memory(module: &Module) -> Read<Vec<u8>> {
-    let mut memories = module.section(Id::Memory)?;
-    let (count, flags) = (memories.unsigned()?, memories.unsigned()?);
-    let limits = match (count, flags) {
-        (1, NO_MOST) => 1,
-        (1, HAS_MOST) => 2,
-        _ => return Err(Malformed::Unsupported("memory")),
-    };
-    let mut out = Vec::new();
-    out.unsigned(count);
-    out.unsigned(flags);
-    for _ in 0..limits {
-        let pages = memories.unsigned()?.checked_sub(UNMAPPED_PAGES);
-        out.unsigned(pages.ok_or(Malformed::Unsupported("memory"))?);
-    }
-    Ok(out)
+    let without_the_first = |pages: u32| pages.checked_sub(UNMAPPED_PAGES).ok_or(Malformed::Unsupported("memory"));
+    let Pages { least, most } = Pages::read(module.section(Id::Memory)?)?;
+    Ok(Pages { least: without_the_first(least)?, most: most.map(without_the_first).transpose()? }.section())
 }
 
 fn data(module: &Module) -> Read<Vec<u8>> {

@@ -53,7 +53,7 @@ enum Wanted {
 
 impl<M: Machine, S: Shared> Sandbox<M, S> {
     fn put(&self, at: u32, bytes: &[u8]) -> Call {
-        if self.machine.write_guest(at, bytes) { Ok(()) } else { Err(Errno::Fault.into()) }
+        if self.guest.write(at, bytes) { Ok(()) } else { Err(Errno::Fault.into()) }
     }
 
     fn put_record<const SIZE: usize>(&self, at: u32, record: Record<SIZE>) -> Call {
@@ -70,7 +70,7 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
 
     fn get_record<const SIZE: usize>(&self, at: u32) -> Call<Record<SIZE>> {
         let mut record = Record::new();
-        if self.machine.read_guest(at, record.bytes_mut()) { Ok(record) } else { Err(Errno::Fault.into()) }
+        if self.guest.read(at, record.bytes_mut()) { Ok(record) } else { Err(Errno::Fault.into()) }
     }
 
     fn get_path(&self, at: u32, length: u32) -> Call<String> {
@@ -78,7 +78,7 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
             return Err(Errno::NameTooLong.into());
         }
         let mut path = vec![0; length as usize];
-        if !self.machine.read_guest(at, &mut path) {
+        if !self.guest.read(at, &mut path) {
             return Err(Errno::Fault.into());
         }
         String::from_utf8(path).map_err(|_| Errno::Invalid.into())
@@ -148,8 +148,8 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
 
     pub fn clock_time_get(&self, id: u32, out: u32) -> Call {
         let ns = match id {
-            clock::WALL => self.machine.wall_clock_ns(),
-            clock::STEADY | clock::PROCESS | clock::THREAD => self.machine.steady_clock_ns(),
+            clock::WALL => self.guest.machine.wall_clock_ns(),
+            clock::STEADY | clock::PROCESS | clock::THREAD => self.guest.machine.steady_clock_ns(),
             _ => return Err(Errno::Invalid.into()),
         };
         self.put_u64(out, ns)
@@ -160,7 +160,7 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
         while left > 0 {
             let count = left.min(RANDOM_AT_ONCE);
             let part = random.get_mut(..count as usize).unwrap_or_default();
-            self.machine.fill_random(part);
+            self.guest.machine.fill_random(part);
             self.put(at, part)?;
             at = at.wrapping_add(count);
             left -= count;
@@ -339,7 +339,7 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
                 return Err(Errno::BadDescriptor.into());
             };
             let got = if total > 0 && !reader.is_ready() { 0 } else { reader.read(part) };
-            if !self.machine.write_guest(buffer.at, part.get(..got).unwrap_or_default()) {
+            if !self.guest.write(buffer.at, part.get(..got).unwrap_or_default()) {
                 return Err(Errno::Fault.into());
             }
             total += got;
@@ -363,7 +363,7 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
         for number in 0..count.min(MOST_VECTORS) {
             let buffer = self.buffer(vectors, number)?;
             let room = self.files.room(node, at, buffer.length)?;
-            if !self.machine.read_guest(buffer.at, room) {
+            if !self.guest.read(buffer.at, room) {
                 return Err(Errno::Fault.into());
             }
             total += buffer.length;
@@ -419,7 +419,7 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
         match self.output.add(buffer.length) {
             Ok(None) => Ok(()),
             Ok(Some(room)) => {
-                if self.machine.read_guest(buffer.at, room) {
+                if self.guest.read(buffer.at, room) {
                     return Ok(());
                 }
                 self.output.drop_last(buffer.length);
@@ -437,7 +437,7 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
         let start =
             u32::try_from(skipped).ok().and_then(|skipped| buffer.at.checked_add(skipped)).ok_or(Errno::Fault)?;
         let bytes = self.scratch.first(buffer.length - skipped);
-        if !self.machine.read_guest(start, bytes) {
+        if !self.guest.read(start, bytes) {
             return Err(Errno::Fault.into());
         }
         self.errors.push(bytes);
@@ -447,7 +447,7 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
     fn send(&mut self, fd: u32, buffer: Buffer) -> Call {
         self.print(buffer)?;
         let bytes = self.scratch.first(buffer.length);
-        if !self.machine.read_guest(buffer.at, bytes) {
+        if !self.guest.read(buffer.at, bytes) {
             return Err(Errno::Fault.into());
         }
         if let Some(recorder) = &mut self.recorder {
@@ -549,7 +549,7 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
     }
 
     fn now(&self, steady: bool) -> u64 {
-        if steady { self.machine.steady_clock_ns() } else { self.machine.wall_clock_ns() }
+        if steady { self.guest.machine.steady_clock_ns() } else { self.guest.machine.wall_clock_ns() }
     }
 
     fn wanted(&self, subscription: &Subscription) -> Call<Wanted> {
@@ -610,7 +610,7 @@ impl<M: Machine, S: Shared> Sandbox<M, S> {
                 Wanted::Read(_) | Wanted::Write(_) => None,
             });
             let left = left.min().unwrap_or(LOOK_AGAIN_NS);
-            self.machine.sleep_ns(if watches_a_pipe { left.min(LOOK_AGAIN_NS) } else { left });
+            self.guest.machine.sleep_ns(if watches_a_pipe { left.min(LOOK_AGAIN_NS) } else { left });
             found = occurred_now();
         }
         for (number, event) in zip(0.., &found) {

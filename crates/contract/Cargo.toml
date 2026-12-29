@@ -12,7 +12,6 @@ explorer = { workspace = true, features = ["typescript"] }
 judge = { workspace = true, features = ["typescript"] }
 locate = { workspace = true, features = ["typescript"] }
 pipe = { workspace = true, features = ["typescript"] }
-rewrite.workspace = true
 sandbox = { workspace = true, features = ["typescript"] }
 serde.workspace = true
 serde_json.workspace = true

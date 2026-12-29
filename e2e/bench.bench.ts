@@ -8,6 +8,7 @@ import { LIMITS } from '../src/core/limits';
 import { caseTimes, openProblem, runAll } from './support';
 
 const RUNS = 3;
+const WITH_ALL_THE_STACK = 'ulimit -s "$(ulimit -H -s)"; exec "$0"';
 const SAME_SHAPE_SPREAD = 1.35;
 
 interface Row {
@@ -23,7 +24,7 @@ function nativeMs(binary: string, input: string) {
   const times: number[] = [];
   for (let i = 0; i < RUNS; i++) {
     const t0 = performance.now();
-    const run = spawnSync(binary, { input, maxBuffer: 256 * 1024 * 1024 });
+    const run = spawnSync('sh', ['-c', WITH_ALL_THE_STACK, binary], { input, maxBuffer: 256 * 1024 * 1024 });
     if (run.status !== 0) throw new Error(`${binary} exited with ${run.status}`);
     times.push(performance.now() - t0);
   }

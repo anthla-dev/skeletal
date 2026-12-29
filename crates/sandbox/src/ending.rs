@@ -7,15 +7,15 @@ use crate::Ending;
 pub enum Stop {
     Exit(i32),
     OutputLimit,
+    Overflowed,
     TooDeep,
     Raised(u32),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct Thrown {
     pub message: String,
-    pub overflowed: bool,
+    pub stack: String,
     pub exception: bool,
 }
 
@@ -31,11 +31,8 @@ const ARITHMETIC: &[&str] = &[
 ];
 const ABORT: &[&str] = &["unreachable"];
 
-fn kind_of(thrown: &Thrown) -> TrapKind {
-    if thrown.overflowed {
-        return TrapKind::StackOverflow;
-    }
-    let message = thrown.message.to_lowercase();
+fn kind_of(message: &str) -> TrapKind {
+    let message = message.to_lowercase();
     let says = |words: &[&str]| words.iter().any(|&word| message.contains(word));
     if says(BROWSER_STACK) {
         TrapKind::BrowserStack
@@ -55,10 +52,11 @@ pub(crate) fn describe(stopped: Option<Stop>, thrown: Option<&Thrown>) -> Ending
     match (stopped, thrown) {
         (Some(Stop::Exit(exit)), _) => Ending { exit, trap: None },
         (Some(Stop::OutputLimit), _) => trapped(TrapKind::OutputLimit, "it printed too much"),
+        (Some(Stop::Overflowed), _) => trapped(TrapKind::StackOverflow, "it needed more than its stack"),
         (Some(Stop::TooDeep), _) => trapped(TrapKind::TooDeep, "the recursion filled every stack"),
         (Some(Stop::Raised(signal)), _) => trapped(TrapKind::Other, &format!("raised signal {signal}")),
         (None, None) => Ending { exit: 0, trap: None },
-        (None, Some(thrown)) => match kind_of(thrown) {
+        (None, Some(thrown)) => match kind_of(&thrown.message) {
             TrapKind::Other if thrown.exception => trapped(TrapKind::Other, "uncaught exception, thrown outside main"),
             kind => trapped(kind, &thrown.message),
         },
@@ -68,10 +66,6 @@ pub(crate) fn describe(stopped: Option<Stop>, thrown: Option<&Thrown>) -> Ending
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn kind(message: &str) -> TrapKind {
-        kind_of(&Thrown { message: message.into(), overflowed: false, exception: false })
-    }
 
     #[test]
     fn each_crash_is_recognised_in_the_words_of_chrome_firefox_and_safari() {
@@ -86,22 +80,20 @@ mod tests {
             (["unreachable", "unreachable executed", "Unreachable code should not be executed"], TrapKind::Abort),
             (["null function", "indirect call to null", "other"], TrapKind::Other),
         ] {
-            assert_eq!(messages.map(kind), [expected; 3]);
+            assert_eq!(messages.map(kind_of), [expected; 3]);
         }
     }
 
     #[test]
     fn what_stopped_the_program_comes_before_the_error_that_ended_it() {
-        let thrown = Thrown { message: "unreachable".into(), overflowed: false, exception: false };
+        let thrown = Thrown { message: "unreachable".into(), ..Thrown::default() };
         let end = |stop| describe(stop, Some(&thrown));
         assert_eq!(end(Some(Stop::Exit(3))), Ending { exit: 3, trap: None });
-        assert_eq!(end(Some(Stop::OutputLimit)).trap.unwrap().kind, TrapKind::OutputLimit);
-        assert_eq!(end(Some(Stop::TooDeep)).trap.unwrap().kind, TrapKind::TooDeep);
+        let kinds = [Stop::OutputLimit, Stop::Overflowed, Stop::TooDeep].map(|stop| end(Some(stop)).trap.unwrap().kind);
+        assert_eq!(kinds, [TrapKind::OutputLimit, TrapKind::StackOverflow, TrapKind::TooDeep]);
         assert_eq!(end(None).trap.unwrap(), Trap { kind: TrapKind::Abort, message: "unreachable".into() });
         assert_eq!(describe(None, None), Ending { exit: 0, trap: None });
-        let overflowed = Thrown { overflowed: true, ..thrown };
-        assert_eq!(describe(None, Some(&overflowed)).trap.unwrap().kind, TrapKind::StackOverflow);
-        let exception = Thrown { message: "wasm exception".into(), overflowed: false, exception: true };
+        let exception = Thrown { message: "wasm exception".into(), exception: true, ..Thrown::default() };
         let trap = describe(None, Some(&exception)).trap.unwrap();
         assert_eq!(trap.message, "uncaught exception, thrown outside main");
     }

@@ -2,18 +2,16 @@ import { CHECKER, INTERACTOR, SOURCE, fileText } from '../core/files';
 import { asFile, judgeFiles } from '../core/judge-files';
 import { LIMITS, clamp } from '../core/limits';
 import type { Problem, TestCase } from '../core/problem';
-import type { Program } from '../core/protocol';
 import type { CaseResult, RunEvent, RunSummary } from '../core/run';
 import { clangArgs } from '../core/toolchain';
 import { isAccepted, isFailure, overallVerdict, type Verdict } from '../core/verdicts';
-import { locateCrash, readLog, sample } from '../engine/code';
+import { readLog } from '../engine/code';
 import type { Place, Span } from '../engine/contract';
 import { judgeRun, judgeTooBig } from '../engine/judge';
 import { killAfterMs } from '../engine/limits';
 import { compile, compileFile } from './compiler';
 import { Stopped, cancel, newControl, type Control } from './control';
-import { load, type Executable } from './executable';
-import { interact, run, type ProgramRun } from './runner';
+import { executable, interact, run, type Executable, type ProgramJob, type ProgramRun } from './runner';
 
 type RunRequest = Pick<Problem, 'std' | 'source' | 'tests' | 'timeLimitMs' | 'memoryLimitMb' | 'checker' | 'eps' | 'files'>;
 
@@ -23,40 +21,26 @@ export interface RunHandle {
 
 const SEND_STDOUT = 256 * 1024;
 const COMPILE_LOG_CHARS = 256 * 1024;
-const KEPT_PROGRAMS = 8;
 const MOST_SAMPLING_MS = 3000;
 const SAMPLING_GRACE_MS = 2000;
 
-const kept = new Map<string, Executable>();
+type Judging = Pick<RunRequest, 'checker' | 'eps' | 'files'>;
 
-const caseJob = (request: RunRequest, test: TestCase) => ({
+const helperJob = ({ checker, eps, files }: Judging): ProgramJob => ({
+  input: new Uint8Array(0), outputLimit: LIMITS.outputBytes, keepStdout: SEND_STDOUT, expected: null, checker, eps, sources: [SOURCE, ...Object.keys(files)],
+});
+
+const caseJob = (request: Judging, test: TestCase): ProgramJob => ({
+  ...helperJob(request),
   input: asFile(test.input),
-  outputLimit: LIMITS.outputBytes,
-  keepStdout: request.checker === 'custom' ? LIMITS.outputBytes : SEND_STDOUT,
-  expected: request.checker === 'custom' ? null : test.expected,
-  checker: request.checker,
-  eps: request.eps,
+  ...(request.checker === 'custom' ? { keepStdout: LIMITS.outputBytes } : { expected: test.expected }),
 });
 
 const caseTiming = (request: RunRequest) => ({ killAfterMs: killAfterMs(request.timeLimitMs), isMeasured: true });
 
-const helperJob = (request: Pick<RunRequest, 'checker' | 'eps'>) =>
-  ({ input: new Uint8Array(0), outputLimit: LIMITS.outputBytes, keepStdout: SEND_STDOUT, expected: null, checker: request.checker, eps: request.eps });
-
-function runChecker(control: Control, checker: Executable, request: Pick<RunRequest, 'checker' | 'eps'>, test: Pick<TestCase, 'input' | 'expected'>, output: Uint8Array): Promise<ProgramRun> {
+function runChecker(control: Control, checker: Executable, request: Judging, test: Pick<TestCase, 'input' | 'expected'>, output: Uint8Array): Promise<ProgramRun> {
   const files = judgeFiles(test, output);
   return run(control, checker, { ...helperJob(request), args: Object.keys(files), files }, { killAfterMs: killAfterMs(LIMITS.maxTimeMs), isMeasured: false });
-}
-
-async function loadProgram(key: string | null, program: Program): Promise<Executable> {
-  const known = key === null ? undefined : kept.get(key);
-  if (known) return known;
-  const executable = await load(program);
-  if (key !== null) {
-    kept.set(key, executable);
-    if (kept.size > KEPT_PROGRAMS) kept.delete(kept.keys().next().value!);
-  }
-  return executable;
 }
 
 interface Helpers {
@@ -64,18 +48,12 @@ interface Helpers {
   checker: Executable | null;
 }
 
-interface Finished {
-  executable: Executable | null;
-  ran: ProgramRun | null;
-}
-
 const STOPPED: readonly Verdict[] = ['RE', 'MLE', 'OLE'];
 
-function crashOf(verdict: Verdict, program: Finished, helper: Finished, files: RunRequest['files']): Place[] {
-  const crashed = STOPPED.includes(verdict) ? program : verdict === 'IE' ? helper : null;
-  if (!crashed?.executable || !crashed.ran?.trap) return [];
-  const places = locateCrash(crashed.executable.linked, crashed.ran.isDeep, crashed.ran.stack, [SOURCE, ...Object.keys(files)]);
-  return verdict === 'OLE' ? places.filter(({ exact }) => exact) : places;
+function crashOf(verdict: Verdict, program: ProgramRun, helper: ProgramRun | null): Place[] {
+  if (verdict === 'IE') return helper?.crash ?? [];
+  if (!STOPPED.includes(verdict)) return [];
+  return verdict === 'OLE' ? program.crash.filter(({ exact }) => exact) : program.crash;
 }
 
 async function judgeCase(control: Control, program: Executable, { interactor, checker }: Helpers, request: RunRequest, test: TestCase): Promise<CaseResult> {
@@ -91,20 +69,16 @@ async function judgeCase(control: Control, program: Executable, { interactor, ch
     outcome = judgeRun(rules, shown, helper);
   }
   if (!outcome) throw new Error('the checker did not decide');
-  const crash = crashOf(outcome.verdict, { executable: program, ran }, { executable: interactor ?? checker, ran: helper }, request.files);
-  return { id: test.id, ...outcome, diff: outcome.verdict === 'WA' ? ran.diff : null, transcript, crash };
+  return { id: test.id, ...outcome, diff: outcome.verdict === 'WA' ? ran.diff : null, transcript, crash: crashOf(outcome.verdict, ran, helper) };
 }
 
 const TOO_SLOW: readonly Verdict[] = ['TLE', 'SLOW'];
 
-async function hotLinesOf(control: Control, { linked }: Program, request: RunRequest, test: TestCase, wasStopped: boolean): Promise<Span[]> {
-  const wasm = sample(linked);
-  if (!wasm) return [];
+async function hotLinesOf(control: Control, { plain }: Executable, request: RunRequest, test: TestCase, wasStopped: boolean): Promise<Span[]> {
   const forMs = Math.min(2 * request.timeLimitMs, MOST_SAMPLING_MS);
-  const sampling = { linked, fileNames: [SOURCE, ...Object.keys(request.files)], fromMs: wasStopped ? forMs / 2 : 0, forMs };
-  const job = { ...caseJob(request, test), expected: null, sampling };
-  const program = await load({ linked, wasm });
-  return control.cancelled ? [] : (await run(control, program, job, { killAfterMs: forMs + SAMPLING_GRACE_MS, isMeasured: true })).hot;
+  const sampled = executable(plain.linked, { fromMs: wasStopped ? forMs / 2 : 0, forMs });
+  const job = { ...caseJob(request, test), expected: null };
+  return (await run(control, sampled, job, { killAfterMs: forMs + SAMPLING_GRACE_MS, isMeasured: true })).hot;
 }
 
 type HelperRequest = Pick<Problem, 'std' | 'source' | 'files' | 'memoryLimitMb' | 'checker'>;
@@ -121,6 +95,7 @@ async function compileHelpers(control: Control, request: HelperRequest): Promise
     if (source === undefined) throw new Error(`${what} needs a file named ${name}; Settings can make one, below Compare output`);
     return compileFile(control, name, source, problem);
   };
+  if (request.checker === 'interactive' && !globalThis.SharedArrayBuffer) throw new Error('an interactive problem needs shared memory, which this browser lacks');
   return {
     interactor: request.checker === 'interactive' ? await helper(INTERACTOR, 'an interactive problem', request) : null,
     checker: request.checker === 'custom' ? await helper(CHECKER, 'a problem with many right answers', { ...request, memoryLimitMb: LIMITS.maxMemoryMb }) : null,
@@ -181,14 +156,13 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
     const helpers = await compileHelpers(control, request);
     const startedAt = performance.now();
     let looksForHotLines = !helpers.interactor;
-    const program = await loadProgram(compiled.key, compiled.program);
     for (const test of request.tests) {
       if (control.cancelled) record(skipped(test, 'cancelled'));
       else if (performance.now() - startedAt > LIMITS.runBudgetMs) {
         record(skipped(test, `not run: a run stops starting new cases after ${LIMITS.runBudgetMs / 60_000} minutes`));
       } else {
         emit({ type: 'caseStarted', id: test.id });
-        const result = await judgeCase(control, program, helpers, request, test);
+        const result = await judgeCase(control, compiled.program, helpers, request, test);
         record(result);
         if (looksForHotLines && !control.cancelled && TOO_SLOW.includes(result.verdict)) {
           looksForHotLines = false;

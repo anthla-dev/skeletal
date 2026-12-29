@@ -4,7 +4,7 @@ mod support;
 
 use arbitrary::Unstructured;
 use proptest::prelude::*;
-use rewrite::{Changes, Position, STACK_BYTES, UNMAPPED, block_from, deepen, protect, sample, trace_back};
+use rewrite::{Changes, Position, UNMAPPED, block_from, copy, deepen, protect, sample, trace_back};
 use support::{call, is_valid, show};
 use wasm_smith::{Config, Module};
 use wasmi::{Val, ValType};
@@ -194,13 +194,9 @@ proptest! {
     #[test]
     fn every_instruction_of_a_changed_module_knows_where_it_was(seed in seeds()) {
         let Some(linked) = generated(&seed).filter(|module| !instructions(module).1.is_empty()) else { return Ok(()) };
-        for is_sampled in [false, true] {
-            let first = if is_sampled { sample(&linked).unwrap() } else { linked.clone() };
-            let ran = protect(&first).unwrap_or(first);
-            every_instruction_is_found_again(&linked, &ran, Changes { is_sampled, is_deep: false })?;
-            if let Ok(Some(deep)) = deepen(&ran, STACK_BYTES) {
-                every_instruction_is_found_again(&linked, &deep, Changes { is_sampled, is_deep: true })?;
-            }
+        for (is_sampled, is_deep) in [(false, false), (false, true), (true, false), (true, true)] {
+            let made = Changes { is_sampled, is_deep };
+            every_instruction_is_found_again(&linked, &copy(&linked, made), made)?;
         }
     }
 
@@ -214,6 +210,7 @@ proptest! {
         let _ = sample(&module);
         let _ = block_from(&module, u32::from(byte) << 3);
         let made = Changes { is_sampled: byte % 2 == 0, is_deep: cut };
+        let _ = copy(&module, made);
         let _ = trace_back(&module, made, &[Position::Byte(u32::from(byte) << 4), Position::Function(byte.into())]);
     }
 

@@ -1,9 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { buildProgram } from '../core/toolchain.test-support';
-import { ignored, setupFor } from '../workers/program.test-support';
-import { runProgram } from '../workers/program';
-import { protect, sample } from './code';
-import type { Span } from './contract';
+import { run } from './runner.test-support.js';
 
 const HEADER = `#pragma once
 inline unsigned long long mixed(unsigned long long sum, unsigned x) {
@@ -40,42 +37,36 @@ int main() {
 }
 `;
 
-const FILES = ['main.cpp', 'mix.h'];
+const ENDLESS_MS = 60_000;
 
 describe('the lines that take the time', () => {
-  let linked: Uint8Array;
-  let copy: WebAssembly.Module;
+  let linked;
 
   beforeAll(async () => {
-    Object.assign(Error, { stackTraceLimit: 100 });
     linked = await buildProgram(SOURCE, 'c++23', 64, { 'mix.h': HEADER });
-    copy = await WebAssembly.compile(sample(linked)! as BufferSource);
   }, 120_000);
 
-  const run = (module: WebAssembly.Module, input: string, fromMs: number, forMs: number, onHot: (hot: Span[]) => void = () => {}) =>
-    runProgram({ ...setupFor(input), module, sampling: { linked, fileNames: FILES, fromMs, forMs } }, { ...ignored, onHot });
+  const sample = (input, fromMs, forMs) => run(linked, input, { sources: ['main.cpp', 'mix.h'], sampling: { fromMs, forMs } });
 
   it.each([
     ['arithmetic in a header', '0 300', { file: 'mix.h', line: 3, to: 3 }],
     ['a function of the library, on the line that calls it', '1 60', { line: 17, to: 17 }],
     ['a memset, which is one instruction', '2 40000', { line: 21, to: 21 }],
   ])('are found for %s', async (_, input, span) => {
-    const { hot, trap } = await run(copy, input, 0, 60_000);
+    const { hot, trap } = await sample(input, 0, ENDLESS_MS);
     expect(trap).toBeNull();
     expect(hot).toEqual([{ ...span, exact: true }]);
   }, 60_000);
 
   it('are sent off when the time is up, and the program goes on as if nothing had happened', async () => {
-    const plain = await WebAssembly.compile(protect(linked)! as BufferSource);
-    const { stdout, exit } = await runProgram({ ...setupFor('0 300'), module: plain }, ignored);
-    const sent: Span[][] = [];
-    const sampled = await run(copy, '0 300', 25, 50, (hot) => sent.push(hot));
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toEqual([{ file: 'mix.h', line: 3, to: 3, exact: true }]);
-    expect({ stdout: sampled.stdout, exit: sampled.exit }).toEqual({ stdout, exit });
+    const plain = await run(linked, '0 300');
+    const sampled = await sample('0 300', 25, 50);
+    expect(sampled.said.map(({ type }) => type)).toEqual(['started', 'sampled', 'finished', 'result']);
+    expect(sampled.said[1].hot).toEqual([{ file: 'mix.h', line: 3, to: 3, exact: true }]);
+    expect([sampled.stdout, sampled.exit]).toEqual([plain.stdout, plain.exit]);
   }, 60_000);
 
   it('are none for a program that ends at once', async () => {
-    expect((await run(copy, '3 1', 0, 60_000)).hot).toEqual([]);
+    expect((await sample('3 1', 0, ENDLESS_MS)).hot).toEqual([]);
   });
 });

@@ -1,141 +1,14 @@
-#![allow(clippy::indexing_slicing, clippy::panic, clippy::unwrap_used)]
+#![allow(clippy::unwrap_used)]
 
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
+mod support;
 
 use judge::{Checker, TrapKind};
-use pipe::{Observer, PIPE_BYTES, Reader, Recorder, Shared, Side, TRANSCRIPT_BYTES, Word, Writer, read_transcript};
+use pipe::{Observer, PIPE_BYTES, Reader, Recorder, Side, TRANSCRIPT_BYTES, Writer, read_transcript};
 use proptest::prelude::*;
-use sandbox::{Errno, Halt, Machine, Plumbing, Sandbox, Setup, Stop, Thrown};
+use sandbox::{Errno, Halt, Plumbing, Sandbox, Setup, Stop, Thrown};
+use support::{DATA, Fake, GUEST, Memory, OUT, VECTORS, print};
 
-const GUEST: usize = 1 << 17;
-const DATA: u32 = 4096;
-const VECTORS: u32 = 64;
-const OUT: u32 = 16;
-
-struct World {
-    memory: RefCell<Vec<u8>>,
-    now: Cell<u64>,
-}
-
-#[derive(Clone)]
-struct Fake(Rc<World>);
-
-impl Fake {
-    fn new() -> Self {
-        Self(Rc::new(World { memory: RefCell::new(vec![0; GUEST]), now: Cell::new(1_000_000) }))
-    }
-
-    fn set(&self, at: u32, bytes: &[u8]) {
-        assert!(self.write_guest(at, bytes));
-    }
-
-    fn get(&self, at: u32, length: usize) -> Vec<u8> {
-        let mut bytes = vec![0; length];
-        assert!(self.read_guest(at, &mut bytes));
-        bytes
-    }
-
-    fn number(&self, at: u32) -> u32 {
-        u32::from_le_bytes(self.get(at, 4).try_into().unwrap())
-    }
-
-    fn long(&self, at: u32) -> u64 {
-        u64::from_le_bytes(self.get(at, 8).try_into().unwrap())
-    }
-
-    fn vectors(&self, buffers: &[(u32, usize)]) -> u32 {
-        for (number, &(at, length)) in (0..).zip(buffers) {
-            self.set(VECTORS + 8 * number, &at.to_le_bytes());
-            self.set(VECTORS + 8 * number + 4, &u32::try_from(length).unwrap().to_le_bytes());
-        }
-        u32::try_from(buffers.len()).unwrap()
-    }
-}
-
-impl Machine for Fake {
-    fn read_guest(&self, at: u32, into: &mut [u8]) -> bool {
-        let memory = self.0.memory.borrow();
-        let found = memory.get(at as usize..at as usize + into.len());
-        found.map(|bytes| into.copy_from_slice(bytes)).is_some()
-    }
-
-    fn write_guest(&self, at: u32, from: &[u8]) -> bool {
-        let mut memory = self.0.memory.borrow_mut();
-        memory.get_mut(at as usize..at as usize + from.len()).map(|bytes| bytes.copy_from_slice(from)).is_some()
-    }
-
-    fn wall_clock_ns(&self) -> u64 {
-        1_700_000_000_000_000_000 + self.0.now.get()
-    }
-
-    fn steady_clock_ns(&self) -> u64 {
-        self.0.now.get()
-    }
-
-    fn fill_random(&self, into: &mut [u8]) {
-        into.fill(7);
-    }
-
-    fn sleep_ns(&self, ns: u64) {
-        self.0.now.set(self.0.now.get() + ns);
-    }
-}
-
-struct Memory {
-    words: Vec<AtomicU32>,
-    bytes: Vec<AtomicU8>,
-}
-
-impl Memory {
-    fn new(size: u32) -> Arc<Self> {
-        let size = size as usize;
-        Arc::new(Self {
-            words: (0..size / 4).map(|_| AtomicU32::new(0)).collect(),
-            bytes: (0..size).map(|_| AtomicU8::new(0)).collect(),
-        })
-    }
-}
-
-impl Shared for Memory {
-    fn size(&self) -> u32 {
-        u32::try_from(self.bytes.len()).unwrap()
-    }
-
-    fn load(&self, word: Word) -> u32 {
-        self.words[word.index() as usize].load(Ordering::SeqCst)
-    }
-
-    fn store(&self, word: Word, value: u32) {
-        self.words[word.index() as usize].store(value, Ordering::SeqCst);
-    }
-
-    fn add(&self, word: Word, value: u32) -> u32 {
-        self.words[word.index() as usize].fetch_add(value, Ordering::SeqCst)
-    }
-
-    fn sleep_while(&self, _: Word, _: u32) {
-        panic!("the program would wait here");
-    }
-
-    fn wake(&self, _: Word) {}
-
-    fn read(&self, at: u32, into: &mut [u8]) {
-        for (at, byte) in (at as usize..).zip(into) {
-            *byte = self.bytes[at].load(Ordering::Relaxed);
-        }
-    }
-
-    fn write(&self, at: u32, from: &[u8]) {
-        for (at, byte) in (at as usize..).zip(from) {
-            self.bytes[at].store(*byte, Ordering::Relaxed);
-        }
-    }
-}
-
-type System = Sandbox<Fake, Arc<Memory>>;
+type System = Sandbox<Fake, Memory>;
 
 fn setup() -> Setup {
     Setup {
@@ -162,12 +35,6 @@ fn with_files() -> (Fake, System) {
 
 fn refused<T>(error: Errno) -> Result<T, Halt> {
     Err(Halt::Refused(error))
-}
-
-fn print(fake: &Fake, system: &mut System, fd: u32, text: &str) -> Result<(), Halt> {
-    fake.set(DATA, text.as_bytes());
-    let count = fake.vectors(&[(DATA, text.len())]);
-    system.fd_write(fd, VECTORS, count, OUT)
 }
 
 fn read(fake: &Fake, system: &mut System, fd: u32, most: usize) -> Result<String, Halt> {
@@ -224,7 +91,7 @@ fn too_much_output_stops_the_program_and_is_the_reason_it_ended() {
     print(&fake, &mut system, 1, "def").unwrap();
     assert_eq!(print(&fake, &mut system, 1, "g"), Err(Halt::Stopped));
     assert_eq!(system.proc_exit(3), Halt::Stopped);
-    let unreachable = Thrown { message: "unreachable".into(), overflowed: false, exception: false };
+    let unreachable = Thrown { message: "unreachable".into(), ..Thrown::default() };
     let ending = system.end(Some(&unreachable));
     assert_eq!((ending.exit, ending.trap.as_ref().unwrap().kind), (0, TrapKind::OutputLimit));
     assert_eq!((system.stdout(), system.compare(&ending).stdout_bytes), (b"ab".as_slice(), 7));
@@ -377,7 +244,7 @@ fn sleeping_lasts_as_long_as_asked_and_reading_wins_over_it() {
     subscribe(&fake, 0, 0, 1, 5_000_000, false);
     subscribe(&fake, 1, 0, 0, 1_700_000_000_003_000_000, true);
     system.poll_oneoff(DATA, events, 2, OUT).unwrap();
-    assert_eq!((fake.number(OUT), fake.long(events), fake.0.now.get()), (1, 11, 3_000_000));
+    assert_eq!((fake.number(OUT), fake.long(events), fake.now_ms()), (1, 11, 3.0));
     subscribe(&fake, 1, 1, 0, 0, false);
     subscribe(&fake, 2, 2, 77, 0, false);
     system.poll_oneoff(DATA, events, 3, OUT).unwrap();

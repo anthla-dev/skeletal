@@ -4,17 +4,16 @@ import { readCode, type Code } from '../core/includes';
 import { onceThere } from '../core/once-there';
 import { headersFor, precompiledFor } from '../core/pch';
 import type { Problem } from '../core/problem';
-import type { CompileOrder, CompilerMessage, CompilerRequest, Program } from '../core/protocol';
+import type { CompileOrder, CompilerMessage, CompilerRequest } from '../core/protocol';
 import { clangArgs, hasExceptions, quickBuild, withExceptions } from '../core/toolchain';
 import { readLog } from '../engine/code';
 import { Stopped, cancel, newControl, pause, type Control } from './control';
-import { engineModule } from './engine';
-import { load, type Executable } from './executable';
+import { prepareWorker } from './run-worker.js';
+import { executable, type Executable } from './runner';
 
 interface Compiled {
   ok: boolean;
-  key: string | null;
-  program: Program | null;
+  program: Executable | null;
   log: string;
   ms: number;
   reason: string | null;
@@ -43,7 +42,7 @@ let builds = 0;
 let checking: { control: Control; slow: boolean } | null = null;
 const madeHeaders = new Set(Object.keys(__PCH__.files));
 const toolchain = { modules: new Map<string, WebAssembly.Module>(), resources: null as ArrayBuffer | null };
-const programs = new Map<string, { program: Program; log: string }>();
+const programs = new Map<string, { program: Executable; log: string }>();
 
 export const isLoaded = () => worker !== null;
 
@@ -57,7 +56,7 @@ export function filesFor({ source, std, files }: Code): string[] {
   return needed.flatMap((file) => (file ? [`${import.meta.env.BASE_URL}clang/${__CLANG_VERSION__}/${file}`] : []));
 }
 
-const failure = (reason: string | null, ms = 0): Compiled => ({ ok: false, key: null, program: null, log: '', ms, reason, cached: false });
+const failure = (reason: string | null, ms = 0): Compiled => ({ ok: false, program: null, log: '', ms, reason, cached: false });
 
 const send = (w: Worker, message: CompilerRequest) => w.postMessage(message);
 
@@ -67,7 +66,7 @@ function startWorker(): Worker {
     if (e.data.type === 'module') toolchain.modules.set(e.data.url, e.data.module);
     else if (e.data.type === 'resources') toolchain.resources = e.data.bytes;
   });
-  send(w, { type: 'init', engine: engineModule(), modules: [...toolchain.modules], resources: toolchain.resources?.slice(0) ?? null });
+  send(w, { type: 'init', modules: [...toolchain.modules], resources: toolchain.resources?.slice(0) ?? null });
   return w;
 }
 
@@ -92,7 +91,8 @@ async function sha256(text: string) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function build(w: Worker, control: Control, key: string | null, order: CompileOrder): Promise<Compiled> {
+function buildOnce(control: Control, order: CompileOrder): Promise<Compiled> {
+  const w = (worker ??= startWorker());
   const id = ++nextId;
   return new Promise<Compiled>((resolve) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -114,7 +114,7 @@ function build(w: Worker, control: Control, key: string | null, order: CompileOr
       if ((m.type !== 'compiling' && m.type !== 'compiled') || m.id !== id) return;
       if (m.type === 'compiling') {
         timer = setTimeout(() => done(failure(`compiling took longer than ${TIMEOUT_MS / 1000} s`, TIMEOUT_MS)), TIMEOUT_MS);
-      } else done({ ok: m.ok, key: m.ok ? key : null, program: m.program, log: m.log, ms: m.ms, reason: m.reason, cached: false });
+      } else done({ ok: m.ok, program: m.linked && executable(m.linked), log: m.log, ms: m.ms, reason: m.reason, cached: false });
     };
     const onError = (e: ErrorEvent) => done(failure(e.message || (hasAnswered ? 'the compiler worker crashed' : NOT_LOADED)));
     control.abort = () => done(failure('cancelled'));
@@ -124,15 +124,22 @@ function build(w: Worker, control: Control, key: string | null, order: CompileOr
   });
 }
 
+async function build(control: Control, order: CompileOrder): Promise<Compiled> {
+  if (control.cancelled) return failure('cancelled');
+  const result = await buildOnce(control, order);
+  if (result.ok || order.precompiled === null || !readLog(result.log, []).blamesPrecompiledHeaders) return result;
+  return build(control, { ...order, precompiled: null });
+}
+
 async function compileNow(control: Control, order: CompileOrder): Promise<Compiled> {
   if (control.cancelled) return failure('cancelled');
   const { name, args, source, files } = order;
   const key = await sha256(JSON.stringify([__CLANG_VERSION__, name, args, source, files]));
   if (control.cancelled) return failure('cancelled');
   const hit = programs.get(key);
-  if (hit) return { ok: true, key, ...hit, ms: 0, reason: null, cached: true };
+  if (hit) return { ok: true, ...hit, ms: 0, reason: null, cached: true };
   const result = await onceThere(
-    async () => (control.cancelled ? failure('cancelled') : build((worker ??= startWorker()), control, key, order)),
+    () => build(control, order),
     ({ reason }) => reason !== NOT_LOADED || !navigator.onLine,
     (ms) => pause(ms, control),
   );
@@ -146,7 +153,7 @@ async function compileNow(control: Control, order: CompileOrder): Promise<Compil
 async function checkNow(control: Control, since: number, order: CompileOrder): Promise<Compiled | null> {
   if (control.cancelled || since !== builds) return null;
   checking = { control, slow: order.precompiled === null };
-  const result = await build((worker ??= startWorker()), control, null, order);
+  const result = await build(control, order);
   checking = null;
   return control.cancelled ? null : result;
 }
@@ -169,6 +176,7 @@ export function compile(source: string, args: string[], name = SOURCE, files: Fi
   const control = newControl();
   builds++;
   if (checking?.slow) cancel(checking.control);
+  void prepareWorker();
   const order = orderFor(source, files, args, name, false);
   const result = queue.then(() => (hasExceptions(order.args) && !runsExceptions() ? failure(TOO_OLD) : compileNow(control, order)));
   queue = result.catch(() => undefined);
@@ -185,5 +193,5 @@ export async function compileFile(control: Control, name: string, source: string
     const why = readLog(built.log, []).firstError ?? built.reason;
     throw new Error(`${name} did not compile${why ? `: ${why}` : ''}`);
   }
-  return load(built.program);
+  return built.program;
 }

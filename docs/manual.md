@@ -109,25 +109,26 @@ Choose this for each problem in Settings, under **Compare output**.
 Your program runs as WebAssembly, which is often slower than native code. So Skeletal says **{TLE}** only past {time_allowance} times the limit, and **{SLOW}** between the limit and that. The time shown on a case is the real one, in your browser and on your computer.
 
 ```speed-chart
-recursion       68 ms   95 ms  Recursive Fibonacci of 38
-matrix-mod     146 ms  190 ms  Multiply 500 × 500 matrices
-floyd-helper   291 ms  372 ms  Floyd–Warshall, in a function
-set-ops        400 ms  439 ms  1,000,000 set operations
-sieve          471 ms  465 ms  Sieve up to 10,000,000, 8 times
-floyd-main     367 ms  352 ms  Floyd–Warshall, 800 nodes
-grid-bfs        49 ms   46 ms  BFS on a 3,000 × 3,000 grid
-lcs-main        74 ms   54 ms  LCS of two 5,000-letter strings
-hash-map       252 ms  174 ms  2,000,000 hash map updates
-write-lines     91 ms   62 ms  Print 2,000,000 lines
-read-ints       56 ms   33 ms  Read 700,000 integers
-sort           237 ms  129 ms  Sort 3,000,000 numbers
+deep-recursion   83 ms  173 ms  DFS along a path of 500,000 nodes, 5 times
+recursion        72 ms  112 ms  Recursive Fibonacci of 38
+matrix-mod      148 ms  180 ms  Multiply 500 × 500 matrices
+set-ops         311 ms  357 ms  1,000,000 set operations
+sieve           404 ms  436 ms  Sieve up to 10,000,000, 8 times
+floyd-helper    384 ms  385 ms  Floyd–Warshall, in a function
+floyd-main      389 ms  386 ms  Floyd–Warshall, 800 nodes
+grid-bfs         64 ms   59 ms  BFS on a 3,000 × 3,000 grid
+lcs-main        101 ms   78 ms  LCS of two 5,000-letter strings
+write-lines     110 ms   72 ms  Print 2,000,000 lines
+hash-map        214 ms  136 ms  2,000,000 hash map updates
+read-ints        56 ms   35 ms  Read 700,000 integers
+sort            278 ms  142 ms  Sort 3,000,000 numbers
 ```
 
 What it means
 : A case that is accepted, but slow, can go either way on Codeforces. Press [Check with GCC](#gcc) below it to see how native code does.
 
 How to read it
-: A bar that ends at 1× took as long as native code, and one at 2× took twice as long. None of these takes twice as long, and the allowance of {time_allowance}× leaves room for programs that do worse.
+: A bar that ends at 1× took as long as native code, and one at 2× took twice as long. Only the very deep recursion takes twice as long, and the allowance of {time_allowance}× leaves room for programs that do worse.
 
 How it was measured
 : Chrome 159 and GCC 13.3 on a 2.1 GHz Intel Xeon, in December 2026. The times are medians of 3 rounds of 3 runs. `npm run bench` repeats it with [the same programs]({repository}/tree/main/bench/programs).
@@ -405,7 +406,7 @@ Recent versions of Chrome, Edge, Firefox and Safari. Every change is tested in C
 
 ### How can a browser run C++? {#how}
 
-The Clang compiler has itself been compiled to WebAssembly, which browsers run at close to native speed. It turns your code into WebAssembly too, and each case runs in its own worker. [How it works]({repository}/blob/main/docs/how-it-works.md) goes into detail.
+The Clang compiler has itself been compiled to WebAssembly, which browsers run at close to native speed. It turns your code into WebAssembly too, and each case runs in a sandbox, apart from the page. [How it works]({repository}/blob/main/docs/how-it-works.md) goes into detail.
 
 ### Where do I report a problem? {#report}
 

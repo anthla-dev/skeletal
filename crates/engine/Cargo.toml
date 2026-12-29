@@ -11,14 +11,10 @@ crate-type = ["cdylib"]
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 common.workspace = true
+door.workspace = true
 explorer.workspace = true
 judge.workspace = true
-locate.workspace = true
 pipe.workspace = true
-rewrite.workspace = true
-sandbox.workspace = true
-serde.workspace = true
-serde_json.workspace = true
 source.workspace = true
 statement.workspace = true
 terminal.workspace = true

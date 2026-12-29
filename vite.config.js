@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config';
 
 const made = JSON.parse(readFileSync('target/site/made.json', 'utf8'));
 
+const tests = (kind = '') => [`src/**/*${kind}.test.{ts,js}`];
+
 const inNode = { environment: 'node', setupFiles: ['scripts/start-engine.ts'] };
 const inChromium = {
   setupFiles: ['scripts/start-engine.browser.ts'],
@@ -57,15 +59,15 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'node', ...inNode, include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'], exclude: ['src/**/*.browser.test.ts', 'src/**/*.compile.test.ts'] },
+        test: { name: 'node', ...inNode, include: [...tests(), 'scripts/**/*.test.ts'], exclude: [...tests('.browser'), ...tests('.compile')] },
       },
       {
         extends: true,
-        test: { name: 'compile', ...inNode, include: ['src/**/*.compile.test.ts'] },
+        test: { name: 'compile', ...inNode, include: tests('.compile') },
       },
       {
         extends: true,
-        test: { name: 'browser', include: ['src/**/*.browser.test.ts'], exclude: ['src/services/clangd.browser.test.ts', 'src/services/parity.browser.test.ts'], ...inChromium },
+        test: { name: 'browser', include: tests('.browser'), exclude: ['src/services/clangd.browser.test.ts', 'src/services/parity.browser.test.ts'], ...inChromium },
       },
       {
         extends: true,
