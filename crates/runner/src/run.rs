@@ -1,10 +1,11 @@
 use std::cell::RefCell;
 
-use door::{SharedMemory, json, letters, reply, text, texts};
+use door::{Program, SharedMemory, json, letters, reply, steady_clock_ms, stop_program, system_calls, text, texts};
 use locate::Trace;
-use sandbox::{Contents, Errno, Halt, Job, Sandbox, Thrown};
+use sandbox::{Job, Letters, Thrown};
+use system::System;
 
-use crate::script::{Script, put_trace, steady_clock_ms};
+use crate::script::{Script, put_trace};
 
 type Run = sandbox::Run<Script, SharedMemory>;
 
@@ -16,23 +17,11 @@ fn with<T>(act: impl FnOnce(&mut Run) -> T) -> Option<T> {
     RUN.with_borrow_mut(|run| run.as_mut().map(act))
 }
 
-fn stop_here() -> ! {
-    std::arch::wasm32::unreachable()
+fn with_system<T>(act: impl FnOnce(&mut System<Program, SharedMemory>) -> T) -> Option<T> {
+    with(|run| act(run.system()))
 }
 
-pub(crate) fn call(act: impl FnOnce(&mut Sandbox<Script, SharedMemory>) -> Result<(), Halt>) -> u32 {
-    match with(|run| act(run.system())) {
-        Some(Ok(())) => Errno::Success as u32,
-        Some(Err(Halt::Refused(error))) => error as u32,
-        Some(Err(Halt::Stopped)) => stop_here(),
-        None => Errno::NotSupported as u32,
-    }
-}
-
-pub(crate) fn exit(code: i32) -> ! {
-    with(|run| run.system().proc_exit(code));
-    stop_here()
-}
+system_calls!(with_system);
 
 #[unsafe(no_mangle)]
 extern "C" fn open() {
@@ -40,7 +29,7 @@ extern "C" fn open() {
     let job: Job = json(&job);
     let mut files: Vec<_> = job.file_names.iter().flat_map(|_| letters::<1>()).collect();
     files.reverse();
-    RUN.set(Some(Run::open(Script, SharedMemory, job, Contents { files, input, expected: text(expected) })));
+    RUN.set(Some(Run::open(Script, SharedMemory, job, Letters { files, input, expected: text(expected) })));
 }
 
 #[unsafe(no_mangle)]
@@ -66,7 +55,7 @@ extern "C" fn open_stack() {
     put_trace();
     let [stack] = texts();
     with(|run| run.stop_too_deep(Trace::below_the_engine(&stack)));
-    stop_here()
+    stop_program()
 }
 
 #[unsafe(export_name = "closeStack")]

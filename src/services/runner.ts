@@ -1,4 +1,4 @@
-import { WAITS_MS } from '../core/once-there';
+import { WAITS_MS } from '../core/once-there.js';
 import type { CaseResult } from '../core/run';
 import type { Job, Place, Said, Side, Span, Transcript } from '../engine/contract';
 import type { Run } from '../engine/judge';

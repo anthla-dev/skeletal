@@ -1,7 +1,6 @@
 import { formatMemory, formatTime } from '../core/format';
-import type { Standard, TestCase } from '../core/problem';
+import { languageName, type Standard, type TestCase } from '../core/problem';
 import { compileFailure, runningCase, type RunState } from '../core/run';
-import { languageName } from '../core/toolchain';
 import { VERDICT_LABELS, verdictTone } from '../core/verdicts';
 import { MOD_KEY } from '../services/platform';
 

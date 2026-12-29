@@ -1,15 +1,18 @@
 use judge::{Trap, TrapKind};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use system::Stop;
 
-use crate::Ending;
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct Ending {
+    pub exit: i32,
+    pub trap: Option<Trap>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Stop {
-    Exit(i32),
-    OutputLimit,
-    Overflowed,
-    TooDeep,
-    Raised(u32),
+pub(crate) enum Full {
+    ItsStack,
+    EveryStack,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -47,16 +50,16 @@ fn kind_of(message: &str) -> TrapKind {
     }
 }
 
-pub(crate) fn describe(stopped: Option<Stop>, thrown: Option<&Thrown>) -> Ending {
+pub(crate) fn describe(stopped: Option<Stop>, full: Option<Full>, thrown: Option<&Thrown>) -> Ending {
     let trapped = |kind, message: &str| Ending { exit: 0, trap: Some(Trap { kind, message: message.into() }) };
-    match (stopped, thrown) {
-        (Some(Stop::Exit(exit)), _) => Ending { exit, trap: None },
-        (Some(Stop::OutputLimit), _) => trapped(TrapKind::OutputLimit, "it printed too much"),
-        (Some(Stop::Overflowed), _) => trapped(TrapKind::StackOverflow, "it needed more than its stack"),
-        (Some(Stop::TooDeep), _) => trapped(TrapKind::TooDeep, "the recursion filled every stack"),
-        (Some(Stop::Raised(signal)), _) => trapped(TrapKind::Other, &format!("raised signal {signal}")),
-        (None, None) => Ending { exit: 0, trap: None },
-        (None, Some(thrown)) => match kind_of(&thrown.message) {
+    match (stopped, full, thrown) {
+        (Some(Stop::Exit(exit)), _, _) => Ending { exit, trap: None },
+        (Some(Stop::OutputLimit), _, _) => trapped(TrapKind::OutputLimit, "it printed too much"),
+        (Some(Stop::Raised(signal)), _, _) => trapped(TrapKind::Other, &format!("raised signal {signal}")),
+        (None, Some(Full::ItsStack), _) => trapped(TrapKind::StackOverflow, "it needed more than its stack"),
+        (None, Some(Full::EveryStack), _) => trapped(TrapKind::TooDeep, "the recursion filled every stack"),
+        (None, None, None) => Ending { exit: 0, trap: None },
+        (None, None, Some(thrown)) => match kind_of(&thrown.message) {
             TrapKind::Other if thrown.exception => trapped(TrapKind::Other, "uncaught exception, thrown outside main"),
             kind => trapped(kind, &thrown.message),
         },
@@ -87,14 +90,17 @@ mod tests {
     #[test]
     fn what_stopped_the_program_comes_before_the_error_that_ended_it() {
         let thrown = Thrown { message: "unreachable".into(), ..Thrown::default() };
-        let end = |stop| describe(stop, Some(&thrown));
-        assert_eq!(end(Some(Stop::Exit(3))), Ending { exit: 3, trap: None });
-        let kinds = [Stop::OutputLimit, Stop::Overflowed, Stop::TooDeep].map(|stop| end(Some(stop)).trap.unwrap().kind);
-        assert_eq!(kinds, [TrapKind::OutputLimit, TrapKind::StackOverflow, TrapKind::TooDeep]);
-        assert_eq!(end(None).trap.unwrap(), Trap { kind: TrapKind::Abort, message: "unreachable".into() });
-        assert_eq!(describe(None, None), Ending { exit: 0, trap: None });
+        let end = |stopped, full| describe(stopped, full, Some(&thrown));
+        assert_eq!(end(Some(Stop::Exit(3)), None), Ending { exit: 3, trap: None });
+        let kind = |stopped, full| end(stopped, full).trap.unwrap().kind;
+        assert_eq!(kind(Some(Stop::OutputLimit), None), TrapKind::OutputLimit);
+        assert_eq!(kind(Some(Stop::Raised(6)), None), TrapKind::Other);
+        assert_eq!(kind(None, Some(Full::ItsStack)), TrapKind::StackOverflow);
+        assert_eq!(kind(None, Some(Full::EveryStack)), TrapKind::TooDeep);
+        assert_eq!(end(None, None).trap.unwrap(), Trap { kind: TrapKind::Abort, message: "unreachable".into() });
+        assert_eq!(describe(None, None, None), Ending { exit: 0, trap: None });
         let exception = Thrown { message: "wasm exception".into(), exception: true, ..Thrown::default() };
-        let trap = describe(None, Some(&exception)).trap.unwrap();
+        let trap = describe(None, None, Some(&exception)).trap.unwrap();
         assert_eq!(trap.message, "uncaught exception, thrown outside main");
     }
 }

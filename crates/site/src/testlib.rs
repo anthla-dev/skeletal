@@ -1,8 +1,9 @@
+use toolchain::TESTLIB;
+
 use crate::fetch;
 use crate::files::Result;
 use crate::recipe::{Made, Recipe};
 
-const NAME: &str = "testlib.h";
 const URL: &str =
     "https://raw.githubusercontent.com/MikeMirzayanov/testlib/4f3df1d02ff0d5c8c29195b3c7dbec6db45118df/testlib.h";
 const SHA256: &str = "70683174e7e4d99a5ee46d47aa4fa2d12fc85631443181a12a2e5023152397f0";
@@ -44,14 +45,14 @@ const EDITS: [(&str, &str); 4] = [
 
 pub(crate) fn recipe() -> Recipe<'static> {
     let edits: Vec<_> = EDITS.iter().flat_map(|&(from, to)| [from, to]).collect();
-    let made = Made::from(NAME, &[&[SHA256], &edits[..]].concat());
+    let made = Made::from(TESTLIB, &[&[SHA256], &edits[..]].concat());
     Recipe::new(made, || edited(String::from_utf8(fetch::download(URL, SHA256)?)?).map(String::into_bytes))
 }
 
 fn edited(mut header: String) -> Result<String> {
     for (from, to) in EDITS {
         if header.matches(from).count() != 1 {
-            return Err(format!("{NAME} should have this once:\n{from}").into());
+            return Err(format!("{TESTLIB} should have this once:\n{from}").into());
         }
         header = header.replace(from, to);
     }

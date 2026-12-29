@@ -1,7 +1,6 @@
 import type { Diagnostic } from '../core/diagnostics';
 import { sameCode, type Code } from '../core/includes';
 import { LIMITS } from '../core/limits';
-import { checkArgs } from '../core/toolchain';
 import { readLog } from '../engine/code';
 import { check } from './compiler';
 
@@ -29,7 +28,7 @@ export function createLiveCheck(report: (checked: Checked) => void) {
     timer = undefined;
     const target = wanted;
     if (!on || held || job || !target || sameCode(target, done)) return;
-    const current = check(target.source, checkArgs(target.std), target.files);
+    const current = check(target);
     job = current;
     void current.result.catch(() => null).then((result) => {
       if (job !== current) return;

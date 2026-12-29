@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { buildProgram } from '../core/toolchain.test-support';
+import { buildProgram } from './builder.test-support.js';
 import { run } from './runner.test-support.js';
 
 const HEADER = `#pragma once
@@ -46,9 +46,9 @@ const FILES = ['main.cpp', 'vector.h'];
 describe('the line that crashed', () => {
   let linked;
 
-  beforeAll(async () => {
-    linked = await buildProgram(SOURCE, 'c++23', 64, { 'vector.h': HEADER });
-  }, 120_000);
+  beforeAll(() => {
+    linked = buildProgram(SOURCE, { memoryLimitMb: 64, files: { 'vector.h': HEADER } });
+  });
 
   afterEach(() => {
     delete Error.prepareStackTrace;

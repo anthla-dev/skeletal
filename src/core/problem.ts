@@ -12,7 +12,10 @@ export const STANDARDS: readonly { id: Standard; label: string }[] = [
 
 export const isStandard = (value: unknown): value is Standard => STANDARDS.some((s) => s.id === value);
 export const isChecker = (value: unknown): value is Checker => CHECKERS.some((c) => c.id === value);
-export const standardLabel = (std: Standard) => STANDARDS.find((s) => s.id === std)?.label ?? std;
+
+export const CLANG = `Clang ${__CLANG_VERSION__.split('.')[0]}`;
+
+export const languageName = (std: Standard) => `${STANDARDS.find((s) => s.id === std)?.label ?? std} (${CLANG}, in your browser)`;
 
 export interface TestCase {
   id: string;

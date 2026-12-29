@@ -1,5 +1,7 @@
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::{fs, io, process};
 
 pub(crate) type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
@@ -38,15 +40,32 @@ pub(crate) fn names(folder: &Path) -> Result<Vec<String>> {
     Ok(names)
 }
 
+pub(crate) fn tree(folder: &Path, is_wanted: impl Fn(&str) -> bool) -> Result<BTreeMap<String, Vec<u8>>> {
+    let mut found = BTreeMap::new();
+    let mut paths = names(folder)?;
+    while let Some(path) = paths.pop() {
+        let there = folder.join(&path);
+        if there.is_dir() {
+            paths.extend(names(&there)?.iter().map(|name| format!("{path}/{name}")));
+        } else if is_wanted(&path) {
+            found.insert(path, read(&there)?);
+        }
+    }
+    Ok(found)
+}
+
 pub(crate) fn remove(path: &Path) -> Result<()> {
     said("remove", path, if path.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) })
 }
 
+static WORK_FOLDERS: AtomicU32 = AtomicU32::new(0);
+
 pub(crate) struct WorkFolder(PathBuf);
 
 impl WorkFolder {
-    pub(crate) fn new(name: &str) -> Result<Self> {
-        let folder = Path::new(WORK).join(format!("{}-{name}", process::id()));
+    pub(crate) fn new() -> Result<Self> {
+        let number = WORK_FOLDERS.fetch_add(1, Ordering::Relaxed);
+        let folder = Path::new(WORK).join(format!("{}-{number}", process::id()));
         said("make", &folder, fs::create_dir_all(&folder))?;
         Ok(Self(folder))
     }

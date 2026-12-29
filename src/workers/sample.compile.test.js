@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { buildProgram } from '../core/toolchain.test-support';
+import { buildProgram } from './builder.test-support.js';
 import { run } from './runner.test-support.js';
 
 const HEADER = `#pragma once
@@ -42,9 +42,9 @@ const ENDLESS_MS = 60_000;
 describe('the lines that take the time', () => {
   let linked;
 
-  beforeAll(async () => {
-    linked = await buildProgram(SOURCE, 'c++23', 64, { 'mix.h': HEADER });
-  }, 120_000);
+  beforeAll(() => {
+    linked = buildProgram(SOURCE, { memoryLimitMb: 64, files: { 'mix.h': HEADER } });
+  });
 
   const sample = (input, fromMs, forMs) => run(linked, input, { sources: ['main.cpp', 'mix.h'], sampling: { fromMs, forMs } });
 
@@ -56,7 +56,7 @@ describe('the lines that take the time', () => {
     const { hot, trap } = await sample(input, 0, ENDLESS_MS);
     expect(trap).toBeNull();
     expect(hot).toEqual([{ ...span, exact: true }]);
-  }, 60_000);
+  });
 
   it('are sent off when the time is up, and the program goes on as if nothing had happened', async () => {
     const plain = await run(linked, '0 300');
@@ -64,7 +64,7 @@ describe('the lines that take the time', () => {
     expect(sampled.said.map(({ type }) => type)).toEqual(['started', 'sampled', 'finished', 'result']);
     expect(sampled.said[1].hot).toEqual([{ file: 'mix.h', line: 3, to: 3, exact: true }]);
     expect([sampled.stdout, sampled.exit]).toEqual([plain.stdout, plain.exit]);
-  }, 60_000);
+  });
 
   it('are none for a program that ends at once', async () => {
     expect((await sample('3 1', 0, ENDLESS_MS)).hot).toEqual([]);

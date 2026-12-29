@@ -48,6 +48,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "builder"
+version = "0.1.0"
+dependencies = [
+ "door",
+ "pipe",
+ "system",
+ "toolchain",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -111,6 +121,7 @@ dependencies = [
  "source",
  "statement",
  "terminal",
+ "toolchain",
  "ts-rs",
 ]
 
@@ -167,6 +178,7 @@ dependencies = [
  "pipe",
  "serde",
  "serde_json",
+ "system",
 ]
 
 [[package]]
@@ -196,6 +208,7 @@ dependencies = [
  "common",
  "serde",
  "serde_json",
+ "source",
  "ts-rs",
 ]
 
@@ -573,6 +586,7 @@ dependencies = [
  "door",
  "locate",
  "sandbox",
+ "system",
 ]
 
 [[package]]
@@ -583,10 +597,10 @@ dependencies = [
  "judge",
  "locate",
  "pipe",
- "proptest",
  "rewrite",
  "serde",
  "serde_json",
+ "system",
  "ts-rs",
 ]
 
@@ -680,6 +694,7 @@ dependencies = [
  "manual",
  "serde_json",
  "sha2",
+ "toolchain",
  "zstd",
 ]
 
@@ -756,6 +771,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "system"
+version = "0.1.0"
+dependencies = [
+ "common",
+ "pipe",
+ "proptest",
+]
+
+[[package]]
 name = "termcolor"
 version = "1.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -802,6 +826,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070"
 dependencies = [
  "cfg-if",
+]
+
+[[package]]
+name = "toolchain"
+version = "0.1.0"
+dependencies = [
+ "common",
+ "serde",
+ "serde_json",
+ "source",
+ "system",
+ "ts-rs",
 ]
 
 [[package]]

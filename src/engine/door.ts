@@ -13,8 +13,6 @@ interface Engine {
   readStatement: () => Length;
   readLink: () => Length;
 
-  stackMb: (memoryLimitMb: number) => number;
-  maxMemoryBytes: (memoryLimitMb: number) => number;
   killAfterMs: (timeLimitMs: number) => number;
 
   judgeRun: (hasHelper: boolean) => Length;

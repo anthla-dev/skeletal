@@ -22,7 +22,9 @@ rewrite = { path = "crates/rewrite" }
 sandbox = { path = "crates/sandbox" }
 source = { path = "crates/source" }
 statement = { path = "crates/statement" }
+system = { path = "crates/system" }
 terminal = { path = "crates/terminal" }
+toolchain = { path = "crates/toolchain" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 ts-rs = "12.0.1"
@@ -73,4 +75,7 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.source]
+opt-level = 3
+
+[profile.release.package.system]
 opt-level = 3

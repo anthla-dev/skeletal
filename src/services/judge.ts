@@ -3,12 +3,10 @@ import { asFile, judgeFiles } from '../core/judge-files';
 import { LIMITS, clamp } from '../core/limits';
 import type { Problem, TestCase } from '../core/problem';
 import type { CaseResult, RunEvent, RunSummary } from '../core/run';
-import { clangArgs } from '../core/toolchain';
 import { isAccepted, isFailure, overallVerdict, type Verdict } from '../core/verdicts';
 import { readLog } from '../engine/code';
 import type { Place, Span } from '../engine/contract';
-import { judgeRun, judgeTooBig } from '../engine/judge';
-import { killAfterMs } from '../engine/limits';
+import { judgeRun, judgeTooBig, killAfterMs } from '../engine/judge';
 import { compile, compileFile } from './compiler';
 import { Stopped, cancel, newControl, type Control } from './control';
 import { executable, interact, run, type Executable, type ProgramJob, type ProgramRun } from './runner';
@@ -123,7 +121,7 @@ async function execute(control: Control, request: RunRequest, emit: (event: RunE
   try {
     if (!request.tests.length) throw new Error('no test cases');
     if (request.tests.length > LIMITS.maxCases) throw new Error(`at most ${LIMITS.maxCases} cases per run`);
-    const job = compile(request.source, clangArgs(request.memoryLimitMb, request.std), SOURCE, request.files);
+    const job = compile(request);
     control.abort = job.cancel;
     const compiled = await job.result;
     control.abort = null;

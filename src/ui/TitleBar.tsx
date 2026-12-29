@@ -1,7 +1,6 @@
 import { downloadName } from '../core/files';
 import { LIMITS } from '../core/limits';
-import { STANDARDS, isStandard } from '../core/problem';
-import { CLANG } from '../core/toolchain';
+import { CLANG, STANDARDS, isStandard } from '../core/problem';
 import { MOD_KEY } from '../services/platform';
 import type { Workspace } from '../services/workspace';
 import { useStore } from './hooks/useStore';

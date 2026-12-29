@@ -4,8 +4,9 @@ use std::collections::BTreeMap;
 use common::files::SOURCE;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use source::Standard;
 
-use crate::Standard;
+use crate::on_codeforces;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SourceFile {
@@ -36,7 +37,7 @@ impl Code {
         let args = [format!("-std={}", std.name()), "-O2".into(), "-DONLINE_JUDGE".into()];
         let files = files.into_iter().map(|(filename, contents)| SourceFile { filename, contents }).collect();
         let build =
-            Build { compiler: std.on_codeforces().id.into(), name: SOURCE.into(), source, args: args.into(), files };
+            Build { compiler: on_codeforces(std).id.into(), name: SOURCE.into(), source, args: args.into(), files };
         build.run_request(stdin)
     }
 }

@@ -1,15 +1,20 @@
-import { readFileSync, readdirSync, writeFileSync, writeSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { commands } from '@yowasp/clang';
+import { openBuilder } from '../../../src/workers/builder.js';
 
-const [folder, made, tool, ...args] = process.argv.slice(2);
+const [folder, clangFile] = process.argv.slice(2);
 
-const read = (path) => Object.fromEntries(readdirSync(path, { withFileTypes: true }).map((entry) => {
-  const at = join(path, entry.name);
-  return [entry.name, entry.isDirectory() ? read(at) : readFileSync(at)];
-}));
+const read = (name) => readFileSync(join(folder, name));
+const load = (path) => new WebAssembly.Module(readFileSync(path));
 
-const print = (bytes) => { if (bytes) writeSync(process.stderr.fd, bytes); };
+const { orders, given } = JSON.parse(read('task.json'));
+const builder = openBuilder(load('src/engine/builder.wasm'));
+const clang = load(clangFile);
 
-const files = await commands[tool](args, read(folder), { stdout: print, stderr: print });
-writeFileSync(join(folder, made), files[made]);
+for (const [number, name] of given.entries()) builder.give(name, read(`given-${number}`));
+for (const [number, order] of orders.entries()) {
+  builder.open(order);
+  const { log, reason, made } = builder.build(clang);
+  if (log || reason) throw new Error(`${log}${reason ?? ''}`);
+  writeFileSync(join(folder, `made-${number}`), made);
+}

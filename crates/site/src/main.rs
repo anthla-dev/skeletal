@@ -16,6 +16,7 @@ mod pb_ds;
 mod precompiled;
 mod recipe;
 mod site_headers;
+mod system_files;
 mod testlib;
 mod tools;
 

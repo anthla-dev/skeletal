@@ -1,18 +1,14 @@
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde_json::Value;
 
-use crate::commands;
 use crate::files::{self, Result};
 
 const DECODER: &str = "node_modules/zstddec/dist/zstddec-stream.mjs";
-const BITSET: &str = "include/c++/v1/bitset";
-const END_OF_CLASS: &str = "\n  friend struct hash<bitset>;\n};\n";
-const FIND: &str = include_str!("../../../cpp/bitset-find.h");
+const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 pub(crate) struct Package {
-    folder: PathBuf,
+    pub(crate) folder: PathBuf,
     pub(crate) version: String,
 }
 
@@ -30,33 +26,28 @@ impl Package {
     }
 }
 
-pub(crate) fn bitset(clang: &Package) -> Result<String> {
-    let header =
-        commands::output(Command::new("tar").arg("-xOf").arg(clang.file("gen/llvm-resources.tar")).arg(BITSET))?;
-    with_find(&String::from_utf8(header)?)
-}
-
-fn with_find(header: &str) -> Result<String> {
-    match header.split(END_OF_CLASS).collect::<Vec<_>>()[..] {
-        [start, end] => Ok([start, "\n\n", FIND, END_OF_CLASS, end].concat()),
-        _ => Err(format!(
-            "{BITSET} in @yowasp/clang isn’t what crates/site expects; find the end of its bitset class again"
-        )
-        .into()),
-    }
-}
-
-pub(crate) fn zstd_decoder() -> Result<String> {
-    decoder_in(&files::read_text(Path::new(DECODER))?).map(Into::into)
-}
-
-fn decoder_in(script: &str) -> Result<&str> {
-    script
-        .split_once("\nconst wasm = \"")
-        .and_then(|(_, rest)| rest.split_once("\";\n"))
-        .map(|(wasm, _)| wasm)
-        .filter(|wasm| !wasm.is_empty() && wasm.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b)))
+pub(crate) fn zstd_decoder() -> Result<Vec<u8>> {
+    decoder_in(&files::read_text(Path::new(DECODER))?)
         .ok_or_else(|| format!("{DECODER} isn’t what crates/site expects; find the WebAssembly in it again").into())
+}
+
+fn decoder_in(script: &str) -> Option<Vec<u8>> {
+    let (_, rest) = script.split_once("\nconst wasm = \"")?;
+    let (code, _) = rest.split_once("\";\n")?;
+    from_base64(code).filter(|code| code.starts_with(b"\0asm"))
+}
+
+fn from_base64(text: &str) -> Option<Vec<u8>> {
+    let mut bytes = Vec::with_capacity(text.len() / 4 * 3);
+    for letters in text.trim_end_matches('=').as_bytes().chunks(4) {
+        let mut bits = 0;
+        for place in 0..4 {
+            let value = letters.get(place).map_or(Some(0), |letter| BASE64.iter().position(|known| known == letter))?;
+            bits = bits << 6 | u32::try_from(value).ok()?;
+        }
+        bytes.extend(bits.to_be_bytes().into_iter().skip(1).take(letters.len() * 3 / 4));
+    }
+    Some(bytes)
 }
 
 #[cfg(test)]
@@ -64,21 +55,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_bitset_gets_the_searches_that_gcc_has_at_the_end_of_its_class() {
-        let header = with_find("class bitset {\n  friend struct hash<bitset>;\n};\nrest\n").unwrap();
-        assert!(header.starts_with("class bitset {\n\npublic:\n"));
-        assert!(header.contains("_Find_next(size_t __prev)"));
-        assert!(header.ends_with("  }\n\n  friend struct hash<bitset>;\n};\nrest\n"));
-        for unknown in ["class bitset {};\n", &END_OF_CLASS.repeat(2)] {
-            assert!(with_find(unknown).unwrap_err().to_string().contains("find the end of its bitset class again"));
+    fn the_decoder_is_found_in_the_package_that_brings_it() {
+        let script = |code: &str| format!("let a;\nconst wasm = \"{code}\";\nexport {{}};\n");
+        assert_eq!(decoder_in(&script("AGFzbQEAAAA=")).unwrap(), b"\0asm\x01\0\0\0");
+        for unknown in ["", "AGFz", "AGFzbQEA AAA=", "AGFzbQEAAA-_"] {
+            assert_eq!(decoder_in(&script(unknown)), None, "{unknown}");
         }
+        assert_eq!(decoder_in("\nconst wasm = \"AGFzbQEAAAA="), None);
     }
 
     #[test]
-    fn the_decoder_is_found_in_the_package_that_brings_it() {
-        assert_eq!(decoder_in("let a;\nconst wasm = \"AGFz+/bQ==\";\nexport {};\n").unwrap(), "AGFz+/bQ==");
-        for unknown in ["", "\nconst wasm = \"\";\n", "\nconst wasm = \"a b\";\n", "\nconst wasm = \"AGFz"] {
-            assert!(decoder_in(unknown).is_err());
+    fn base64_is_read_as_everyone_writes_it() {
+        for (text, bytes) in
+            [("", ""), ("Zg==", "f"), ("Zm8=", "fo"), ("Zm9v", "foo"), ("Zm9vYg==", "foob"), ("Pz8/fn5+", "???~~~")]
+        {
+            assert_eq!(from_base64(text).unwrap(), bytes.as_bytes());
         }
     }
 }

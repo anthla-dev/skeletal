@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Files } from '../core/files';
+import type { Code } from '../core/includes';
 import { LIMITS } from '../core/limits';
 import type { Standard } from '../core/problem';
 import { createLiveCheck } from './live-check';
@@ -7,14 +8,14 @@ import { createLiveCheck } from './live-check';
 const PAUSE_MS = LIMITS.checkPauseMs;
 
 const fake = vi.hoisted(() => ({
-  checks: [] as { source: string; args: string[]; files: unknown; cancelled: boolean; finish: (result: unknown) => void }[],
+  checks: [] as { code: Code; cancelled: boolean; finish: (result: unknown) => void }[],
 }));
 
 vi.mock('./compiler', () => ({
-  check: (source: string, args: string[], files: unknown) => {
+  check: (checked: Code) => {
     let finish: (result: unknown) => void = () => {};
     const result = new Promise((resolve) => { finish = resolve; });
-    const job = { source, args, files, cancelled: false, finish };
+    const job = { code: checked, cancelled: false, finish };
     fake.checks.push(job);
     return { result, cancel: () => { job.cancelled = true; } };
   },
@@ -50,9 +51,7 @@ describe('createLiveCheck', () => {
     vi.advanceTimersByTime(PAUSE_MS - 100);
     expect(fake.checks).toHaveLength(0);
     vi.advanceTimersByTime(100);
-    expect(fake.checks.map((c) => c.source)).toEqual(['ab']);
-    expect(fake.checks[0]!.args).toContain('-fsyntax-only');
-    expect(fake.checks[0]!.args).toContain('-std=c++23');
+    expect(fake.checks.map((c) => c.code)).toEqual([code('ab', 'c++23')]);
     fake.checks[0]!.finish(ran(log(3, 'expected expression')));
     await settle();
     expect(reports).toEqual([{ source: 'ab', lines: [3] }]);
@@ -69,7 +68,7 @@ describe('createLiveCheck', () => {
     await settle();
     expect(reports).toEqual([]);
     vi.advanceTimersByTime(PAUSE_MS);
-    expect(fake.checks.map((c) => c.source)).toEqual(['a', 'ab']);
+    expect(fake.checks.map((c) => c.code.source)).toEqual(['a', 'ab']);
     fake.checks[1]!.finish(ran(''));
     await settle();
     expect(reports).toEqual([{ source: 'ab', lines: [] }]);
@@ -88,12 +87,15 @@ describe('createLiveCheck', () => {
     expect(fake.checks).toHaveLength(2);
   });
 
-  it('checks again when only the standard changes', () => {
+  it('checks again when only the standard changes', async () => {
     const { live } = setup();
     live.edited(code('a', 'c++23'));
     vi.advanceTimersByTime(PAUSE_MS);
     live.edited(code('a', 'c++20'));
-    expect(fake.checks.map((c) => c.args.find((a) => a.startsWith('-std=')))).toEqual(['-std=c++23']);
+    fake.checks[0]!.finish(ran(''));
+    await settle();
+    vi.advanceTimersByTime(PAUSE_MS);
+    expect(fake.checks.map((c) => c.code.std)).toEqual(['c++23', 'c++20']);
   });
 
   it('stays quiet while a run is going and catches up afterwards', async () => {
@@ -107,7 +109,7 @@ describe('createLiveCheck', () => {
     expect(fake.checks).toHaveLength(1);
     live.hold(false);
     vi.advanceTimersByTime(PAUSE_MS);
-    expect(fake.checks.map((c) => c.source)).toEqual(['a', 'ab']);
+    expect(fake.checks.map((c) => c.code.source)).toEqual(['a', 'ab']);
   });
 
   it('skips code a run has already compiled', () => {
@@ -126,7 +128,7 @@ describe('createLiveCheck', () => {
     expect(fake.checks).toHaveLength(0);
     live.enable(true);
     vi.advanceTimersByTime(PAUSE_MS);
-    expect(fake.checks.map((c) => c.source)).toEqual(['a']);
+    expect(fake.checks.map((c) => c.code.source)).toEqual(['a']);
   });
 
   it('keeps the old marks when the compiler fails or the check is skipped', async () => {
@@ -141,6 +143,6 @@ describe('createLiveCheck', () => {
     await settle();
     expect(reports).toEqual([]);
     vi.advanceTimersByTime(PAUSE_MS);
-    expect(fake.checks.map((c) => c.source)).toEqual(['a', 'b', 'b']);
+    expect(fake.checks.map((c) => c.code.source)).toEqual(['a', 'b', 'b']);
   });
 });

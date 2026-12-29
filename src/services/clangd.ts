@@ -1,13 +1,16 @@
 import { sameFiles, type Code } from '../core/includes';
-import { CLANGD_DIR, CLANGD_FILE, CLANGD_URI, type LspDiagnostic, type LspMessage } from '../core/lsp';
+import { CLANGD_FILE, CLANGD_URI, type LspDiagnostic, type LspMessage } from '../core/lsp';
 import type { Standard } from '../core/problem';
-import type { ClangdMessage, ClangdRequest } from '../core/protocol';
-import { clangdArgs } from '../core/toolchain';
+import { CLANGD_FLAGS, CLANGD_FOLDER } from '../engine/contract';
 
 interface Listener {
   failed: (message: string) => void;
   diagnostics: (version: number, diagnostics: LspDiagnostic[]) => void;
 }
+
+type Request = { message: LspMessage } | { files: Code['files'] };
+
+type Answer = { message: LspMessage } | { failed: string };
 
 interface Waiting {
   resolve: (result: unknown) => void;
@@ -28,13 +31,13 @@ const CAPABILITIES = {
 };
 
 const database = (std: Standard) => ({
-  [CLANGD_FILE]: { workingDirectory: CLANGD_DIR, compilationCommand: clangdArgs(std, CLANGD_FILE, CLANGD_DIR) },
+  [CLANGD_FILE]: { workingDirectory: CLANGD_FOLDER, compilationCommand: CLANGD_FLAGS[std] },
 });
 
 const at = (line: number, column: number) => ({ textDocument: { uri: CLANGD_URI }, position: { line: line - 1, character: column - 1 } });
 
 export function startClangd({ std, source, files }: Code, on: Listener) {
-  const w = new Worker(new URL('../workers/clangd.worker.ts', import.meta.url), { type: 'module' });
+  const w = new Worker(new URL('../workers/clangd.worker.js', import.meta.url), { type: 'module' });
   const waiting = new Map<number, Waiting>();
   let nextId = 0;
   let version = 0;
@@ -45,9 +48,9 @@ export function startClangd({ std, source, files }: Code, on: Listener) {
   let headerTimer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
 
-  const post = (request: ClangdRequest) => w.postMessage(request);
+  const post = (request: Request) => w.postMessage(request);
 
-  const send = (message: LspMessage) => post({ type: 'lsp', message: { jsonrpc: '2.0', ...message } });
+  const send = (message: LspMessage) => post({ message: { jsonrpc: '2.0', ...message } });
 
   const fail = (message: string) => {
     if (stopped) return;
@@ -81,15 +84,14 @@ export function startClangd({ std, source, files }: Code, on: Listener) {
     const forceRebuild = !sameFiles(included, written);
     if (forceRebuild) {
       written = included;
-      post({ type: 'files', files: included });
+      post({ files: included });
     }
     if (opened) notify('textDocument/didChange', { textDocument: { uri: CLANGD_URI, version: ++version }, contentChanges: [{ text }], ...(forceRebuild && { forceRebuild }) });
   };
 
-  w.onmessage = (e: MessageEvent<ClangdMessage>) => {
-    const m = e.data;
-    if (m.type === 'failed') return fail(m.message);
-    const { message } = m;
+  w.onmessage = ({ data }: MessageEvent<Answer>) => {
+    if ('failed' in data) return fail(data.failed);
+    const { message } = data;
     if (message.method === undefined && typeof message.id === 'number') {
       const pending = waiting.get(message.id);
       waiting.delete(message.id);
@@ -104,12 +106,12 @@ export function startClangd({ std, source, files }: Code, on: Listener) {
   };
   w.onerror = (e) => fail(e.message || 'the clangd worker crashed');
 
-  post({ type: 'files', files: included });
+  post({ files: included });
   request('initialize', {
     processId: null,
-    rootUri: `file://${CLANGD_DIR}`,
+    rootUri: `file://${CLANGD_FOLDER}`,
     capabilities: CAPABILITIES,
-    initializationOptions: { compilationDatabaseChanges: database(std), fallbackFlags: clangdArgs(std, CLANGD_FILE, CLANGD_DIR).slice(1, -2) },
+    initializationOptions: { compilationDatabaseChanges: database(std), fallbackFlags: CLANGD_FLAGS[std].slice(1, -2) },
   }).then(() => {
     notify('initialized', {});
     opened = true;

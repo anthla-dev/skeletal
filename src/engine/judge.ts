@@ -10,6 +10,8 @@ function lettersOf(run: Run | null): Letter[] {
   return [ran, stdout, stderr];
 }
 
+export const killAfterMs = (timeLimitMs: number) => engine().killAfterMs(timeLimitMs);
+
 export function judgeRun(rules: Rules, program: Run, helper: Run | null): Outcome | null {
   put(rules, ...lettersOf(program), ...lettersOf(helper));
   return maybeReplyOf<Outcome>(engine().judgeRun(helper !== null));

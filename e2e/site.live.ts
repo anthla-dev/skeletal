@@ -26,7 +26,7 @@ test('every security header arrives', async ({ request }) => {
 });
 
 test('compiler files are kept for good, and a missing one is an error instead of a page', async ({ request }) => {
-  const file = await request.head(`/clang/${version}/llvm.core2.wasm.bin`);
+  const file = await request.head(`/clang/${version}/llvm.core.wasm.bin`);
   expect(file.status()).toBe(200);
   expect(file.headers()['cache-control']).toContain('immutable');
   expect((await request.get(`/clang/${version}/missing.wasm.bin`)).status()).toBe(404);
