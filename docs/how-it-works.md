@@ -11,14 +11,14 @@ engine ← shared ← page
 
 | Folder | What goes there | What it may import |
 | --- | --- | --- |
-| `crates/` | Nearly everything, in Rust: the page and its state, what builds, changes or runs a program, and what decides a verdict. And `crates/site` and `crates/manual`, which build the site and its documentation | Other crates and `cpp/` |
+| `crates/` | Nearly everything, in Rust: the page and its state, what builds, changes or runs a program, and what decides a verdict. And `crates/site` and `crates/manual`, which build the site and its documentation, and `crates/conventions`, which checks the rules for the code | Other crates and `cpp/` |
 | `cpp/` | The C++ that becomes a part of the visitor's own program. And the examples of a checker and an interactor | |
 | `src/engine/` | What is made from `crates/`: the modules, the script between the page and its module, and the constants that scripts need | Only `page/browser.js` |
 | `src/shared/` | What the page and the workers both need | `engine/` |
 | `src/workers/` | Clang, clangd, and running programs | `engine/` and `shared/` |
 | `src/page/` | What only a script can do for the page: Monaco, xterm.js, starting workers | `engine/`, `shared/` and those libraries |
 
-`scripts/architecture.test.ts` checks these rules in every `npm test`. It also allows no import cycles, no unused exports, no comments, no browser storage outside `page/old-saves.js`, and no snake_case. Each failure says what to do instead.
+The tests of `crates/conventions` check these rules, as a part of `npm run test:rust`. They also allow no import cycles, no unused exports, no comments, no browser storage outside `page/old-saves.js`, and no snake_case in scripts. Each failure says what to do instead. For all of that it is enough to tell code, quoted text and comments apart, which takes 200 lines of Rust for the seven kinds of files here. A real parser for scripts would bring 81 crates and take 17 s to build. On 1,300 scripts from npm and 5,000 Rust files from crates.io, this one found the same comments as the real ones, except for one that was inside another.
 
 ## The engine
 
@@ -170,7 +170,7 @@ The code, the cases and the settings live in memory and end with the page. So no
 
 ## Working offline
 
-After one visit the site opens without a connection. Two caches in the browser's Cache Storage make that work, and both hold only files of the site (`scripts/architecture.test.ts` checks who may touch them).
+After one visit the site opens without a connection. Two caches in the browser's Cache Storage make that work, and both hold only files of the site (`crates/conventions` checks who may touch them).
 
 - **The site's own files.** `cargo site finish` makes `sw.js` at the end of the build, from `src/workers/offline.sw.js` and the list of files. This service worker keeps one complete set of them for each version.
   - Pages come from the network first. The kept copy opens only if the network fails, answers with a server error, or takes over 3 s. So a new version shows at once, and a mistake in the worker can't pin anyone to an old one.
@@ -386,7 +386,7 @@ Vite's own script for `modulepreload` is left out, because every browser that ca
 
 - `npm run test:rust` takes 15 s once it is built, and most of it is looking for input that breaks a rule. `proptest` makes that up, such as keys for the terminal or system calls with any arguments. Its random numbers come from its simplest generator (`.cargo/config.toml`), because nobody has to be kept from guessing them. That saves 3 s. `crates/rewrite/tests/rewritten/generated.rs` changes random modules from `wasm-smith`, and compares what they do before and after in an interpreter. `null_page.rs` next to it does that for every instruction that reads or writes memory.
 - For development, only the crates are optimized in which the tests or the site's tool compute a lot (`profile.dev` in `Cargo.toml`). When almost all of them were, each run of the tests took 2 s less, but from nothing they took 120 s instead of 60 s, and the first start 10 s more. Crates from elsewhere also leave out the checks that are only there for development, such as for overflows. Ours keep them.
-- `npm test` takes a few seconds, and uses the real engine. The tests that compile real programs take about a minute, so they are named `*.compile.test.*` and run with `npm run test:compile`. `scripts/architecture.test.ts` checks the names. `npm run test:parity` takes about a minute and a half. Every pull request and every deploy runs all four.
+- `npm test` takes a few seconds, and uses the real engine. The tests that compile real programs take about a minute, so they are named `*.compile.test.*` and run with `npm run test:compile`. `crates/conventions` checks the names. `npm run test:parity` takes about a minute and a half. Every pull request and every deploy runs all four.
 - `npm run lint:rust` runs rustfmt and Clippy. It looks at `door`, `browser`, `page`, `probe`, `runner` and `builder` a second time for WebAssembly, because that code exists only there.
 - GitHub runs everything with Node 26. The types are those of Node 22, the oldest version that is supported, so the type check fails if a test uses something newer. When that version goes up, change `engines` and `@types/node` in `package.json` together. Dependabot leaves them alone.
 - The browser tests run one file at a time, so that the timing tests have the processor to themselves.

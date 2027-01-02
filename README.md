@@ -51,7 +51,7 @@ The first start takes a little over a minute, because it builds the engine and p
 
 The last three need `npx playwright install chromium` once, or `CHROME_PATH` set to a Chrome you already have.
 
-Nearly everything is written in Rust and runs as WebAssembly: the page itself, what builds programs and runs them in a sandbox, and what judges them. JavaScript is left where a browser or a library asks for it, and `npm test` fails if one of its folders imports from another that it shouldn't:
+Nearly everything is written in Rust and runs as WebAssembly: the page itself, what builds programs and runs them in a sandbox, and what judges them. JavaScript is left where a browser or a library asks for it, and `npm run test:rust` fails if one of its folders imports from another that it shouldn't:
 
 | Folder | What goes there |
 | --- | --- |
