@@ -1,23 +1,20 @@
 use std::mem;
 
 use crate::code::{
-    BLOCK, BRANCH, CALL, CALL_INDIRECT, Code, ELSE, END, Emit, F64_CONST, I32, I32_CONST, I64_CONST, IF, LOCAL_GET,
-    LOCAL_TEE, LOOP, NOP, RETURN, RETURN_CALL, RETURN_CALL_INDIRECT, THROW, THROW_REF, TRY_TABLE, UNREACHABLE, export,
-    global,
+    BLOCK, BRANCH, CALL, CALL_INDIRECT, Code, ELSE, END, Emit, F64_CONST, GLOBAL, I32, I32_CONST, I64_CONST, IF,
+    LOCAL_GET, LOCAL_TEE, LOOP, NOP, OF_FUNCTIONS, RETURN, RETURN_CALL, RETURN_CALL_INDIRECT, TABLE, THROW, THROW_REF,
+    TRY_TABLE, UNREACHABLE, export, global,
 };
 use crate::index::{Global, Index, Rewritten, Type};
 use crate::instructions::{Instruction, Instructions, Memory};
 use crate::module::{Body, FUNCTION_TYPE, Functions, Id, Module};
 use crate::origin::Followed;
 use crate::patch::Patch;
-use crate::protect::GLOBAL_EXPORT;
 use crate::reader::{Malformed, Read};
 
 pub const SAMPLER: &str = "__skeletal_sampler";
 pub const FUEL: &str = "__skeletal_fuel";
 
-const TABLE_EXPORT: u8 = 1;
-const OF_FUNCTIONS: u8 = 0x70;
 const CALLING: u32 = 4;
 const CALLING_THE_SYSTEM: u32 = 1000;
 const DIVIDING: u32 = 25;
@@ -136,8 +133,8 @@ pub(crate) fn sample_and_follow(module: &[u8], followed: &mut Followed) -> Read<
     new_types.extend_from_slice(&[FUNCTION_TYPE, 0, 0]);
     new_tables.extend_from_slice(&[OF_FUNCTIONS, 0, 1]);
     global(&mut new_globals, true, i32::MAX);
-    export(&mut new_exports, SAMPLER, TABLE_EXPORT, meter.sampler);
-    export(&mut new_exports, FUEL, GLOBAL_EXPORT, meter.fuel.number());
+    export(&mut new_exports, SAMPLER, TABLE, meter.sampler);
+    export(&mut new_exports, FUEL, GLOBAL, meter.fuel.number());
 
     let mut code = module.section(Id::Code)?;
     let mut new_code = Vec::with_capacity(code.rest().len() * 2);

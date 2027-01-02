@@ -914,6 +914,7 @@ dependencies = [
  "explorer",
  "interface",
  "manual",
+ "rewrite",
  "serde",
  "serde_json",
  "sha2",

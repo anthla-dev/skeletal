@@ -43,6 +43,13 @@ async function openPage(request, page) {
 
 const openFile = async (request, path) => (await kept(path)) ?? fetch(request);
 
+async function openTool(request) {
+  const tool = await caches.match(request.url, { cacheName: SITE.toolsCache });
+  if (!tool) return fetch(request);
+  const compiled = await fetch(request.url, { cache: 'only-if-cached', mode: 'same-origin' }).catch(() => null);
+  return compiled?.ok ? compiled : tool;
+}
+
 self.addEventListener('install', (e) => e.waitUntil(keepSite()));
 self.addEventListener('activate', (e) => e.waitUntil(takeOver()));
 self.addEventListener('fetch', (e) => {
@@ -52,4 +59,5 @@ self.addEventListener('fetch', (e) => {
   if (request.mode === 'navigate') {
     if (PAGES.includes(pathname)) e.respondWith(openPage(request, pathname));
   } else if (SITE.files.includes(pathname)) e.respondWith(openFile(request, pathname));
+  else if (SITE.tools.includes(pathname)) e.respondWith(openTool(request));
 });

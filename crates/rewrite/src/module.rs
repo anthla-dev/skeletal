@@ -1,5 +1,5 @@
-use crate::code::{Emit, F64, I32, length};
-use crate::index::{Index, Original, Type};
+use crate::code::{END, Emit, F64, I32, I32_CONST, length};
+use crate::index::{Function, Index, Original, Type};
 use crate::instructions::skip_value_type;
 use crate::patch::Patch;
 use crate::reader::{Malformed, Read, Reader};
@@ -19,6 +19,8 @@ pub(crate) enum Id {
     Element = 9,
     Code = 10,
     Data = 11,
+    DataCount = 12,
+    Tag = 13,
 }
 
 const HEADER: &[u8] = b"\0asm\x01\0\0\0";
@@ -35,7 +37,7 @@ struct Section<'a> {
     payload: &'a [u8],
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct Module<'a> {
     sections: Vec<Section<'a>>,
 }
@@ -151,7 +153,7 @@ impl<'a> Module<'a> {
     }
 }
 
-fn skip_limits(reader: &mut Reader) -> Read<()> {
+pub(crate) fn skip_limits(reader: &mut Reader) -> Read<()> {
     const HAS_PAGE_SIZE: u32 = 8;
     let flags = reader.unsigned()?;
     reader.skip_number()?;
@@ -166,7 +168,7 @@ fn skip_limits(reader: &mut Reader) -> Read<()> {
 pub const PAGE_BYTES: u32 = 64 * 1024;
 const MOST_PAGES: u32 = u32::MAX / PAGE_BYTES + 1;
 const NO_MOST: u32 = 0;
-const HAS_MOST: u32 = 1;
+pub(crate) const HAS_MOST: u32 = 1;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Pages {
@@ -247,6 +249,29 @@ impl Functions {
     pub(crate) fn locals_of(&self, defined: usize, body: &Body) -> Read<u32> {
         let parameters = length(&self.signature(defined)?.parameters);
         body.locals.checked_add(parameters).ok_or(Malformed::NumberTooLarge)
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Elements<'a> {
+    pub(crate) offset: &'a [u8],
+    pub(crate) functions: Vec<Index<Function, Original>>,
+}
+
+impl<'a> Elements<'a> {
+    pub(crate) fn read(reader: &mut Reader<'a>) -> Read<Self> {
+        if reader.unsigned()? != 0 {
+            return Err(Malformed::Unsupported("element segment"));
+        }
+        let start = reader.position();
+        if reader.byte()? != I32_CONST {
+            return Err(Malformed::Unsupported("table offset"));
+        }
+        reader.skip_number()?;
+        if reader.byte()? != END {
+            return Err(Malformed::Unsupported("table offset"));
+        }
+        Ok(Self { offset: reader.since(start), functions: reader.list(Index::read)? })
     }
 }
 

@@ -224,6 +224,8 @@ test('starts the compiler with the page once the browser has it, and downloads n
   await page.waitForTimeout(3000);
   expect([compilers(page), fetched]).toEqual([0, []]);
   await runAll(page);
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('skeletal-tools')).keys()).map(({ url }) => url)))
+    .toContainEqual(expect.stringMatching(/\/clang-[\da-f]+\.wasm$/));
 
   const later = await context.newPage();
   await openEditor(later);

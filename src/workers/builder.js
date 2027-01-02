@@ -5,9 +5,9 @@ export function openBuilder(module) {
   const { rust, imports, put, reply } = system;
   const answer = (length) => JSON.parse(new TextDecoder().decode(reply(length)));
 
-  function run(clang) {
+  function run(start) {
     try {
-      system.program = new WebAssembly.Instance(clang, imports).exports;
+      system.program = start(imports);
       system.program._start();
       return '';
     } catch (error) {
@@ -27,9 +27,9 @@ export function openBuilder(module) {
       return answer(rust.open());
     },
 
-    build(clang) {
+    build(start) {
       while (rust.next()) {
-        put(run(clang));
+        put(run(start));
         rust.ran();
       }
       system.program = null;

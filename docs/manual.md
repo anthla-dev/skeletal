@@ -24,7 +24,7 @@ Write C++ beside your test cases, press Run, and get a verdict for each one, as 
 
 1. **Write your solution** in `{source}`. A new problem opens with a starting template, which you can change in Settings.
 2. **Add the samples.** [Import](#import) brings them from Codeforces and turns on **Test cases**. Or turn that on in Settings, paste one into **Input** and its answer into **Expected output**, and press **Add case** for the next, up to {max_cases}.
-3. **Press Run all cases.** The first run also downloads the compiler, about 34 MB. Your browser keeps it for next time.
+3. **Press Run all cases.** The first run also downloads the compiler, about 35 MB. Your browser keeps it for next time.
 4. **Submit it on Codeforces** when every case passes. Paste your code there, or press **Download .cpp** and upload that file.
 
 Skeletal holds one problem at a time and [saves nothing](#privacy). **New problem** clears the code, the cases, the files and the limits, and **Undo** beside it brings the last problem back, once. Reloading the page clears your settings too.
@@ -137,15 +137,15 @@ How it was measured
 
 | When you press Run | Time to the first verdict |
 | --- | --- |
-| The first time ever | The download, about 34 MB, and then about 2 seconds |
+| The first time ever | The download, about 35 MB, and then about 1.5 seconds |
 | The first time with `try`, `catch` or `throw` | Another 16 MB, for a compiler that handles them |
-| On a later visit, in the first 2 seconds | About 1.5 seconds, while the compiler starts |
-| After changing the code | Just over 1 second |
+| On a later visit, in the first 2 seconds | About half a second, while the compiler starts |
+| After changing the code | About 0.2 seconds |
 | Without changing it | Under 0.1 seconds, because the program is kept |
 
 These are for a short program and one small case, on the same computer as the chart.
 
-Start your code with `#include <bits/stdc++.h>`. Skeletal has that header ready, so a build takes about 1 second. With a `#define` above it, the header is read from the start each time, which takes several seconds. Comments and `#pragma GCC optimize` above it are fine.
+Start your code with `#include <bits/stdc++.h>`. Skeletal has that header ready, so most programs are built in 0.2 to 1 second. With a `#define` above it, the header is read from the start each time, which takes several seconds. Comments and `#pragma GCC optimize` above it are fine.
 
 ## Limits {#limits tab=Limits}
 
@@ -306,7 +306,7 @@ Each tab is separate, so two tabs can hold two problems.
 
 ### What stays in your browser {#offline}
 
-Only the site’s own files, never anything of yours. They take about 140 MB, and clangd adds 80 MB. That way you don’t download the 34 MB compiler on every visit, and Skeletal opens without a connection. To remove them, delete the data for this site in your browser’s settings.
+Only the site’s own files, never anything of yours. They take about 140 MB, and clangd adds 80 MB. That way you don’t download the 35 MB compiler on every visit, and Skeletal opens without a connection. To remove them, delete the data for this site in your browser’s settings. Chrome also has the compiler in its cache, ready to run, which can take another 300 MB. That goes when you clear the cache.
 
 Without a connection, everything works that you have used once before, except `g++` in the terminal and **Check with GCC**, which need {explorer_host}. So run something once before a flight, in the C++ version you’ll use.
 
@@ -366,7 +366,7 @@ Not from **Run**, which works inside your browser. The terminal and **Check with
 
 ### Why is the first run so slow? {#slow-start}
 
-It downloads the C++ compiler, about 34 MB. Your browser keeps it, so later runs start in [a second or two](#waiting).
+It downloads the C++ compiler, about 35 MB. Your browser keeps it, so later runs start in [less than a second](#waiting).
 
 ### Does it work without internet? {#connection}
 

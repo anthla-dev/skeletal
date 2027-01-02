@@ -4,17 +4,26 @@ import { openBuilder } from '../../../src/workers/builder.js';
 
 const [folder, clangFile] = process.argv.slice(2);
 
-const read = (name) => readFileSync(join(folder, name));
 const load = (path) => new WebAssembly.Module(readFileSync(path));
 
-const { orders, given } = JSON.parse(read('task.json'));
+const { orders, given } = JSON.parse(readFileSync(join(folder, 'task.json')));
 const builder = openBuilder(load('src/engine/builder.wasm'));
 const clang = load(clangFile);
+const markNames = WebAssembly.Module.exports(clang).map(({ name }) => name).filter((name) => name.startsWith('marks '));
+const marks = markNames.map(() => 0);
 
-for (const [number, name] of given.entries()) builder.give(name, read(`given-${number}`));
-for (const [number, order] of orders.entries()) {
+function build(order, number) {
+  const started = [];
   builder.open(order);
-  const { log, reason, made } = builder.build(clang);
-  if (log || reason) throw new Error(`${log}${reason ?? ''}`);
-  writeFileSync(join(folder, `made-${number}`), made);
+  const { made, ...built } = builder.build((imports) => {
+    started.push(new WebAssembly.Instance(clang, imports).exports);
+    return started.at(-1);
+  });
+  for (const program of started) for (const [i, name] of markNames.entries()) marks[i] |= program[name].value;
+  if (made) writeFileSync(join(folder, `made-${number}`), made);
+  return built;
 }
+
+for (const [name, path] of given) builder.give(name, readFileSync(path));
+const built = orders.map(build);
+writeFileSync(join(folder, 'done.json'), JSON.stringify({ built, marks }));

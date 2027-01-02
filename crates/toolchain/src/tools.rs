@@ -5,7 +5,6 @@ use system::{Contents, Files};
 use crate::bundle::unbundle;
 use crate::driver::{Answers, Command, DRIVER};
 
-pub const CLANG: &str = "llvm.core.wasm";
 pub const ANSWERS: &str = "commands.json";
 
 pub const SYSTEM: &str = "usr";

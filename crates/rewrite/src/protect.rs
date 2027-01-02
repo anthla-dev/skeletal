@@ -1,4 +1,4 @@
-use crate::code::{Code, END, Emit, I32, I32_CONST, export, global, length};
+use crate::code::{Code, END, Emit, GLOBAL, I32, I32_CONST, export, global, length};
 use crate::index::{Global, Index, Original, Rewritten};
 use crate::instructions::{Instruction, Instructions};
 use crate::module::{Body, Functions, Id, Module};
@@ -12,7 +12,6 @@ pub const UNMAPPED: &str = "__skeletal_unmapped";
 
 const LOWEST_ADDRESS: &[u8] = b"__stack_low";
 const BELOW_THE_POINTER: u32 = 128;
-pub(crate) const GLOBAL_EXPORT: u8 = 3;
 const MUTABLE: u8 = 1;
 
 pub fn protect(module: &[u8]) -> Result<Vec<u8>, Malformed> {
@@ -65,7 +64,7 @@ fn write(module: &Module, has_null_page: bool, followed: &mut Followed) -> Read<
     new_exports.extend_from_slice(exports.rest());
     for (number, (name, is_mutable, value)) in (flag.number()..).zip(added) {
         global(&mut new_globals, is_mutable, value);
-        export(&mut new_exports, name, GLOBAL_EXPORT, number);
+        export(&mut new_exports, name, GLOBAL, number);
     }
 
     let set_and_check = Code::default()
@@ -117,7 +116,7 @@ fn exported_global(mut exports: Reader, wanted: &[u8]) -> Read<Option<Index<Glob
         let name = exports.sized()?;
         let kind = exports.byte()?;
         let index = Index::read(&mut exports)?;
-        if kind == GLOBAL_EXPORT && name == wanted {
+        if kind == GLOBAL && name == wanted {
             return Ok(Some(index));
         }
     }

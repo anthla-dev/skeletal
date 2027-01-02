@@ -2,17 +2,17 @@ use std::mem::{Discriminant, discriminant};
 
 use arbitrary::Unstructured;
 use proptest::prelude::*;
-use rewrite::{Changes, Position, UNMAPPED, block_from, copy, deepen, protect, sample, trace_back};
+use rewrite::{Changes, Parts, Position, UNMAPPED, block_from, copy, deepen, mark, protect, sample, split, trace_back};
 use wasm_smith::{Config, Module};
 use wasmi::{Val, ValType};
 use wasmparser::Operator;
 
-use crate::support::{COMBINATIONS, Compiled, Ran, compile, is_valid, show};
+use crate::support::{COMBINATIONS, Compiled, Ran, attach_to, compile, is_valid, ran, show};
 
 type Kind<'a> = Discriminant<Operator<'a>>;
 
-fn generated(seed: &[u8]) -> Option<Vec<u8>> {
-    let config = Config {
+fn config() -> Config {
+    Config {
         bulk_memory_enabled: true,
         canonicalize_nans: true,
         exceptions_enabled: false,
@@ -42,10 +42,29 @@ fn generated(seed: &[u8]) -> Option<Vec<u8>> {
         wide_arithmetic_enabled: false,
         custom_page_sizes_enabled: false,
         ..Config::default()
-    };
+    }
+}
+
+fn made(config: Config, seed: &[u8]) -> Option<Vec<u8>> {
     let mut module = Module::new(config, &mut Unstructured::new(seed)).ok()?;
     module.ensure_termination(300).ok()?;
     Some(module.to_bytes())
+}
+
+fn generated(seed: &[u8]) -> Option<Vec<u8>> {
+    made(config(), seed)
+}
+
+fn generated_to_split(seed: &[u8]) -> Option<Vec<u8>> {
+    let with_data = Config {
+        allow_start_export: false,
+        bulk_memory_enabled: false,
+        max_data_segments: 3,
+        reference_types_enabled: false,
+        tail_call_enabled: false,
+        ..config()
+    };
+    made(with_data, seed)
 }
 
 fn functions(module: &Compiled) -> Vec<(String, Vec<Val>)> {
@@ -112,20 +131,35 @@ fn enough_of_the_generated_modules_can_be_rewritten() {
         noise ^= noise << 17;
         noise.to_le_bytes()[3]
     };
-    let modules: Vec<_> =
-        (0..600).filter_map(|_| generated(&(0..1500).map(|_| random()).collect::<Vec<_>>())).collect();
+    let seeds: Vec<Vec<_>> = (0..600).map(|_| (0..1500).map(|_| random()).collect()).collect();
+    let modules: Vec<_> = seeds.iter().filter_map(|seed| generated(seed)).collect();
     let deeper: Vec<_> = modules.iter().filter_map(|module| deepen(module, 400).ok()?).collect();
     let hops = |deep: &Compiled| functions(deep).iter().any(|(name, given)| deep.call(name, given).hops > 0);
     let hopping = deeper.iter().filter(|deep| hops(&compile(deep))).count();
     let protected: Vec<_> = modules.iter().filter_map(|module| protect(module).ok()).collect();
     let paged = protected.iter().filter(|module| compile(module).has(UNMAPPED)).count();
+    let halves = [true, false].repeat(5);
+    let in_parts: Vec<_> = seeds
+        .iter()
+        .filter_map(|seed| generated_to_split(seed))
+        .filter_map(|module| Some((split(&module, &halves).ok()?, module)))
+        .collect();
+    let attaches = |(parts, module): &(Parts, Vec<u8>)| {
+        functions(&compile(module))
+            .iter()
+            .any(|(name, given)| ran(attach_to(parts, 1).map_err(|error| error.to_string()), name, given).hops > 0)
+    };
+    let attaching = in_parts.iter().filter(|split| attaches(split)).count();
     println!(
-        "{} modules: {} go deeper, {hopping} of them hop, {} can be protected, {paged} of them with a null page",
+        "{} modules: {} go deeper, {hopping} of them hop, {} can be protected, {paged} of them with a null page, \
+         {} can be split, {attaching} of them need the rest",
         modules.len(),
         deeper.len(),
-        protected.len()
+        protected.len(),
+        in_parts.len()
     );
     assert!(deeper.len() > 60 && hopping > 20 && protected.len() > 10 && paged > 2);
+    assert!(in_parts.len() > 60 && attaching > 60);
 }
 
 proptest! {
@@ -167,6 +201,33 @@ proptest! {
     }
 
     #[test]
+    fn a_marked_module_does_the_same(seed in seeds()) {
+        let Some(module) = generated(&seed) else { return Ok(()) };
+        let Ok(marked) = mark(&module) else {
+            prop_assert!(functions(&compile(&module)).is_empty());
+            return Ok(());
+        };
+        prop_assert_eq!(is_valid(&marked), Ok(()));
+        compare(&module, &marked)?;
+    }
+
+    #[test]
+    fn a_split_module_does_the_same(seed in seeds(), often in prop::collection::vec(any::<bool>(), 10)) {
+        let Some(module) = generated_to_split(&seed) else { return Ok(()) };
+        let Ok(parts) = split(&module, &often) else { return Ok(()) };
+        for part in [&parts.main, &parts.data, &parts.rest] {
+            prop_assert_eq!(is_valid(part), Ok(()));
+        }
+        let whole = compile(&module);
+        for (name, given) in functions(&whole) {
+            let (was, is) = (whole.call(&name, &given), ran(attach_to(&parts, 1).map_err(|error| error.to_string()), &name, &given));
+            prop_assert!(is.hops <= 1);
+            prop_assert!(was.memory == is.memory, "{}", name);
+            prop_assert_eq!(seen(was, &whole), seen(is, &whole), "{}", name);
+        }
+    }
+
+    #[test]
     fn every_instruction_of_a_changed_module_knows_where_it_was(seed in seeds()) {
         let Some(linked) = generated(&seed) else { return Ok(()) };
         let Some(start) = start_of_code(&linked) else { return Ok(()) };
@@ -194,6 +255,8 @@ proptest! {
         let _ = protect(&module);
         let _ = deepen(&module, 4000);
         let _ = sample(&module);
+        let _ = mark(&module);
+        let _ = split(&module, &[cut, !cut, cut, !cut]);
         let _ = block_from(&module, u32::from(byte) << 3);
         let made = Changes { is_sampled: byte % 2 == 0, is_deep: cut };
         let _ = copy(&module, made);
@@ -206,5 +269,7 @@ proptest! {
         let _ = protect(&module);
         let _ = deepen(&module, 4000);
         let _ = sample(&module);
+        let _ = mark(&module);
+        let _ = split(&module, &[]);
     }
 }

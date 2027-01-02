@@ -87,7 +87,7 @@ pub fn clang(act: impl Fn(&Request) -> Clang + 'static) -> List<Request> {
                     inside.say(Module::named("clang"));
                 }
                 let clang = act(&request);
-                inside.say(json!({ "isQuick": !clang.is_slow }).to_string());
+                inside.say(json!({ "compiles": { "isQuick": !clang.is_slow } }).to_string());
                 sleep(clang.ms).await;
                 answer(&inside, &request, clang);
             }

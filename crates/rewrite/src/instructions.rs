@@ -1,6 +1,6 @@
 use crate::code::{
     BLOCK, BULK, CALL, CALL_INDIRECT, END, F32, F64, GLOBAL_SET, I32, I32_ADD, I32_CONST, I64, IF, LOOP, MEMORY_COPY,
-    MEMORY_FILL, MEMORY_GROW, MEMORY_SIZE, NOP, REF_FUNC, RETURN_CALL, RETURN_CALL_INDIRECT, TRY_TABLE,
+    MEMORY_FILL, MEMORY_GROW, MEMORY_SIZE, NOP, REF_FUNC, RETURN_CALL, RETURN_CALL_INDIRECT, TABLE_INIT, TRY_TABLE,
 };
 use crate::index::{Function, Global, Index, Original, Type};
 use crate::reader::{Malformed, Read, Reader};
@@ -52,6 +52,8 @@ const fn operands() -> [Operands; 256] {
 const VECTOR: u8 = 0xFD;
 const ATOMIC: u8 = 0xFE;
 const MEMORY_INIT: u32 = 8;
+const DATA_DROP: u32 = 9;
+const ELEMENTS_DROP: u32 = 13;
 
 const CATCH_ALL: u8 = 0x02;
 const MEMORY_IS_NAMED: u32 = 0x40;
@@ -70,6 +72,7 @@ pub(crate) enum Instruction {
     Add,
     Memory(Memory),
     UnusualMemory,
+    Segment,
     Other,
 }
 
@@ -150,6 +153,7 @@ impl<'a> Instructions<'a> {
                 MEMORY_COPY => Instruction::Memory(Memory::Copy),
                 MEMORY_FILL => Instruction::Memory(Memory::Fill),
                 MEMORY_INIT => Instruction::UnusualMemory,
+                DATA_DROP | TABLE_INIT | ELEMENTS_DROP => Instruction::Segment,
                 _ => Instruction::Other,
             },
             VECTOR => match ahead.unsigned()? {

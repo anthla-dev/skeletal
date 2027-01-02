@@ -25,6 +25,8 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 test('a browser without shared memory, such as the one inside many Android apps, still runs programs', async ({ page }) => {
   const [isIsolated, switchesStacks] = await page.goto('/').then(() => page.evaluate(() => [crossOriginIsolated, 'promising' in WebAssembly]));
   expect(isIsolated).toBe(false);

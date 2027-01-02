@@ -26,17 +26,26 @@ fn packed(contents: &[u8], level: i32) -> io::Result<Vec<u8>> {
     packer.finish()
 }
 
-fn allowed(path: &Path, packed: Vec<u8>) -> Result<Vec<u8>> {
-    if packed.len() < LARGEST {
-        return Ok(packed);
+fn check_size(path: &Path, bytes: usize) -> Result<()> {
+    if bytes < LARGEST {
+        return Ok(());
     }
-    let tenths = packed.len() * 10 / MIB;
+    let tenths = bytes * 10 / MIB;
     let size = format!("{}.{}", tenths / 10, tenths % 10);
     Err(format!("{} is {size} MiB; Cloudflare Pages allows < 25 MiB per file", path.display()).into())
 }
 
 pub(crate) fn write(path: &Path, contents: &[u8]) -> Result<()> {
-    files::write(path, &allowed(path, packed(contents, level())?)?)
+    write_unpacked(path, &packed(contents, level())?)
+}
+
+pub(crate) fn write_unpacked(path: &Path, contents: &[u8]) -> Result<()> {
+    check_size(path, contents.len())?;
+    files::write(path, contents)
+}
+
+pub(crate) fn read(path: &Path) -> Result<Vec<u8>> {
+    Ok(zstd::decode_all(files::read(path)?.as_slice())?)
 }
 
 #[cfg(test)]
@@ -73,9 +82,9 @@ mod tests {
     #[test]
     fn a_file_that_cloudflare_pages_would_refuse_stops_the_build() {
         let path = Path::new("public/large.bin");
-        assert_eq!(allowed(path, vec![0; LARGEST - 1]).unwrap().len(), LARGEST - 1);
+        assert!(check_size(path, LARGEST - 1).is_ok());
         assert_eq!(
-            allowed(path, vec![0; 26 * MIB]).unwrap_err().to_string(),
+            check_size(path, 26 * MIB).unwrap_err().to_string(),
             "public/large.bin is 26.0 MiB; Cloudflare Pages allows < 25 MiB per file"
         );
     }

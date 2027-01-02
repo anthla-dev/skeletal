@@ -35,6 +35,7 @@ fn service_worker(dist: &Path) -> Result<String> {
                 let path = format!("/{folder}/{version}/{name}");
                 match path.strip_suffix(".bin") {
                     Some(unpacked) => tools.push(unpacked.to_owned()),
+                    None if name.ends_with("wasm") => tools.push(path),
                     None if name.ends_with("js") => files.push(path),
                     None => {}
                 }
@@ -60,7 +61,7 @@ mod tests {
     fn built() -> WorkFolder {
         let dist = WorkFolder::new().unwrap();
         let others = ["assets/index-1.js", "assets/page-1.wasm", "clang/22/LICENSE.txt"];
-        let tools = ["clang/22/llvm.wasm.bin", "clangd/23/clangd.mjs"];
+        let tools = ["clang/22/clang.wasm", "clang/22/clang-data.wasm.bin", "clangd/23/clangd.mjs"];
         for file in PAGES.into_iter().chain([HEADERS]).chain(others).chain(tools) {
             files::write(&dist.join(file), b"").unwrap();
         }
@@ -79,7 +80,7 @@ mod tests {
     fn the_service_worker_knows_each_file_that_the_site_and_the_compiler_load() {
         let site = site(&built());
         assert_eq!(site["files"], json!(["/assets/index-1.js", "/assets/page-1.wasm", "/clangd/23/clangd.mjs"]));
-        assert_eq!(site["tools"], json!(["/clang/22/llvm.wasm"]));
+        assert_eq!(site["tools"], json!(["/clang/22/clang-data.wasm", "/clang/22/clang.wasm"]));
         assert_eq!(site["toolsCache"], TOOLS_CACHE);
     }
 
