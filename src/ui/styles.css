@@ -49,6 +49,12 @@
   color-scheme: dark;
 }
 
+@font-face {
+  font-family: icons;
+  font-display: block;
+  src: url('../../node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.ttf');
+}
+
 * { box-sizing: border-box; scrollbar-color: var(--scrollbar) transparent; scrollbar-width: thin; }
 html, body, #root { height: 100%; margin: 0; }
 body {
@@ -71,7 +77,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 
 .ci {
   display: inline-block;
-  font: normal normal normal 16px/1 codicon;
+  font: normal normal normal 16px/1 icons;
   text-align: center;
   user-select: none;
   -webkit-font-smoothing: antialiased;

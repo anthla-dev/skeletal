@@ -11,7 +11,6 @@ const HEADERS: &str = "_headers";
 const TOOLS: [&str; 2] = ["clang", "clangd"];
 const WORKER: &str = include_str!("../../../src/workers/offline.sw.js");
 const RETIRED: &str = include_str!("../../../src/workers/retired.sw.js");
-const END_OF_HEAD: &str = "  </head>";
 
 #[derive(Clone, Copy)]
 pub(crate) enum Offline {
@@ -20,30 +19,15 @@ pub(crate) enum Offline {
 }
 
 pub(crate) fn finish(dist: &Path, offline: Offline) -> Result<()> {
-    let assets = files::names(&dist.join("assets"))?;
-    let index = dist.join("index.html");
-    files::write(&index, with_preload(&files::read_text(&index)?, &assets)?.as_bytes())?;
     let worker = match offline {
-        Offline::Works => service_worker(dist, &assets)?,
+        Offline::Works => service_worker(dist)?,
         Offline::Retired => RETIRED.into(),
     };
     files::write(&dist.join("sw.js"), worker.as_bytes())
 }
 
-fn with_preload(page: &str, assets: &[String]) -> Result<String> {
-    let engine =
-        assets.iter().find(|name| name.starts_with("page-")).ok_or("the page’s module is missing from the build")?;
-    let link =
-        format!(r#"<link rel="preload" as="fetch" type="application/wasm" href="/assets/{engine}" crossorigin>"#);
-    if page.contains(&link) {
-        return Ok(page.into());
-    }
-    let (head, body) = page.split_once(END_OF_HEAD).ok_or("index.html has no head to put the preload in")?;
-    Ok(format!("{head}    {link}\n{END_OF_HEAD}{body}"))
-}
-
-fn service_worker(dist: &Path, assets: &[String]) -> Result<String> {
-    let mut files: Vec<_> = assets.iter().map(|name| format!("/assets/{name}")).collect();
+fn service_worker(dist: &Path) -> Result<String> {
+    let mut files: Vec<_> = files::names(&dist.join("assets"))?.iter().map(|name| format!("/assets/{name}")).collect();
     let mut tools = Vec::new();
     for folder in TOOLS {
         for version in files::names(&dist.join(folder))? {
@@ -73,17 +57,11 @@ mod tests {
     use super::*;
     use crate::files::WorkFolder;
 
-    const PAGE: &str = "<html>\n  <head>\n    <title>A</title>\n  </head>\n</html>\n";
-    const PRELOAD: &str =
-        r#"<link rel="preload" as="fetch" type="application/wasm" href="/assets/page-1.wasm" crossorigin>"#;
-
     fn built() -> WorkFolder {
         let dist = WorkFolder::new().unwrap();
-        for page in PAGES {
-            files::write(&dist.join(page), PAGE.as_bytes()).unwrap();
-        }
         let others = ["assets/index-1.js", "assets/page-1.wasm", "clang/22/LICENSE.txt"];
-        for file in others.into_iter().chain(["clang/22/llvm.wasm.bin", "clangd/23/clangd.mjs", HEADERS]) {
+        let tools = ["clang/22/llvm.wasm.bin", "clangd/23/clangd.mjs"];
+        for file in PAGES.into_iter().chain([HEADERS]).chain(others).chain(tools) {
             files::write(&dist.join(file), b"").unwrap();
         }
         dist
@@ -116,15 +94,6 @@ mod tests {
             assert!(!versions.contains(&version), "{changed}");
             versions.push(version);
         }
-    }
-
-    #[test]
-    fn the_page_asks_for_its_module_at_once_and_only_one_time() {
-        let page = with_preload(PAGE, &["page-1.wasm".into()]).unwrap();
-        assert_eq!(page, PAGE.replace("  </head>", &format!("    {PRELOAD}\n  </head>")));
-        assert_eq!(with_preload(&page, &["page-1.wasm".into()]).unwrap(), page);
-        assert!(with_preload(PAGE, &["index-1.js".into()]).is_err());
-        assert!(with_preload("", &["page-1.wasm".into()]).is_err());
     }
 
     #[test]

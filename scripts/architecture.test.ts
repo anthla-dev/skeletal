@@ -151,6 +151,9 @@ function readSource(path: string): SourceFile {
     for (const e of imp.entries) if (e.importName.kind === 'NamespaceObject') namespaces.set(e.localName.value, names);
     addSpecifier(imp.moduleRequest.value, names, imp.entries.length > 0 && imp.entries.every((e) => e.isType), false);
   }
+  for (const { moduleRequest, importName, isType } of parsed.module.staticExports.flatMap((e) => e.entries)) {
+    if (moduleRequest) addSpecifier(moduleRequest.value, [importName.name ?? '*'], isType, false);
+  }
   walk(parsed.program, (node, parent, key) => {
     if (node.type === 'ImportExpression') {
       const arg = node.source as Node & { value?: unknown };

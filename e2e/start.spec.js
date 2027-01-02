@@ -1,0 +1,40 @@
+import { readFile } from 'node:fs/promises';
+import { expect } from '@playwright/test';
+import { openStart, test, turnOnPanels } from './support';
+
+const firstInput = (page) => page.getByRole('region', { name: 'Case 1', exact: true }).getByRole('textbox').first();
+
+async function openWithoutEditor(page) {
+  let decide;
+  const decided = new Promise((resolve) => { decide = resolve; });
+  await page.route('**/assets/editors-*.js', async (route) => ((await decided) === 'arrives' ? route.continue() : route.abort()));
+  await page.goto('/');
+  await turnOnPanels(page);
+  await firstInput(page).fill('3 4');
+  await expect(page.locator('.monaco-editor')).toHaveCount(0);
+  return decide;
+}
+
+test('the page can be used before its editor arrives, which then leaves the focus where it is', async ({ page }) => {
+  const editor = await openWithoutEditor(page);
+  editor('arrives');
+  await expect(page.locator('.editor .view-lines')).toContainText('int main()');
+  await expect(firstInput(page)).toBeFocused();
+  await expect(firstInput(page)).toHaveValue('3 4');
+});
+
+test('an editor that doesn’t arrive keeps the work', async ({ page }) => {
+  const editor = await openWithoutEditor(page);
+  editor('fails');
+  await expect(page.locator('.recovery').getByRole('alert')).toContainText('Your code, cases and files are still here');
+  const clicked = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download problem' }).click();
+  expect(JSON.parse(await readFile(await (await clicked).path(), 'utf8')).tests).toMatchObject([{ input: '3 4' }]);
+});
+
+test('the page asks for its module before its script does, and only one time', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chrome is known to list each request once');
+  await openStart(page);
+  const asked = await page.evaluate(() => performance.getEntriesByType('resource').filter(({ name }) => /page-[^/]+\.wasm$/.test(name)).map(({ initiatorType }) => initiatorType));
+  expect(asked).toEqual(['link']);
+});

@@ -18,7 +18,7 @@ interface Props {
   path: string;
   kept: readonly string[];
   generation: number;
-  language: string;
+  isCpp: boolean;
   value: string;
   markers: readonly Diagnostic[];
   lsp: Workspace['language'];
@@ -92,7 +92,7 @@ function trackScopes(editor: CodeEditorInstance, report: (scopes: Scope[]) => vo
 }
 
 export function CodeEditor(props: Props) {
-  const { path, kept, generation, language, value, markers, prefs, reveal, focusRequest, onChange } = props;
+  const { path, kept, generation, isCpp, value, markers, prefs, reveal, focusRequest, onChange } = props;
   const editorRef = useRef<CodeEditorInstance | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
   const latest = useLatest(props);
@@ -191,7 +191,7 @@ export function CodeEditor(props: Props) {
   return (
     <Editor
       path={path}
-      language={language}
+      language={isCpp ? CPP : 'plaintext'}
       value={value}
       theme={EDITOR_THEME}
       onMount={onMount}
