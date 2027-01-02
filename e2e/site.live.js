@@ -1,10 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { expect } from '@playwright/test';
-import { openEditor, openProblem, runAll, siteHeaders, test, verdicts } from './support';
+import { openEditor, openProblem, runAll, siteHeaders, test, verdicts } from './support.js';
 
 const PROPAGATION_MS = 240_000;
 
-const assetsOf = (html: string) => (html.match(/\/assets\/[\w.-]+/g) ?? []).sort();
+const assetsOf = (html) => (html.match(/\/assets\/[\w.-]+/g) ?? []).sort();
 const [version = ''] = readdirSync('dist/clang');
 
 test.describe.configure({ mode: 'serial' });
@@ -35,7 +35,7 @@ test('compiler files are kept for good, and a missing one is an error instead of
 const SUM = '#include <bits/stdc++.h>\nint main() { long long a, b; std::cin >> a >> b; std::cout << a + b << "\\n"; }\n';
 const THROWS = '#include <bits/stdc++.h>\nint main() { std::string a; std::cin >> a; try { std::cout << std::stoi(a); } catch (const std::exception&) { std::cout << 3000000004; } }\n';
 
-for (const [what, source] of [['a program', SUM], ['a program with exceptions', THROWS]] as const) {
+for (const [what, source] of [['a program', SUM], ['a program with exceptions', THROWS]]) {
   test(`${what} compiles, runs and is accepted`, async ({ page }) => {
     await openProblem(page, { source, tests: [{ input: '3000000000 4', expected: '3000000004' }] });
     await runAll(page);

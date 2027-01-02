@@ -1,5 +1,5 @@
-import { expect, type Page } from '@playwright/test';
-import { TO_THE_END, copyText, editorTab, openEditor, openProblem, runAll, test, verdicts } from './support';
+import { expect } from '@playwright/test';
+import { TO_THE_END, copyText, editorTab, openEditor, openProblem, runAll, test, verdicts } from './support.js';
 
 const COUNT = `#include <cstdio>
 int main() {
@@ -9,19 +9,19 @@ int main() {
 }
 `;
 
-const field = (page: Page, number: number, label: 'Input' | 'Expected output') =>
+const field = (page, number, label) =>
   page.getByRole('region', { name: `Case ${number}`, exact: true }).locator('.case-text').filter({ hasText: label });
-const box = (page: Page, number: number, label: 'Input' | 'Expected output' = 'Input') => field(page, number, label).getByRole('textbox');
-const openButton = (page: Page, number: number, label: 'Input' | 'Expected output' = 'Input') => field(page, number, label).getByRole('button', { name: 'Open in editor' });
-const tabNames = (page: Page) => page.locator('.editor-tab .tab-name').allTextContents();
+const box = (page, number, label = 'Input') => field(page, number, label).getByRole('textbox');
+const openButton = (page, number, label = 'Input') => field(page, number, label).getByRole('button', { name: 'Open in editor' });
+const tabNames = (page) => page.locator('.editor-tab .tab-name').allTextContents();
 
-async function paste(page: Page, number: number, text: string, label: 'Input' | 'Expected output' = 'Input') {
+async function paste(page, number, text, label = 'Input') {
   await copyText(page, text);
   await box(page, number, label).focus();
   await page.keyboard.press('ControlOrMeta+V');
 }
 
-async function edit(page: Page, number: number, label: 'Input' | 'Expected output' = 'Input') {
+async function edit(page, number, label = 'Input') {
   await openButton(page, number, label).click();
   await expect(page.locator('.editor .monaco-editor').first()).toHaveClass(/focused/);
 }
@@ -54,7 +54,7 @@ test('a large paste goes where the cursor is, and undo takes it back', async ({ 
   await box(page, 1).fill('first\nsecond\nthird');
   await copyText(page, '7\n'.repeat(3000));
   await box(page, 1).focus();
-  await box(page, 1).evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(6, 13));
+  await box(page, 1).evaluate((element) => element.setSelectionRange(6, 13));
   await page.keyboard.press('ControlOrMeta+V');
   await expect(field(page, 1, 'Input').getByRole('status')).toHaveText('3,002 lines, 5.9 KB');
   await expect(field(page, 1, 'Input').locator('pre')).toHaveText(/^first\n7\n7\n/);

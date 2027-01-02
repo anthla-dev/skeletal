@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { openProblem, test } from './support';
+import { openProblem, test } from './support.js';
 
 const CODE = `#include <bits/stdc++.h>
 using namespace std;

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect } from '@playwright/test';
-import { openProblem, runAll, test, verdicts } from './support';
+import { openProblem, runAll, test, verdicts } from './support.js';
 
 const ISOLATION = ['cross-origin-opener-policy', 'cross-origin-embedder-policy'];
 

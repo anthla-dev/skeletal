@@ -1,9 +1,9 @@
-import { expect, type Page } from '@playwright/test';
-import { editorTab, expectNoProblems, fakeGcc, openEditor, openProblem, openStart, runAll, test, verdicts } from './support';
+import { expect } from '@playwright/test';
+import { editorTab, expectNoProblems, fakeGcc, openEditor, openProblem, openStart, runAll, test, verdicts } from './support.js';
 
-const sash = (page: Page, name: string) => page.getByRole('separator', { name: `Resize the ${name}` });
+const sash = (page, name) => page.getByRole('separator', { name: `Resize the ${name}` });
 
-const sizeOf = async (page: Page, name: string) => Number(await sash(page, name).getAttribute('aria-valuenow'));
+const sizeOf = async (page, name) => Number(await sash(page, name).getAttribute('aria-valuenow'));
 
 const EVERY_RESULT = `#include <bits/stdc++.h>
 int main() {
@@ -23,7 +23,7 @@ test('has nothing that axe objects to, whatever is open', async ({ page, browser
   await openStart(page);
   await expectNoProblems(page, 'at the start');
 
-  const hundred = (x: number) => Array.from({ length: 100 }, (_, i) => `${x} ${i}`).join('\n');
+  const hundred = (x) => Array.from({ length: 100 }, (_, i) => `${x} ${i}`).join('\n');
   await openProblem(page, {
     source: EVERY_RESULT,
     timeLimitMs: 100,

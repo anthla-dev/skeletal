@@ -13,6 +13,7 @@ mod libraries;
 mod offline;
 mod pack;
 mod packages;
+mod parity;
 mod pb_ds;
 mod precompiled;
 mod recipe;
@@ -33,29 +34,32 @@ const USAGE: &str = "cargo site engine   builds the pages and the engine, which 
 cargo site prepare  makes every file that the site needs next to its own code
 cargo site probe    builds what the tests in a browser call
 cargo site finish   adds to dist/ what depends on everything in it
-cargo site retire   does the same, but switches offline use off in every browser";
+cargo site retire   does the same, but switches offline use off in every browser
+cargo site record   writes down what GCC does with the named programs in parity/, or with all of them";
 
-fn run(command: Option<&str>) -> Result<()> {
+fn run(arguments: &[&str]) -> Result<()> {
     env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
-    match command {
-        Some("engine") => {
+    match arguments {
+        ["engine"] => {
             Sources::find()?.write_pages_and_constants()?;
             engine::build()
         }
-        Some("prepare") => {
+        ["prepare"] => {
             let sources = Sources::find()?;
             sources.write_pages_and_constants()?;
             sources.prepare()
         }
-        Some("probe") => engine::build_probe(),
-        Some("finish") => offline::finish(Path::new("dist"), Offline::Works),
-        Some("retire") => offline::finish(Path::new("dist"), Offline::Retired),
+        ["probe"] => engine::build_probe(),
+        ["finish"] => offline::finish(Path::new("dist"), Offline::Works),
+        ["retire"] => offline::finish(Path::new("dist"), Offline::Retired),
+        ["record", names @ ..] => parity::record(names),
         _ => Err(USAGE.into()),
     }
 }
 
 fn main() -> ExitCode {
-    match run(env::args().nth(1).as_deref()) {
+    let arguments: Vec<_> = env::args().skip(1).collect();
+    match run(&arguments.iter().map(String::as_str).collect::<Vec<_>>()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
             eprintln!("{problem}");

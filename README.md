@@ -37,7 +37,7 @@ The first start takes a little over a minute, because it builds the engine and p
 
 | Command | What it does |
 | --- | --- |
-| `npm run lint` and `npm run typecheck` | Run oxlint and TypeScript |
+| `npm run lint` | Runs oxlint |
 | `npm run build-engine` | Builds the engine and both pages again after a change in `crates/` or `docs/manual.md` |
 | `npm run prepare-files` | Also makes the compiler's files again after a change in `cpp/` or `crates/site/` |
 | `npm run lint:rust` | Runs rustfmt and Clippy |

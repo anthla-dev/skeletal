@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": [
-    "typescript",
+    "import",
     "unicorn",
     "oxc",
     "vitest"
@@ -11,13 +11,31 @@
   },
   "rules": {
     "eslint/no-shadow": "error",
+    "eslint/no-undef": "error",
     "eslint/preserve-caught-error": "error",
+    "import/named": "error",
     "unicorn/no-thenable": "error",
     "eslint/no-control-regex": "off",
+    "import/default": "off",
     "vitest/valid-expect": "off",
     "unicorn/no-useless-spread": "off",
     "vitest/no-conditional-expect": "off"
   },
+  "overrides": [
+    {
+      "files": ["src/**", "tests/**"],
+      "env": { "browser": true }
+    },
+    {
+      "files": ["src/workers/**"],
+      "env": { "browser": false, "serviceworker": true, "worker": true },
+      "globals": { "SITE": "readonly" }
+    },
+    {
+      "files": ["*.config.js", "crates/**", "e2e/**", "src/workers/*.test.js"],
+      "env": { "browser": true, "node": true }
+    }
+  ],
   "ignorePatterns": [
     "dist/**",
     "target/**",

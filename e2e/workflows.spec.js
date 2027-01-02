@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { editorTab, expectNoProblems, openProblem, openStart, runAll, test, verdicts } from './support';
+import { editorTab, expectNoProblems, openProblem, openStart, runAll, test, verdicts } from './support.js';
 
 const SUMS = `#include <bits/stdc++.h>
 int main() { int n; std::cin >> n; long long s = 0; for (int i = 0; i < n; i++) { long long x; std::cin >> x; s += x; } std::cout << s << '\\n'; }
@@ -85,7 +85,7 @@ test('judges an interactive problem with interactor.cpp, and shows what both pro
   await expect(page.getByRole('region', { name: 'Case 1' })).toContainText('Input, for the interactor as input.txt');
   await runAll(page);
   expect(await verdicts(page)).toEqual(['Accepted', 'Accepted', 'Wrong answer']);
-  const rowsOf = (number: number) => page.getByRole('region', { name: `Case ${number}`, exact: true }).getByRole('group', { name: 'Transcript' }).getByRole('row');
+  const rowsOf = (number) => page.getByRole('region', { name: `Case ${number}`, exact: true }).getByRole('group', { name: 'Transcript' }).getByRole('row');
   await expect(rowsOf(3)).toHaveText(['Your programInteractor', '? 50>', '? 75>', '? 88>', '? 94>', '? 97>', '? 99>', '! 100']);
   await expect(rowsOf(1)).toHaveCount(0);
   await page.getByRole('region', { name: 'Case 1' }).getByText('Transcript 5 messages').click();

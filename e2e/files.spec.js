@@ -1,14 +1,14 @@
-import { expect, type Page } from '@playwright/test';
-import { openProblem, runAll, test, verdicts } from './support';
+import { expect } from '@playwright/test';
+import { openProblem, runAll, test, verdicts } from './support.js';
 
 const PROBLEM = { source: 'int main() {}\n', tests: [{ input: '1', expected: '1' }] };
 
-const tabNames = (page: Page) => page.locator('.editor-tab .tab-name').allTextContents();
-const tab = (page: Page, name: string) => page.locator('.editor-tab').filter({ hasText: name });
-const code = (page: Page) => page.locator('.editor .view-lines');
+const tabNames = (page) => page.locator('.editor-tab .tab-name').allTextContents();
+const tab = (page, name) => page.locator('.editor-tab').filter({ hasText: name });
+const code = (page) => page.locator('.editor .view-lines');
 
 test('closing a tab deletes its file, and asks first when there is something in it', async ({ page }) => {
-  const asked: string[] = [];
+  const asked = [];
   let answer = false;
   page.on('dialog', (dialog) => {
     asked.push(dialog.message());

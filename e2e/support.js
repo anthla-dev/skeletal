@@ -1,31 +1,13 @@
 import { readFileSync } from 'node:fs';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base } from '@playwright/test';
 
-interface TestProblem {
-  source: string;
-  tests: { input: string; expected?: string }[];
-  timeLimitMs?: number;
-  checker?: string;
-  files?: Record<string, string>;
-}
-
-interface Axe {
-  run: () => Promise<{ violations: { id: string; help: string; nodes: { target: string[]; failureSummary: string }[] }[] }>;
-}
-
-export const siteHeaders = (): Record<string, string> => JSON.parse(readFileSync('target/site/headers.json', 'utf8'));
+export const siteHeaders = () => JSON.parse(readFileSync('target/site/headers.json', 'utf8'));
 
 const AXE = readFileSync('node_modules/axe-core/axe.min.js', 'utf8');
 
-interface GccRequest {
-  source: string;
-  files: { filename: string }[];
-  options: { userArguments: string; executeParameters: { stdin: string } };
-}
-
-export const test = base.extend<{ policyHolds: void }>({
+export const test = base.extend({
   policyHolds: [async ({ page }, runTest) => {
-    const blocked: string[] = [];
+    const blocked = [];
     page.on('console', (message) => {
       if (/Content.Security.Policy/.test(message.text())) blocked.push(message.text());
     });
@@ -36,16 +18,16 @@ export const test = base.extend<{ policyHolds: void }>({
 
 export const TO_THE_END = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End';
 
-export const editorTab = (page: Page, name: string) =>
+export const editorTab = (page, name) =>
   page.getByRole('tablist', { name: 'Open files' }).getByRole('tab').filter({ has: page.getByText(name, { exact: true }) });
 
-export async function copyText(page: Page, text: string) {
+export async function copyText(page, text) {
   await page.evaluate((value) => {
     const field = document.body.appendChild(document.createElement('textarea'));
     field.value = 'copied';
     field.select();
     document.addEventListener('copy', (event) => {
-      event.clipboardData?.setData('text/plain', value);
+      event.clipboardData.setData('text/plain', value);
       event.preventDefault();
       field.remove();
     }, { once: true });
@@ -53,17 +35,17 @@ export async function copyText(page: Page, text: string) {
   await page.keyboard.press('ControlOrMeta+C');
 }
 
-export async function pasteCode(page: Page, code: string) {
+export async function pasteCode(page, code) {
   await copyText(page, code);
   await page.locator('.editor .monaco-editor textarea').first().focus();
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.press('Delete');
   await expect(page.locator('.editor .view-lines')).toHaveText('');
   await page.keyboard.press('ControlOrMeta+V');
-  await expect(page.locator('.editor .view-lines')).toContainText(code.trim().split('\n').at(-1) ?? '');
+  await expect(page.locator('.editor .view-lines')).toContainText(code.trim().split('\n').at(-1));
 }
 
-async function addFile(page: Page, name: string, text: string) {
+async function addFile(page, name, text) {
   const tabs = page.getByRole('tablist', { name: 'Open files' });
   await page.locator('.editor-tabs').getByRole('button', { name: 'New file' }).click();
   await pasteCode(page, text);
@@ -75,13 +57,13 @@ async function addFile(page: Page, name: string, text: string) {
   await expect(editorTab(page, name)).toHaveAttribute('aria-selected', 'true');
 }
 
-export async function openStart(page: Page) {
+export async function openStart(page) {
   page.on('filechooser', () => {});
   await page.goto('/');
   await expect(page.locator('.monaco-editor .view-lines').first()).toBeVisible({ timeout: 60_000 });
 }
 
-export async function turnOnPanels(page: Page) {
+export async function turnOnPanels(page) {
   await page.getByRole('button', { name: 'Settings' }).click();
   for (const name of [/^Explorer/, /^Test cases/, /^Output/]) await page.getByRole('checkbox', { name }).check();
   await page.getByRole('button', { name: 'Done' }).click();
@@ -89,12 +71,12 @@ export async function turnOnPanels(page: Page) {
   await page.getByRole('menuitem', { name: 'Reset layout' }).click();
 }
 
-export async function openEditor(page: Page) {
+export async function openEditor(page) {
   await openStart(page);
   await turnOnPanels(page);
 }
 
-export async function openProblem(page: Page, problem: TestProblem) {
+export async function openProblem(page, problem) {
   await openEditor(page);
   if (problem.checker || problem.timeLimitMs) {
     await page.getByRole('button', { name: 'Settings' }).click();
@@ -113,32 +95,32 @@ export async function openProblem(page: Page, problem: TestProblem) {
   await pasteCode(page, problem.source);
 }
 
-export async function runAll(page: Page, timeout = 240_000) {
+export async function runAll(page, timeout = 240_000) {
   await page.getByRole('button', { name: /Run all cases/ }).click();
   await expect(page.locator('.run.stop')).toHaveCount(0, { timeout });
 }
 
-export async function caseTimes(page: Page): Promise<number[]> {
-  return page.$$eval('.case .metrics span:first-child', (spans) => spans.map((s) => Number.parseInt(s.textContent ?? '', 10)));
+export async function caseTimes(page) {
+  return page.$$eval('.case .metrics span:first-child', (spans) => spans.map((s) => Number.parseInt(s.textContent, 10)));
 }
 
-export async function verdicts(page: Page): Promise<string[]> {
-  return page.$$eval('.case-head .badge', (badges) => badges.map((b) => (b.textContent ?? '').trim()));
+export async function verdicts(page) {
+  return page.$$eval('.case-head .badge', (badges) => badges.map((b) => b.textContent.trim()));
 }
 
-export async function expectNoProblems(page: Page, state: string) {
+export async function expectNoProblems(page, state) {
   await page.evaluate(AXE);
   const problems = await page.evaluate(async () => {
-    const { violations } = await (window as unknown as { axe: Axe }).axe.run();
+    const { violations } = await window.axe.run();
     return violations.flatMap(({ id, help, nodes }) => nodes.map(({ target, failureSummary }) => `${id}: ${help}\n${target.join(' ')}\n${failureSummary}`));
   });
   expect(problems, state).toEqual([]);
 }
 
-export async function fakeGcc(page: Page, answer: (stdin: string) => object | null) {
-  const asked: { url: string; body: GccRequest }[] = [];
+export async function fakeGcc(page, answer) {
+  const asked = [];
   await page.route('https://godbolt.org/**', async (route) => {
-    const body = route.request().postDataJSON() as GccRequest;
+    const body = route.request().postDataJSON();
     asked.push({ url: route.request().url(), body });
     const said = answer(body.options.executeParameters.stdin);
     if (!said) return;

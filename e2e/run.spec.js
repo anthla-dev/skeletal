@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { expect, type Page } from '@playwright/test';
-import { openEditor, openProblem, runAll, test, turnOnPanels, verdicts } from './support';
+import { expect } from '@playwright/test';
+import { openEditor, openProblem, runAll, test, turnOnPanels, verdicts } from './support.js';
 
 const SUM = `#include <bits/stdc++.h>
 using namespace std;
@@ -64,8 +64,8 @@ int main() {
     ['SIGSEGV', main ?? 'It stopped on line 12.'],
     ['SIGABRT', main ?? 'It stopped on line 13.'],
     ['stack overflow', deep],
-  ] as const;
-  const region = (number: number) => page.getByRole('region', { name: `Case ${number}`, exact: true });
+  ];
+  const region = (number) => page.getByRole('region', { name: `Case ${number}`, exact: true });
   for (const [i, [reason, place]] of crashes.entries()) {
     await expect(region(i + 1).locator('.reason')).toContainText(reason);
     await expect(region(i + 1).locator('.places')).toHaveText(place);
@@ -106,7 +106,7 @@ test('marks a compile error in the editor and shows the compiler’s message', a
 });
 
 test('downloads the code as it is in the editor, without asking anything', async ({ page }) => {
-  const asked: string[] = [];
+  const asked = [];
   page.on('dialog', (dialog) => {
     asked.push(dialog.type());
     void dialog.accept();
@@ -125,7 +125,7 @@ test('asks before a reload when there is work to lose, and then starts over', as
   await page.getByLabel('Font size').fill('20');
   await page.getByRole('button', { name: 'Done' }).click();
 
-  const asked: string[] = [];
+  const asked = [];
   page.on('dialog', (dialog) => {
     asked.push(dialog.type());
     void dialog.accept();
@@ -152,7 +152,7 @@ test('reads keys through a text box, so that Chrome won’t unload an idle tab w
 test('stores nothing, and deletes what earlier versions stored', async ({ page }) => {
   const stored = () => page.evaluate(async () => ({ local: localStorage.length, session: sessionStorage.length, databases: (await indexedDB.databases()).length }));
   await page.goto('/docs');
-  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+  await page.evaluate(() => new Promise((resolve, reject) => {
     localStorage.setItem('skeletal.settings', '{"tabSize":2}');
     const request = indexedDB.open('skeletal-workspace', 1);
     request.onsuccess = () => {
@@ -215,8 +215,8 @@ int main() {
 });
 
 test('starts the compiler with the page once the browser has it, and downloads nothing before that', async ({ page, context }) => {
-  const compilers = (p: Page) => p.workers().filter((worker) => worker.url().includes('compile.worker')).length;
-  const fetched: string[] = [];
+  const compilers = (p) => p.workers().filter((worker) => worker.url().includes('compile.worker')).length;
+  const fetched = [];
   context.on('requestfinished', (request) => {
     if (request.url().includes('/clang/')) fetched.push(request.url());
   });

@@ -1,7 +1,7 @@
-import { expect, type Locator } from '@playwright/test';
-import { openProblem, test } from './support';
+import { expect } from '@playwright/test';
+import { openProblem, test } from './support.js';
 
-const style = (locator: Locator, property: string) => locator.evaluate((el, name) => getComputedStyle(el).getPropertyValue(name), property);
+const style = (locator, property) => locator.evaluate((el, name) => getComputedStyle(el).getPropertyValue(name), property);
 
 test.describe('the VS Code look', () => {
   test.beforeEach(async ({ page }) => {

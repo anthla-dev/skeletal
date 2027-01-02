@@ -1,16 +1,10 @@
 import { expect } from '@playwright/test';
-import { expectNoProblems, openProblem, pasteCode, test } from './support';
+import { expectNoProblems, openProblem, pasteCode, test } from './support.js';
 
-type Page = Parameters<typeof openProblem>[0];
-
-interface Body {
-  options: { userArguments: string; executeParameters?: { stdin: string } };
-}
-
-async function fakeExplorer(page: Page, printed: string) {
-  const bodies: Body[] = [];
+async function fakeExplorer(page, printed) {
+  const bodies = [];
   await page.route('https://godbolt.org/api/compiler/**', async (route) => {
-    const body = route.request().postDataJSON() as Body;
+    const body = route.request().postDataJSON();
     bodies.push(body);
     const run = body.options.executeParameters !== undefined;
     await route.fulfill({
@@ -25,7 +19,7 @@ async function fakeExplorer(page: Page, printed: string) {
   return bodies;
 }
 
-async function compileAndRun(page: Page) {
+async function compileAndRun(page) {
   await openProblem(page, { source: 'int main() {}\n', tests: [{ input: '' }], files: { in1: '21\n' } });
   await page.getByRole('tab', { name: 'Terminal' }).click();
   await page.locator('.xterm').click();
@@ -100,7 +94,7 @@ test('takes the keyboard as soon as a button types a command, so that Enter runs
   for (const name of ['Type your g++ command', 'Test in1']) {
     const button = page.getByRole('button', { name });
     await button.focus();
-    expect(await button.evaluate((b: HTMLElement) => {
+    expect(await button.evaluate((b) => {
       b.click();
       return document.activeElement?.className;
     })).toBe('xterm-helper-textarea');

@@ -1,5 +1,5 @@
-import { expect, type Page } from '@playwright/test';
-import { openProblem, test } from './support';
+import { expect } from '@playwright/test';
+import { openProblem, test } from './support.js';
 
 const CODE = `#include <bits/stdc++.h>
 using namespace std;
@@ -9,9 +9,9 @@ int main() {
 }
 `;
 
-const errors = (page: Page) => page.locator('.monaco-editor .squiggly-error');
+const errors = (page) => page.locator('.monaco-editor .squiggly-error');
 
-async function typeAt(page: Page, line: number, text: string) {
+async function typeAt(page, line, text) {
   await page.locator('.monaco-editor .view-line').nth(line - 1).click();
   await page.keyboard.press('End');
   await page.keyboard.type(text);

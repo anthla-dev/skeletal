@@ -1,16 +1,16 @@
 import { readFile } from 'node:fs/promises';
-import { expect, type Page } from '@playwright/test';
-import { editorTab, openEditor, openProblem, runAll, test, verdicts } from './support';
+import { expect } from '@playwright/test';
+import { editorTab, openEditor, openProblem, runAll, test, verdicts } from './support.js';
 
 const SUM = '#include <bits/stdc++.h>\nint main() { double a, b; std::cin >> a >> b; std::cout << a + b; }\n';
 
-const code = (page: Page) => page.locator('.editor .view-lines');
-const name = (page: Page) => page.getByRole('textbox', { name: 'Problem name' });
-const fields = (page: Page, n: number) => page.getByRole('region', { name: `Case ${n}`, exact: true }).getByRole('textbox');
-const button = (page: Page, label: string) => page.locator('.titlebar').getByRole('button', { name: label, exact: true });
+const code = (page) => page.locator('.editor .view-lines');
+const name = (page) => page.getByRole('textbox', { name: 'Problem name' });
+const fields = (page, n) => page.getByRole('region', { name: `Case ${n}`, exact: true }).getByRole('textbox');
+const button = (page, label) => page.locator('.titlebar').getByRole('button', { name: label, exact: true });
 
-function answerDialogs(page: Page, answer: () => boolean) {
-  const asked: string[] = [];
+function answerDialogs(page, answer) {
+  const asked = [];
   page.on('dialog', (dialog) => {
     asked.push(dialog.message());
     void (answer() ? dialog.accept() : dialog.dismiss());
@@ -18,7 +18,7 @@ function answerDialogs(page: Page, answer: () => boolean) {
   return asked;
 }
 
-async function choose(page: Page, open: () => Promise<void>, fileName: string, contents: string) {
+async function choose(page, open, fileName, contents) {
   const chooser = page.waitForEvent('filechooser');
   await open();
   await (await chooser).setFiles({ name: fileName, mimeType: 'application/json', buffer: Buffer.from(contents) });
@@ -108,7 +108,7 @@ test('a file that isn’t a problem changes nothing, and Ctrl+O can open one tha
 });
 
 test('leaving still asks while a problem can be brought back', async ({ page }) => {
-  const asked: string[] = [];
+  const asked = [];
   page.on('dialog', (dialog) => {
     asked.push(dialog.type());
     void dialog.accept();

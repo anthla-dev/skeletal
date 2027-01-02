@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
-import { openStart, test, turnOnPanels } from './support';
+import { openStart, test, turnOnPanels } from './support.js';
 
 const firstInput = (page) => page.getByRole('region', { name: 'Case 1', exact: true }).getByRole('textbox').first();
 

@@ -3,25 +3,18 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { CORPUS } from '../bench/corpus';
+import { CORPUS } from '../bench/corpus.js';
 import { LIMITS } from '../src/engine/constants.js';
-import { caseTimes, openProblem, runAll } from './support';
+import { caseTimes, openProblem, runAll } from './support.js';
 
 const RUNS = 3;
 const WITH_ALL_THE_STACK = 'ulimit -s "$(ulimit -H -s)"; exec "$0"';
 const SAME_SHAPE_SPREAD = 1.35;
 
-interface Row {
-  name: string;
-  nativeMs: number;
-  browserMs: number;
-  ratio: number;
-}
+const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
-const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? Number.NaN;
-
-function nativeMs(binary: string, input: string) {
-  const times: number[] = [];
+function nativeMs(binary, input) {
+  const times = [];
   for (let i = 0; i < RUNS; i++) {
     const t0 = performance.now();
     const run = spawnSync('sh', ['-c', WITH_ALL_THE_STACK, binary], { input, maxBuffer: 256 * 1024 * 1024 });
@@ -31,7 +24,7 @@ function nativeMs(binary: string, input: string) {
   return median(times);
 }
 
-const rows: Row[] = [];
+const rows = [];
 const work = mkdtempSync(join(tmpdir(), 'skeletal-bench-'));
 
 test.describe.configure({ mode: 'serial' });

@@ -11,8 +11,10 @@ common.workspace = true
 explorer.workspace = true
 interface.workspace = true
 manual.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11.3"
+source.workspace = true
 toolchain.workspace = true
 wasm-bindgen-cli-support.workspace = true
 zstd = { version = "0.14.6", default-features = false, features = ["zstdmt"] }

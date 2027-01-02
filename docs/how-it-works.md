@@ -102,10 +102,11 @@ At first there was one module, so everyone had to load the runner's part before 
 
 | Command | What it does |
 | --- | --- |
-| `cargo site engine` | Writes the HTML of both pages. Builds the three modules of the engine, writes the script of the page's and the constants that scripts need, takes the zstd decoder out of its package, and makes the font of the icons. What only an earlier version made is removed. That's all that the type check and the tests in Node need. |
+| `cargo site engine` | Writes the HTML of both pages. Builds the three modules of the engine, writes the script of the page's and the constants that scripts need, takes the zstd decoder out of its package, and makes the font of the icons. What only an earlier version made is removed. That's all that the tests in Node need. |
 | `cargo site probe` | Builds the module that lets the tests in a browser use the services (`crates/probe`), so that nothing in the page's own is there only for them |
 | `cargo site prepare` | Does what `engine` does, and gets the compiler, clangd, their headers and their libraries ready in `public/` |
 | `cargo site finish` | Adds the service worker, which depends on everything else in `dist/` |
+| `cargo site record` | Runs the programs in `parity/` with GCC and writes down what they do ([Parity with GCC](#parity-with-gcc)) |
 
 - **Recipes.** Each file has a recipe, and its name ends in a hash of all that goes into it: the compiler's version, the flags, the source. So nothing is made twice, a change makes only the files it affects again, and no browser can take a new file for an old one. A file that no recipe makes any more is deleted. In CI, a build starts from the files of the last one. Every job there makes what is missing, because the first one to finish saves the files for the next build.
 - **At the same time.** No recipe waits for another, so there are as many at work as there are processors. From nothing, with four of them, that takes 50 s, and one after another it would take 80 s. The precompiled headers take the longest. Telling V8 to optimize the compiler sooner didn't make them any faster.
@@ -117,11 +118,11 @@ At first there was one module, so everyone had to load the runner's part before 
 
 ## Why these languages
 
-Rust is the default. C++ is for what is linked into the visitor's program, and JavaScript for what only a script can do in the browser or in a library. Some tests and the settings of some tools are still TypeScript, but nothing new is.
+Rust is the default. C++ is for what is linked into the visitor's program, and JavaScript for what only a script can do in the browser or in a library.
 
 - **Rust** has the page, what reads bytes or text that anyone may have written, builds or runs a program, or decides a verdict, and what builds the site. It is fast at that: the stack check takes 3 ms on a typical program and took 45 in TypeScript, and comparing two million lines takes 0.07 s and took 0.4. Its types and its tools also find mistakes that hide well. The move turned up two in the pipes: a reader could be told that the output had ended and miss a line written just before, and a writer could wait forever for a reader that had just left.
 - **C++** has what becomes a part of the visitor's own program, in `cpp/`. The linker puts `fast-io.cpp` and `exceptions.cpp` in place of functions of libc++, so they take and return libc++'s own types.
-- **JavaScript** has what only a script can do. A browser starts a worker or a service worker from nothing else. `src/workers/system.js` starts a program and copies between its memory and the module's, `src/workers/runner.js` asks for new stacks, `src/workers/assets.js` downloads and keeps files, `src/page/workers.js` starts workers, and one step of the build runs Clang. Monaco and xterm.js are made for scripts, so `src/page/editors.js` and `terminal.js` set them up, and offer Rust the few calls that it needs. `src/docs.js` only changes a few elements that are already there, which WebAssembly would have to do through JavaScript anyway.
+- **JavaScript** has what only a script can do. A browser starts a worker or a service worker from nothing else. `src/workers/system.js` starts a program and copies between its memory and the module's, `src/workers/runner.js` asks for new stacks, `src/workers/assets.js` downloads and keeps files, `src/page/workers.js` starts workers, and one step of the build runs Clang. Monaco and xterm.js are made for scripts, so `src/page/editors.js` and `terminal.js` set them up, and offer Rust the few calls that it needs. `src/docs.js` only changes a few elements that are already there, which WebAssembly would have to do through JavaScript anyway. Vitest and Playwright load the tests that need a browser, so those are scripts too.
 
 One language for the whole engine means one module, one set of types and one toolchain. So before another one comes in, it has to do something on the code that is here that these can't, and the difference has to be measured. These would also have fitted some of it:
 
@@ -131,6 +132,7 @@ One language for the whole engine means one module, one set of types and one too
 | OCaml | Lexers and parsers | [wasm_of_ocaml](https://ocaml.org/backstage/2026-04-16-wasm-of-ocaml-what-changed-since-6-1) keeps its values in the browser's garbage-collected heap, but nearly everything here is bytes in ordinary memory. Safari has had what it needs only since version 18.2. |
 | Haskell | The strictest types | GHC's WebAssembly backend is still a [preview](https://haskell.org/ghc/docs/latest/html/users_guide/wasm.html) with an installer of its own, and each module brings a runtime along. |
 | Ada, SPARK | Proofs that code keeps its contracts | WebAssembly needs GNAT-LLVM, and a full runtime library for it is still [an open task](https://forum.ada-lang.io/t/creation-of-a-gnat-ada-runtime-for-wasm/4523). |
+| TypeScript | Types for the scripts that are left | Nearly all it still checked was how the end-to-end tests call Playwright, and a wrong call there fails its test anyway. What scripts give to Rust is checked in Rust, and oxlint finds names and imports that don't exist. |
 | F# | Types for the judge and the parsers | It brings the .NET runtime along, which is several times the size of this whole engine. |
 | TLA+ | Checks that two sides can't get in each other's way, in whatever order they run | It would describe the pipes a second time, and the two can drift apart. `loom` tries the orders on the Rust code itself. A program that had just asked its question could be called idle, and `loom` found the order that does it in under a second. |
 
@@ -328,21 +330,21 @@ An answer belongs to the code, the case and the settings it was made with. `is_a
 
 ## Parity with GCC
 
-`parity/programs/` holds contest programs that use what solutions use, and `parity/gcc.json` holds what they print and how they end with GCC 13.2 for C++20 and 14.2 for C++23, with 256 MB of stack, as on Codeforces. `tests/parity.test.js` runs each one through the judge and compares. A program that can't get GCC's verdict is listed in `parity/corpus.ts` with the verdict it gets and the reason, and the suite fails when that verdict changes, so the reasons stay true.
+`parity/programs/` holds contest programs that use what solutions use, and `parity/gcc.json` holds what they print and how they end with GCC 13.2 for C++20 and 14.2 for C++23, with 256 MB of stack, as on Codeforces. `tests/parity.test.js` runs each one through the judge and compares. A program that can't get GCC's verdict is listed in `parity/programs.json` with the verdict it gets and the reason, and the suite fails when that verdict changes, so the reasons stay true.
 
-To add a program, write it, list it in `corpus.ts`, and record it. With no names, everything is recorded again:
+To add a program, write it, list it in `programs.json` with its inputs, and record it. With no names, everything is recorded again, in 40 s with four processors:
 
 ```bash
-GCC13=/path/to/g++-13.2 GCC14=/path/to/g++-14.2 node parity/record.ts NAME
+GCC13=/path/to/g++-13.2 GCC14=/path/to/g++-14.2 cargo site record NAME
 ```
 
-Both versions are on conda-forge as `gxx_linux-64`. When a difference goes away, take it out of `docs/manual.md` too.
+Both versions are on conda-forge as `gxx_linux-64`. A test in `crates/site` fails if a program isn't listed, or wasn't recorded with all its inputs and the version in `on_codeforces`. When a difference goes away, take it out of `docs/manual.md` too.
 
 `cpp/stdc++.h` stands in for GCC's `<bits/stdc++.h>`. It includes what GCC's does, except for threads, the file system, and a few headers that libc++ lacks or contests don't need. It turns on the old names that libc++ hides, such as `random_shuffle`, and defines `__gcd` and `__lg`, which are GCC's own and common in contest code. `cpp/bitset-find.h` does the same for `_Find_first` and `_Find_next`: the build adds it to libc++'s `<bitset>`, and stops if that header has changed too much.
 
 ## Keyboard and screen readers
 
-`e2e/accessibility.spec.ts` opens every part of the page and lets [axe](https://github.com/dequelabs/axe-core) look at it, which has to find nothing. Firefox skips that test, because version 162 crashes when axe looks at Settings. What axe can't see is tested with the keyboard alone.
+`e2e/accessibility.spec.js` opens every part of the page and lets [axe](https://github.com/dequelabs/axe-core) look at it, which has to find nothing. Firefox skips that test, because version 162 crashes when axe looks at Settings. What axe can't see is tested with the keyboard alone.
 
 - **Arrow keys.** `step_focus` in `crates/interface/src/views/parts.rs` moves the focus between the tabs, files or menu items of a list. It doesn't open anything, so Enter does.
 - **Dividers.** A `sash` (`views/workbench.rs`) is a separator with a value, which is its panel's size in pixels.
@@ -360,7 +362,7 @@ Both versions are on conda-forge as `gxx_linux-64`. When a difference goes away,
 | `*Ctrl/⌘ + S*` | Keys. After the `/` comes the key of a Mac, and `/Shift` is needed only there. |
 | `{#speed tab=Speed}` | The address of a section, and the name of its tab |
 | A block of `cpp`, `command`, `session` or `speed-chart` | Code in the editor's colors, a command to copy, what someone types, the chart |
-| `![…](interaction)` and `![…](wrong-answer)` | The diagram, and the case with a wrong answer. `crates/judge` decides what that case says and `crates/interface` draws it, as they do in the app, and `e2e/docs.spec.ts` compares it with a real one. |
+| `![…](interaction)` and `![…](wrong-answer)` | The diagram, and the case with a wrong answer. `crates/judge` decides what that case says and `crates/interface` draws it, as they do in the app, and `e2e/docs.spec.js` compares it with a real one. |
 
 `src/docs.js` does what needs a script: the keys of a Mac, the Copy buttons, the current tab, and closing the page on the way back to the editor.
 
@@ -371,7 +373,7 @@ Two things on it don't update themselves:
 - The times in the chart. After a change that affects speed, run `npm run bench` and copy the new ones into `manual.md`.
 - The differences from Codeforces. Check them after updating `@yowasp/clang`.
 
-The tests of `crates/manual` check the links, and that every verdict, g++ flag and benchmark program is there. `e2e/docs.spec.ts` runs the example programs in the app.
+The tests of `crates/manual` check the links, and that every verdict, g++ flag and benchmark program is there. `e2e/docs.spec.js` runs the example programs in the app.
 
 ## The bundle
 
@@ -388,14 +390,15 @@ Vite's own script for `modulepreload` is left out, because every browser that ca
 - For development, only the crates are optimized in which the tests or the site's tool compute a lot (`profile.dev` in `Cargo.toml`). When almost all of them were, each run of the tests took 2 s less, but from nothing they took 120 s instead of 60 s, and the first start 10 s more. Crates from elsewhere also leave out the checks that are only there for development, such as for overflows. Ours keep them.
 - `npm test` takes a few seconds, and uses the real engine. The tests that compile real programs take about a minute, so they are named `*.compile.test.*` and run with `npm run test:compile`. `crates/conventions` checks the names. `npm run test:parity` takes about a minute and a half. Every pull request and every deploy runs all four.
 - `npm run lint:rust` runs rustfmt and Clippy. It looks at `door`, `browser`, `page`, `probe`, `runner` and `builder` a second time for WebAssembly, because that code exists only there.
-- GitHub runs everything with Node 26. The types are those of Node 22, the oldest version that is supported, so the type check fails if a test uses something newer. When that version goes up, change `engines` and `@types/node` in `package.json` together. Dependabot leaves them alone.
+- GitHub runs everything with Node 26. The oldest version that works is the one that Wrangler asks for (`engines` in `package.json`).
+- `npm run lint` knows which names a browser, a worker and Node have (`overrides` in `.oxlintrc.json`). So `document` in a worker is an error, and so is an import of something that a script doesn't export.
 - The browser tests run one file at a time, so that the timing tests have the processor to themselves.
 - An unknown address gets an error 404 from Vite's servers too (`appType` in `vite.config.js`), as on the live site. By default they answer with the page. For the test of a missing script, Vite then got ready all that the page needs, and reloaded the tests while they ran.
-- `e2e/site.live.ts` checks the deployed site itself, because headers and caching come from Cloudflare and no local test sees them. [Deploying](deploying.md) explains it.
-- The end-to-end tests run in Chrome, Firefox and WebKit, the engine inside Safari. For one of them, run `npx playwright test --project=webkit`. Playwright's WebKit says that it runs on a Mac even on Linux, where Monaco would then wait for the Mac's keys, so `playwright.config.ts` corrects it.
-- The end-to-end tests fill in each problem through the page, as a visitor would (`openProblem` in `e2e/support.ts`).
+- `e2e/site.live.js` checks the deployed site itself, because headers and caching come from Cloudflare and no local test sees them. [Deploying](deploying.md) explains it.
+- The end-to-end tests run in Chrome, Firefox and WebKit, the engine inside Safari. For one of them, run `npx playwright test --project=webkit`. Playwright's WebKit says that it runs on a Mac even on Linux, where Monaco would then wait for the Mac's keys, so `playwright.config.js` corrects it.
+- The end-to-end tests fill in each problem through the page, as a visitor would (`openProblem` in `e2e/support.js`).
 - Playwright catches a file dialog only after a test has asked for one, and a busy page can learn of that later than of the key that opens it. About 1 in 90 dialogs got lost that way, and the test waited until its time was up. So `openStart` asks for them before the page even loads.
 - Chrome switches to a new service worker once no tab uses the old one and that one has nothing left to do. The offline test closes all tabs and opens the site again, so it waits half a second in between. At once, 4 of 72 attempts failed.
 - Chrome lets a worker compute for up to 2 more seconds after `terminate()`. So after a test that stops an endless loop, the next one has to share the processors with it. That made the test that compares loops in `main` and in a helper fail its first try in 15 of 25 runs on GitHub. Now it waits first. The test keeps the best time for each position out of up to six tries, each with a new program, because the old one is warm by then. A busy computer slows down any of them, but a loop that runs unoptimized is slow every time.
-- `e2e/look.spec.ts` compares a screenshot only when `VISUAL=1`, because fonts differ between machines. The **visual** job in `ci.yml` uploads the screenshots it records. To start comparing against them, commit the `e2e/look.spec.ts-snapshots` folder from that artifact.
+- `e2e/look.spec.js` compares a screenshot only when `VISUAL=1`, because fonts differ between machines. The **visual** job in `ci.yml` uploads the screenshots it records. To start comparing against them, commit the `e2e/look.spec.js-snapshots` folder from that artifact.
 - After updating `@yowasp/clang`, run `npm run test:compile`, which fails if its output can't be protected any more, and `npm run test:parity`, which shows what changed for real programs. After updating clangd, run `npm run test:browser` and `npm run test:e2e`, which start the real one.

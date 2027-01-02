@@ -1,24 +1,24 @@
-import { expect, type Page } from '@playwright/test';
-import { CONTEST_PAGE, PROBLEM_PAGE } from './codeforces-page';
-import { openStart, pasteCode, test } from './support';
+import { expect } from '@playwright/test';
+import { CONTEST_PAGE, PROBLEM_PAGE } from './codeforces-page.js';
+import { openStart, pasteCode, test } from './support.js';
 
 const CONTEST = 'https://codeforces.com/contest/4';
 
-const name = (page: Page) => page.getByRole('textbox', { name: 'Problem name' });
-const fields = (page: Page, n: number) => page.getByRole('region', { name: `Case ${n}`, exact: true }).getByRole('textbox');
-const dialog = (page: Page) => page.getByRole('dialog', { name: 'Import a problem from Codeforces' });
-const code = (page: Page) => page.locator('.editor .view-lines');
+const name = (page) => page.getByRole('textbox', { name: 'Problem name' });
+const fields = (page, n) => page.getByRole('region', { name: `Case ${n}`, exact: true }).getByRole('textbox');
+const dialog = (page) => page.getByRole('dialog', { name: 'Import a problem from Codeforces' });
+const code = (page) => page.locator('.editor .view-lines');
 
 test.beforeEach(async ({ context }) => {
   await context.route('https://codeforces.com/**', (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: route.request().url().endsWith('/problems') ? CONTEST_PAGE : PROBLEM_PAGE }));
 });
 
-async function openDialog(page: Page) {
+async function openDialog(page) {
   await page.locator('.titlebar').getByRole('button', { name: 'Import' }).click();
   await expect(dialog(page)).toBeVisible();
 }
 
-async function clickBookmark(page: Page, address: string) {
+async function clickBookmark(page, address) {
   await page.evaluate((href) => {
     const link = document.body.appendChild(document.createElement('a'));
     link.href = href;
@@ -36,7 +36,7 @@ test('a bookmark brings a problem into a new tab, which forgets the link and run
   const bookmark = dialog(page).getByRole('link', { name: 'Import into Skeletal' });
   await bookmark.click();
   await expect(dialog(page).getByRole('alert')).toContainText('Drag the link to your bookmarks bar');
-  const address = await bookmark.getAttribute('href') ?? '';
+  const address = await bookmark.getAttribute('href');
 
   const problem = await context.newPage();
   await problem.goto(`${CONTEST}/problem/A`);

@@ -1,11 +1,11 @@
-import { expect, type Page } from '@playwright/test';
-import { fakeGcc, openProblem, pasteCode, runAll, test, verdicts } from './support';
+import { expect } from '@playwright/test';
+import { fakeGcc, openProblem, pasteCode, runAll, test, verdicts } from './support.js';
 
 const SOURCE = '#include "lib.h"\nint main() { return answer(); }\n';
 const FILES = { 'lib.h': '#include <cstdio>\ninline int answer() { return printf("4") - 1; }\n', in1: 'mine\n' };
 
-const card = (page: Page, number: number) => page.getByRole('region', { name: `Case ${number}`, exact: true });
-const opinion = (page: Page, number: number) => card(page, number).getByRole('group', { name: 'GCC 14.2 on Compiler Explorer' });
+const card = (page, number) => page.getByRole('region', { name: `Case ${number}`, exact: true });
+const opinion = (page, number) => card(page, number).getByRole('group', { name: 'GCC 14.2 on Compiler Explorer' });
 
 test('sends one case to GCC when asked, shows its verdict, and forgets it once the code changes', async ({ page }) => {
   const asked = await fakeGcc(page, (stdin) => ({ stdout: [{ text: stdin.trim() === '2' ? '5' : '4' }] }));
