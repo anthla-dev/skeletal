@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { zstdDecompressSync } from 'node:zlib';
+import { CLANG_VERSION, TOOLS } from '../engine/constants.js';
 import { openBuilder } from './builder.js';
 
 const PROGRAM = { name: 'main.cpp', files: {}, std: 'c++23' };
 
-const tool = (name) => zstdDecompressSync(readFileSync(`public/clang/${__CLANG_VERSION__}/${__TOOLS__[name]}.bin`));
+const tool = (name) => zstdDecompressSync(readFileSync(`public/clang/${CLANG_VERSION}/${TOOLS[name]}.bin`));
 
 const builder = openBuilder(new WebAssembly.Module(readFileSync('src/engine/builder.wasm')));
 const clang = new WebAssembly.Module(tool('llvm.core.wasm'));

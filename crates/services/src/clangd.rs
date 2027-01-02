@@ -13,7 +13,9 @@ use serde_json::{Value, json};
 use source::{Diagnostic, Standard};
 
 use crate::draft::Draft;
-use messages::{Incoming, Published, at, capabilities, database, file, folder, usual_flags};
+use messages::{Incoming, Published, at, capabilities, database, folder, usual_flags};
+
+pub use messages::source_uri;
 
 const HEADER_PAUSE_MS: f64 = 1500.0;
 const CRASHED: &str = "the clangd worker crashed";
@@ -31,6 +33,18 @@ pub enum Question {
     Hover,
     SignatureHelp,
     Definition,
+}
+
+impl Question {
+    pub fn about(name: &str, trigger: Option<String>) -> Option<Self> {
+        match name {
+            "completion" => Some(Self::Completion { trigger }),
+            "hover" => Some(Self::Hover),
+            "signature" => Some(Self::SignatureHelp),
+            "definition" => Some(Self::Definition),
+            _ => None,
+        }
+    }
 }
 
 type Answer = Result<Option<Box<RawValue>>, String>;
@@ -113,7 +127,8 @@ impl Client {
         self.ask("initialize", &params).await?;
         self.notify("initialized", &json!({}));
         let (version, draft) = (self.next_version(), Rc::clone(&self.draft.borrow()));
-        let opened = json!({ "uri": file(), "languageId": "cpp", "version": version, "text": draft.code().source });
+        let opened =
+            json!({ "uri": source_uri(), "languageId": "cpp", "version": version, "text": draft.code().source });
         self.notify("textDocument/didOpen", &json!({ "textDocument": opened }));
         Ok(())
     }
@@ -127,7 +142,7 @@ impl Client {
         }
         if self.version.get() > 0 {
             let changed = json!({
-                "textDocument": { "uri": file(), "version": self.next_version() },
+                "textDocument": { "uri": source_uri(), "version": self.next_version() },
                 "contentChanges": [{ "text": draft.code().source }],
                 "forceRebuild": are_files_new,
             });
@@ -150,7 +165,7 @@ impl Client {
                 if method == "textDocument/publishDiagnostics" =>
             {
                 let published: Published = serde_json::from_str(params.get()).map_err(|error| error.to_string())?;
-                let is_current = published.uri == file() && published.version == Some(self.version.get());
+                let is_current = published.uri == source_uri() && published.version == Some(self.version.get());
                 return Ok(is_current.then(|| Said::Diagnostics(published.diagnostics())));
             }
             Incoming { .. } => {}

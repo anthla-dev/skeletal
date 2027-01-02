@@ -2,12 +2,13 @@ use browser::Kind;
 use browser::stand_in::{advance, change, count, settle};
 use browser::{Task, spawn};
 use services::Services;
+use stage::{Act, programs, quick_compiler};
 
-use crate::stage::{Act, cases, judge, problem, programs, quick_compiler};
+use crate::setup::{cases, judge, problem};
 
 fn start(services: &Services) {
     let services = services.clone();
-    spawn(async move { services.start_early(|| problem("int main() {}")).await });
+    spawn(async move { services.start_early(|| problem("int main() {}").into()).await });
     settle();
 }
 

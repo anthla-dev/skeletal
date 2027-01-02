@@ -6,9 +6,6 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[features]
-typescript = ["dep:ts-rs", "judge/typescript", "locate/typescript", "pipe/typescript", "source/typescript"]
-
 [dependencies]
 browser.workspace = true
 common.workspace = true
@@ -17,12 +14,15 @@ futures-util.workspace = true
 judge.workspace = true
 locate.workspace = true
 pipe.workspace = true
+problem.workspace = true
 sandbox.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 source.workspace = true
 toolchain.workspace = true
-ts-rs = { workspace = true, optional = true }
+
+[dev-dependencies]
+stage.workspace = true
 
 [lints]
 workspace = true

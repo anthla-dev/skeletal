@@ -10,6 +10,16 @@
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <template id="failure">
+      <main class="recovery">
+        <div role="alert">
+          <h1>Skeletal couldn’t start</h1>
+          <p>It needs a recent version of Chrome, Edge, Firefox or Safari. If yours is recent, reload the page.</p>
+        </div>
+        <p><a href="https://github.com/anthla-dev/skeletal/issues" target="_blank" rel="noreferrer">Report it on GitHub</a> with this message, so that it can be fixed:</p>
+        <pre></pre>
+      </main>
+    </template>
+    <script type="module" src="/src/main.js"></script>
   </body>
 </html>

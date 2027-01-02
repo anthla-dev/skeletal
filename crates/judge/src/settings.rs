@@ -3,7 +3,6 @@ use serde::Serialize;
 use crate::compare::Checker;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub time_limit_ms: u32,

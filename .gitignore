@@ -7,8 +7,6 @@ playwright-report
 .vitest
 public/clangd
 target
-src/engine/*.wasm
-src/engine/page.js
-src/engine/page.d.ts
+src/engine
 docs.html
 proptest-regressions

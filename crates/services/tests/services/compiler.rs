@@ -4,10 +4,9 @@ use std::rc::Rc;
 use browser::Kind;
 use browser::stand_in::{Count, advance, change, count, script, settle};
 use services::{CodeHelp, RunEvent, Services, Wishes};
+use stage::{Act, Clang, List, Request, clang, programs, quick_compiler, take, takes};
 
-use crate::stage::{
-    Act, Clang, List, Request, Told, cases, clang, judge, problem, programs, quick_compiler, take, takes,
-};
+use crate::setup::{Told, cases, judge, problem};
 
 const NOT_LOADED: &str = "couldn’t load the compiler. Check your connection, then try again.";
 const CHECK_PAUSE_MS: f64 = 500.0;

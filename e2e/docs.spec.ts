@@ -1,5 +1,4 @@
 import { expect, type Page } from '@playwright/test';
-import { compileCommand, defaultPrefs } from '../src/core/prefs';
 import { openProblem, runAll, test, verdicts } from './support';
 
 const SUM = `#include <bits/stdc++.h>
@@ -27,7 +26,9 @@ int main() { std::cout << "11\\n5\\n12\\n"; }
 const outline = (page: Page) => page.locator('section.case').evaluate((card) => [card, ...card.querySelectorAll('*')].map((part) => ({
   tag: part.tagName,
   attributes: [...part.attributes].map(({ name, value }) => `${name}=${value}`).sort(),
-  text: [...part.childNodes].flatMap((node) => node instanceof Text ? node.data : []).join('').trim().replace(/^[\d.]+ (ms|KB|MB)$/, 'measured'),
+  text: part instanceof HTMLTextAreaElement
+    ? part.value
+    : [...part.childNodes].flatMap((node) => node instanceof Text ? node.data : []).join('').trim().replace(/^[\d.]+ (ms|KB|MB)$/, 'measured'),
 })));
 
 const tabs = (page: Page) => page.getByRole('navigation', { name: 'Sections' });
@@ -116,7 +117,7 @@ test('Copy puts the g++ command on the clipboard', async ({ page, context, brows
   await page.goto('/docs');
   await example(page, 'Terminal').getByRole('button', { name: 'Copy' }).click();
   await expect(example(page, 'Terminal').getByRole('button', { name: 'Copied' })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(compileCommand(defaultPrefs(14)));
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await example(page, 'Terminal').locator('pre').textContent());
 });
 
 test('the interactor on the page accepts a binary search and explains why it rejects a slow one', async ({ page }) => {

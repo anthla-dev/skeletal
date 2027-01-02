@@ -1,14 +1,14 @@
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
-use serde::Serialize;
+use problem::Problem;
 use serde_json::value::RawValue;
 use source::Diagnostic;
 
+use crate::Services;
 use crate::clangd::{Clangd, Question, Said};
 use crate::draft::Draft;
 use crate::live_check::LiveCheck;
-use crate::{Problem, Services};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Wishes {
@@ -16,9 +16,7 @@ pub struct Wishes {
     pub squiggles: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[serde(tag = "state", content = "message", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Intelligence {
     #[default]
     Off,
@@ -27,9 +25,7 @@ pub enum Intelligence {
     Failed(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HelpEvent {
     Diagnostics(Vec<Diagnostic>),
     Intelligence(Intelligence),
@@ -137,8 +133,8 @@ impl CodeHelp {
         self.0.follow();
     }
 
-    pub fn edited(&self, problem: Problem) {
-        let draft = Rc::new(Draft::from(problem));
+    pub fn edited(&self, problem: impl Into<Rc<Problem>>) {
+        let draft = Rc::new(Draft::from(problem.into()));
         let before = self.0.seen.replace(Rc::clone(&draft));
         self.0.tell_clangd(&before);
         self.0.live.edited(draft);
@@ -179,8 +175,8 @@ impl CodeHelp {
 }
 
 impl Services {
-    pub fn help(&self, problem: Problem, tell: impl Fn(HelpEvent) + 'static) -> CodeHelp {
-        let compiler = Rc::clone(&self.compiler);
+    pub fn help(&self, problem: impl Into<Rc<Problem>>, tell: impl Fn(HelpEvent) + 'static) -> CodeHelp {
+        let (compiler, draft) = (Rc::clone(&self.compiler), Draft::from(problem.into()));
         CodeHelp(Rc::new_cyclic(|itself: &Weak<Helping>| {
             let reports_to = itself.clone();
             let live = LiveCheck::start(compiler, move |found| {
@@ -195,7 +191,7 @@ impl Services {
                 clangd: RefCell::default(),
                 intelligence: RefCell::default(),
                 wishes: Cell::default(),
-                seen: RefCell::new(Rc::new(problem.into())),
+                seen: RefCell::new(Rc::new(draft)),
                 is_held: Cell::default(),
                 is_behind: Cell::default(),
                 tell: Box::new(tell),

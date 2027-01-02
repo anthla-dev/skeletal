@@ -6,12 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[features]
-typescript = ["dep:ts-rs"]
-
 [dependencies]
 serde.workspace = true
-ts-rs = { workspace = true, optional = true }
 
 [dev-dependencies]
 loom = "0.7.3"

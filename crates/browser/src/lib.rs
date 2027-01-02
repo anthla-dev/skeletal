@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod editing;
+mod element;
 mod inbox;
 mod message;
 mod news;
@@ -15,9 +17,13 @@ use real as here;
 #[cfg(not(target_family = "wasm"))]
 use stand_in as here;
 
+pub use editing::{Asked, Edited};
+pub use element::{Held, Rectangle};
 pub use here::{
-    Bytes, Memory, Module, Sleep, Text, Worker, has_cache, is_online, load_runner, now_ms, post, runs_exceptions,
-    shares_memory, sleep, spawn, switches_stacks, until_idle, until_seen,
+    Answers, Bytes, Download, Editor, Editors, Event, File, Json, Listener, Memory, Module, Node, Screen, Sleep, Text,
+    Worker, address_hash, ask, bookmark, forget_address_hash, has_cache, has_focus, is_online, keep, kept,
+    listen_to_page, load_runner, now_ms, origin, pick_file, platform, post, runs_exceptions, say, shares_memory, sleep,
+    spawn, switches_stacks, until_idle, until_seen, window_size,
 };
 pub use inbox::Inbox;
 pub use message::{Answer, Heard, Kind, Letter, Message};

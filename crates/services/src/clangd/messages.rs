@@ -11,12 +11,12 @@ pub(super) fn folder() -> String {
     format!("file://{CLANGD_FOLDER}")
 }
 
-pub(super) fn file() -> String {
+pub fn source_uri() -> String {
     format!("{}/{SOURCE}", folder())
 }
 
 pub(super) fn capabilities() -> Value {
-    let formats = ["markdown", "plaintext"];
+    let formats = ["markdown"];
     json!({
         "textDocument": {
             "synchronization": { "dynamicRegistration": false },
@@ -50,7 +50,7 @@ pub(super) fn usual_flags(standard: Standard) -> Vec<String> {
 
 pub(super) fn at(line: u32, column: u32, context: &Value) -> Value {
     let position = json!({ "line": line.saturating_sub(1), "character": column.saturating_sub(1) });
-    json!({ "textDocument": { "uri": file() }, "position": position, "context": context })
+    json!({ "textDocument": { "uri": source_uri() }, "position": position, "context": context })
 }
 
 #[derive(Debug, Deserialize)]

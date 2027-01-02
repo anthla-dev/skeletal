@@ -15,24 +15,27 @@ browser = { path = "crates/browser" }
 common = { path = "crates/common" }
 door = { path = "crates/door" }
 explorer = { path = "crates/explorer" }
+interface = { path = "crates/interface" }
 judge = { path = "crates/judge" }
 locate = { path = "crates/locate" }
 manual = { path = "crates/manual" }
 pipe = { path = "crates/pipe" }
+problem = { path = "crates/problem" }
 rewrite = { path = "crates/rewrite" }
 sandbox = { path = "crates/sandbox" }
 services = { path = "crates/services" }
 source = { path = "crates/source" }
+stage = { path = "crates/stage" }
 statement = { path = "crates/statement" }
 system = { path = "crates/system" }
 terminal = { path = "crates/terminal" }
 toolchain = { path = "crates/toolchain" }
+view = { path = "crates/view" }
 futures-executor = { version = "0.3.34", default-features = false, features = ["std"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 js-sys = "0.3.108"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-ts-rs = "12.0.1"
 wasm-bindgen = "=0.2.131"
 wasm-bindgen-cli-support = "=0.2.131"
 web-sys = "0.3.108"
@@ -73,7 +76,7 @@ opt-level = 0
 opt-level = 0
 
 [profile.release]
-opt-level = "s"
+opt-level = "z"
 lto = "fat"
 codegen-units = 1
 panic = "abort"
@@ -86,6 +89,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.page]
+strip = "debuginfo"
+
+[profile.release.package.probe]
 strip = "debuginfo"
 
 [profile.release.package.rewrite]

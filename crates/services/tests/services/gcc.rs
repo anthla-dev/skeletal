@@ -3,11 +3,13 @@ use std::rc::Rc;
 use browser::Answer;
 use browser::stand_in::{finish, serve};
 use judge::{Checker, Verdict};
+use problem::Problem;
 use serde_json::{Value, json};
-use services::{CaseResult, Problem, Services, ask_explorer};
+use services::{CaseResult, Services, ask_explorer};
 use source::Standard;
+use stage::{Act, List, clang, programs, says, take, takes};
 
-use crate::stage::{Act, List, cases, clang, problem, programs, says, take, takes, with_files};
+use crate::setup::{cases, problem, with_checker, with_files};
 
 const SOURCE: &str = "#include \"lib.h\"\nint main() {}\n";
 
@@ -40,7 +42,7 @@ fn gcc_gets_the_code_the_files_it_includes_and_one_input_in_the_version_for_the_
     let asked = answers(&printed("3", 0));
     let own = with_files(problem(SOURCE), &[("lib.h", "#pragma once\n"), ("in1", "mine")]);
     let result = ask(&own, "3");
-    assert_eq!((result.id.as_str(), result.outcome.verdict), ("c0", Verdict::Accepted));
+    assert_eq!(result.outcome.verdict, Verdict::Accepted);
     assert_eq!((result.outcome.time_ms, result.outcome.stdout.as_deref()), (Some(15.0), Some("3\n")));
     ask(&Problem { std: Standard::Cpp20, ..own }, "3");
     let asked = take(&asked);
@@ -57,7 +59,7 @@ fn gcc_gets_the_code_the_files_it_includes_and_one_input_in_the_version_for_the_
 #[test]
 fn a_checker_decides_in_this_browser() {
     let custom = |checker: &str| {
-        let own = Problem { checker: Checker::Custom, ..problem(SOURCE) };
+        let own = with_checker(problem(SOURCE), Checker::Custom);
         if checker.is_empty() { own } else { with_files(own, &[("checker.cpp", checker)]) }
     };
     clang(|request| if request.source() == "broken" { says("checker.cpp:1:1: error: no\n") } else { takes(100.0) });

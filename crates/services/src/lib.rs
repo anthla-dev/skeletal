@@ -10,7 +10,6 @@ mod explorer;
 mod gcc;
 mod judging;
 mod live_check;
-mod problem;
 mod runs;
 mod turns;
 
@@ -21,12 +20,11 @@ use serde::Serialize;
 use compiler::Compiler;
 use runs::Runs;
 
-pub use clangd::Question;
+pub use clangd::{Question, source_uri};
 pub use code_help::{CodeHelp, HelpEvent, Intelligence, Wishes};
 pub use events::{CaseResult, CompileResult, RunEvent, RunSummary};
 pub use explorer::ask_explorer;
 pub use judging::Cancel;
-pub use problem::{Problem, TestCase};
 
 #[derive(Debug, Clone, Default)]
 pub struct Services {

@@ -57,10 +57,12 @@ dependencies = [
 name = "browser"
 version = "0.1.0"
 dependencies = [
+ "common",
  "futures-executor",
  "futures-util",
  "js-sys",
  "pipe",
+ "serde_json",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -80,6 +82,12 @@ name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
+
+[[package]]
+name = "bytecount"
+version = "0.6.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "175812e0be2bccb6abe50bb8d566126198344f707e304f45c648fd8f2cc0365e"
 
 [[package]]
 name = "cc"
@@ -123,25 +131,6 @@ name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
-
-[[package]]
-name = "contract"
-version = "0.1.0"
-dependencies = [
- "common",
- "explorer",
- "judge",
- "locate",
- "pipe",
- "serde",
- "serde_json",
- "services",
- "source",
- "statement",
- "terminal",
- "toolchain",
- "ts-rs",
-]
 
 [[package]]
 name = "core_detect"
@@ -414,6 +403,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "interface"
+version = "0.1.0"
+dependencies = [
+ "browser",
+ "common",
+ "explorer",
+ "judge",
+ "locate",
+ "pipe",
+ "problem",
+ "proptest",
+ "serde",
+ "serde_json",
+ "services",
+ "source",
+ "stage",
+ "statement",
+ "terminal",
+ "view",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -450,7 +461,6 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
- "ts-rs",
 ]
 
 [[package]]
@@ -492,7 +502,6 @@ dependencies = [
  "proptest",
  "rewrite",
  "serde",
- "ts-rs",
 ]
 
 [[package]]
@@ -571,14 +580,8 @@ name = "page"
 version = "0.1.0"
 dependencies = [
  "browser",
- "explorer",
- "js-sys",
- "serde",
- "serde_json",
- "services",
- "source",
- "statement",
- "terminal",
+ "interface",
+ "view",
  "wasm-bindgen",
 ]
 
@@ -594,7 +597,6 @@ version = "0.1.0"
 dependencies = [
  "loom",
  "serde",
- "ts-rs",
 ]
 
 [[package]]
@@ -602,6 +604,36 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
+name = "probe"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "judge",
+ "locate",
+ "pipe",
+ "problem",
+ "serde",
+ "serde_json",
+ "services",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "problem"
+version = "0.1.0"
+dependencies = [
+ "browser",
+ "bytecount",
+ "common",
+ "judge",
+ "proptest",
+ "serde",
+ "serde_json",
+ "source",
+ "statement",
+]
 
 [[package]]
 name = "proc-macro2"
@@ -830,12 +862,13 @@ dependencies = [
  "judge",
  "locate",
  "pipe",
+ "problem",
  "sandbox",
  "serde",
  "serde_json",
  "source",
+ "stage",
  "toolchain",
- "ts-rs",
 ]
 
 [[package]]
@@ -897,7 +930,6 @@ dependencies = [
  "common",
  "proptest",
  "serde",
- "ts-rs",
 ]
 
 [[package]]
@@ -913,6 +945,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
+name = "stage"
+version = "0.1.0"
+dependencies = [
+ "browser",
+ "judge",
+ "locate",
+ "sandbox",
+ "serde",
+ "serde_json",
+ "toolchain",
+]
+
+[[package]]
 name = "statement"
 version = "0.1.0"
 dependencies = [
@@ -921,7 +966,6 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
- "ts-rs",
 ]
 
 [[package]]
@@ -966,15 +1010,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "termcolor"
-version = "1.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "06794f8f6c5c898b3275aebefa6b8a1cb24cd2c6c79397ab15774837a0bc5755"
-dependencies = [
- "winapi-util",
-]
-
-[[package]]
 name = "terminal"
 version = "0.1.0"
 dependencies = [
@@ -985,26 +1020,6 @@ dependencies = [
  "proptest",
  "serde_json",
  "source",
-]
-
-[[package]]
-name = "thiserror"
-version = "2.0.24"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6"
-dependencies = [
- "thiserror-impl",
-]
-
-[[package]]
-name = "thiserror-impl"
-version = "2.0.24"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
 ]
 
 [[package]]
@@ -1085,28 +1100,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ts-rs"
-version = "12.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "756050066659291d47a554a9f558125db17428b073c5ffce1daf5dcb0f7231d8"
-dependencies = [
- "thiserror",
- "ts-rs-macros",
-]
-
-[[package]]
-name = "ts-rs-macros"
-version = "12.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38d90eea51bc7988ef9e674bf80a85ba6804739e535e9cab48e4bb34a8b652aa"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
- "termcolor",
-]
-
-[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1141,6 +1134,14 @@ name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
+
+[[package]]
+name = "view"
+version = "0.1.0"
+dependencies = [
+ "browser",
+ "proptest",
+]
 
 [[package]]
 name = "walrus"
@@ -1373,15 +1374,6 @@ checksum = "9c9d4be7b2cd23cc3846041f92aad9858065ac34a8c384770c82e5f6a5a2f937"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "winapi-util"
-version = "0.1.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
-dependencies = [
- "windows-sys",
 ]
 
 [[package]]

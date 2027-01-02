@@ -5,7 +5,6 @@ use crate::cursor::Cursor;
 use crate::plain;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Sample {
     pub input: String,
     pub expected: String,

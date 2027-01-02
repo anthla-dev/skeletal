@@ -3,7 +3,6 @@ use serde::Serialize;
 use crate::lexer::{Lexer, Token};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum ScopeKind {
     Function,
@@ -12,7 +11,6 @@ pub enum ScopeKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Scope {
     pub kind: ScopeKind,
     pub name: String,

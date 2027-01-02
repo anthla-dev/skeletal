@@ -2,10 +2,12 @@ use browser::stand_in::{Inside, advance, settle};
 use browser::{Memory, Module, sleep};
 use judge::{Checker, End, Trap, TrapKind, Verdict};
 use pipe::{Reader, Recorder, Shared, Side, Writer};
+use problem::Problem;
 use sandbox::Said;
-use services::{CaseResult, Problem, Services};
+use services::{CaseResult, Services};
+use stage::{Act, Asked, List, quick_compiler, runner, say, take};
 
-use crate::stage::{Act, Asked, List, Told, cases, judge, problem, quick_compiler, runner, say, take, with_files};
+use crate::setup::{Told, cases, judge, problem, with_checker, with_files};
 
 const READER_WAITS_AT: u32 = 4 * 4;
 const LISTEN_EVERY_MS: f64 = 1.0;
@@ -62,7 +64,7 @@ fn talks<F: Future<Output = Act> + 'static>(act: impl Fn(Asked, Speaker) -> F + 
 }
 
 fn interactive() -> Problem {
-    with_files(Problem { checker: Checker::Interactive, ..problem("a") }, &[("interactor.cpp", "asks")])
+    with_files(with_checker(problem("a"), Checker::Interactive), &[("interactor.cpp", "asks")])
 }
 
 fn play() -> CaseResult {

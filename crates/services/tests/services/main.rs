@@ -7,5 +7,5 @@ mod gcc;
 mod judging;
 mod live_check;
 mod runs;
-mod stage;
+mod setup;
 mod talks;

@@ -26,9 +26,7 @@ const MOST: usize = 4;
 const HERE: &str = ".";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(concrete(Name = String)))]
 pub struct Place<Name> {
-    #[cfg_attr(feature = "typescript", ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<Name>,
     pub line: u32,

@@ -52,17 +52,17 @@ The first start takes about a minute, because it builds the engine and precompil
 
 The last three need `npx playwright install chromium` once, or `CHROME_PATH` set to a Chrome you already have.
 
-The engine is written in Rust and runs as WebAssembly: it gives the workers their work, runs programs in a sandbox, judges them, and reads code, problems and terminal commands. The interface around it is TypeScript, and `npm test` fails if one of its layers imports from another that it shouldn't:
+Nearly everything is written in Rust and runs as WebAssembly: the page itself, what builds programs and runs them in a sandbox, and what judges them. JavaScript is left where a browser or a library asks for it, and `npm test` fails if one of its folders imports from another that it shouldn't:
 
 | Folder | What goes there |
 | --- | --- |
-| `crates/` | The engine, in Rust, and `crates/site` and `crates/manual`, which build the site and its documentation |
+| `crates/` | The page and the engine, in Rust, and `crates/site` and `crates/manual`, which build the site and its documentation |
 | `cpp/` | The C++ that goes into the visitor's own program |
-| `src/engine/` | What the build makes from `crates/`: the modules, and the script and types for calling them |
-| `src/core/` | Plain logic with no browser APIs, shared by the layers below |
+| `src/engine/` | What the build makes from `crates/`: the modules, and a script for the page's |
+| `src/shared/` | What the page and the workers both need |
 | `src/workers/` | Clang, clangd, and running programs |
-| `src/services/` | State, and the actions that change it |
-| `src/ui/` | React components |
+| `src/page/` | Monaco, xterm.js, and what else only a script can do for the page |
+| `tests/` | Tests of the judge, the compiler and clangd in a real browser |
 
 [How it works](docs/how-it-works.md) explains the design, and why each part is in the language it's in.
 

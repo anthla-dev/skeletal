@@ -3,10 +3,12 @@ use std::rc::Rc;
 use browser::Kind;
 use browser::stand_in::{advance, count, settle, texts_read};
 use common::limits::LIMITS;
-use services::{CodeHelp, HelpEvent, Problem, Services, Wishes};
+use problem::Problem;
+use services::{CodeHelp, HelpEvent, Services, Wishes};
 use source::{Diagnostic, Severity, Standard};
+use stage::{Clang, List, Request, clang, says, take, takes};
 
-use crate::stage::{Clang, List, Request, clang, problem, says, take, takes, with_files};
+use crate::setup::{problem, with_files};
 
 const PAUSE_MS: f64 = LIMITS.check_pause_ms as f64;
 const ONLY_SQUIGGLES: Wishes = Wishes { clangd: false, squiggles: true };

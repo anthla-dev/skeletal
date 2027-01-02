@@ -1,12 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { expect, test as base, type Page } from '@playwright/test';
-import type { Checker } from '../src/core/problem';
 
 interface TestProblem {
   source: string;
   tests: { input: string; expected?: string }[];
   timeLimitMs?: number;
-  checker?: Checker;
+  checker?: string;
   files?: Record<string, string>;
 }
 
@@ -14,7 +13,7 @@ interface Axe {
   run: () => Promise<{ violations: { id: string; help: string; nodes: { target: string[]; failureSummary: string }[] }[] }>;
 }
 
-export const siteHeaders = (): Record<string, string> => JSON.parse(readFileSync('target/site/made.json', 'utf8')).headers;
+export const siteHeaders = (): Record<string, string> => JSON.parse(readFileSync('target/site/headers.json', 'utf8'));
 
 const AXE = readFileSync('node_modules/axe-core/axe.min.js', 'utf8');
 

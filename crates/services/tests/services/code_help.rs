@@ -4,11 +4,13 @@ use std::rc::Rc;
 use browser::Kind;
 use browser::stand_in::{Inside, advance, count, finish, script, settle};
 use common::limits::LIMITS;
+use problem::Problem;
 use serde_json::{Value, json};
-use services::{CodeHelp, HelpEvent, Intelligence, Problem, Question, Services, Wishes};
+use services::{CodeHelp, HelpEvent, Intelligence, Question, Services, Wishes};
 use source::{Diagnostic, Severity, Standard};
+use stage::{List, quick_compiler, take};
 
-use crate::stage::{List, problem, quick_compiler, take, with_files};
+use crate::setup::{problem, with_files};
 
 const BOTH: Wishes = Wishes { clangd: true, squiggles: true };
 const NO_CLANGD: Wishes = Wishes { clangd: false, squiggles: true };
