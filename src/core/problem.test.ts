@@ -8,7 +8,6 @@ import {
   DEFAULT_SETTINGS, freshProblem, isFresh, settingsAreDefault, textOf, withCase, withCaseChanged, withDefaultSettings, withFile,
   withRenamedFile, withText, withoutCase,
 } from './problem';
-import { overallVerdict } from './verdicts';
 
 const START = 'int main() {}\n';
 
@@ -87,16 +86,6 @@ describe('names, sizes and verdicts', () => {
     expect([formatBytes(1024 * 1024), formatBytes(1024 * 1024 * 1.25 + 100)]).toEqual(['1 MB', '1.3 MB']);
     expect([formatTime(undefined), formatTime(0), formatTime(1250)]).toEqual(['', '0 ms', '1250 ms']);
     expect([plural(0, 'case'), plural(1, 'case'), plural(2, 'case')]).toEqual(['0 cases', '1 case', '2 cases']);
-  });
-
-  it('reports the first failure, then stopped, then ran, then accepted', () => {
-    expect(overallVerdict(['AC', 'SKIP', 'WA', 'TLE'])).toBe('WA');
-    expect(overallVerdict(['AC', 'RAN', 'SKIP'])).toBe('SKIP');
-    expect(overallVerdict(['AC', 'RAN'])).toBe('RAN');
-    expect(overallVerdict(['AC'])).toBe('AC');
-    expect(overallVerdict(['AC', 'SLOW', 'AC'])).toBe('SLOW');
-    expect(overallVerdict(['SLOW', 'RAN'])).toBe('RAN');
-    expect(overallVerdict(['SLOW', 'WA'])).toBe('WA');
   });
 });
 

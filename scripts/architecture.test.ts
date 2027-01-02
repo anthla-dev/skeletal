@@ -16,11 +16,11 @@ const MAY_IMPORT: Record<Layer, Layer[]> = {
   workers: ['engine', 'core', 'workers'],
   services: ['engine', 'core', 'services'],
   ui: ['engine', 'core', 'services', 'ui'],
-  root: ['core', 'services', 'ui'],
+  root: ['engine', 'core', 'services', 'ui'],
 };
 
 const WHY: Record<Layer, string> = {
-  engine: 'engine/ only carries values to and from the Rust code in crates/. Put logic into a crate, or into core/ if it works on objects of the page.',
+  engine: 'engine/ is made from the Rust code in crates/. Put logic into a crate, or into core/ if it works on objects of the page.',
   core: 'core/ is plain logic that the page, the workers and the Node tests all run. Pass browser values in as parameters, or move the browser part to services/.',
   workers: 'A worker cannot load page code. Move what both sides need into core/.',
   services: 'services/ runs outside React. Expose a store or a callback for ui/ to use instead.',
@@ -40,8 +40,12 @@ const PACKAGES: Record<Layer, string[]> = {
 const WIDGET_PACKAGES = ['monaco-editor', '@monaco-editor/react', '@xterm/xterm', '@xterm/addon-fit'];
 const EFFECTS = ['useEffect', 'useLayoutEffect', 'useInsertionEffect'];
 const STORAGE = ['localStorage', 'sessionStorage', 'indexedDB'];
-const KEEPS_FILES = ['src/services/early-start.ts', 'src/workers/assets.js', 'src/workers/offline.sw.js', 'src/workers/retired.sw.js'];
+const KEEPS_FILES = ['src/workers/assets.js', 'src/workers/offline.sw.js', 'src/workers/retired.sw.js'];
 const PAGES = ['src/main.tsx', 'src/docs.js', 'src/docs.css'];
+const MADE_FROM_RUST = /^src\/engine\/(contract\.ts|page\.(js|d\.ts|wasm)|(builder|runner|zstd)\.wasm)$/;
+const PAGE_MODULE = 'src/engine/page.js';
+const CALLED_BY_RUST = 'src/services/workers.js';
+const ALWAYS_OFFERED = ['default', 'start'];
 const COMPILES = 'src/workers/builder.test-support.js';
 const WORKER = /\.worker\.js$/;
 const PAGE_GLOBALS = [
@@ -178,7 +182,7 @@ function readSource(path: string): SourceFile {
 
 const files = walkFiles(SRC, (p) => /\.(ts|tsx|js)$/.test(p) && !p.endsWith('.d.ts')).map(readSource);
 const byPath = new Map(files.map((f) => [f.path, f]));
-const product = files.filter((f) => !f.test);
+const product = files.filter((f) => !f.test && f.path !== PAGE_MODULE);
 const where = (f: SourceFile, line: number) => `${f.path}:${line}`;
 const unique = (messages: string[]) => [...new Set(messages)];
 
@@ -198,6 +202,13 @@ describe('architecture', () => {
       .filter(({ target }) => !MAY_IMPORT[f.layer].includes(target))
       .map(({ r, target }) => `${r.from} (${f.layer}) imports ${r.to} (${target}). ${WHY[f.layer]}`));
     expect(violations).toEqual([]);
+  });
+
+  it('keeps in engine/ only what Rust makes, and lets that call only the module that starts workers', () => {
+    const written = walkFiles(join(SRC, 'engine'), () => true).map(rel).filter((p) => !MADE_FROM_RUST.test(p));
+    expect(written, WHY.engine).toEqual([]);
+    const called = new Set(byPath.get(PAGE_MODULE)?.references.map((r) => r.to));
+    expect([...called], 'Give a crate what it needs from the browser through web-sys, or through that module.').toEqual([CALLED_BY_RUST]);
   });
 
   it('uses each package only in the layer that owns it', () => {
@@ -280,8 +291,9 @@ describe('architecture', () => {
       for (const name of r.names) names.add(name);
       used.set(r.to, names);
     }
-    const violations = product.flatMap((f) => f.exports
+    const violations = files.filter((f) => !f.test).flatMap((f) => f.exports
       .filter((name) => !used.get(f.path)?.has(name) && !used.get(f.path)?.has('*'))
+      .filter((name) => f.path !== PAGE_MODULE || !ALWAYS_OFFERED.includes(name))
       .map((name) => `${f.path} exports ${name}, which nothing imports`));
     expect(violations, 'Remove the export, or the code, instead of keeping it for later.').toEqual([]);
   });

@@ -11,6 +11,7 @@ repository = "https://github.com/anthla-dev/skeletal"
 publish = false
 
 [workspace.dependencies]
+browser = { path = "crates/browser" }
 common = { path = "crates/common" }
 door = { path = "crates/door" }
 explorer = { path = "crates/explorer" }
@@ -20,14 +21,21 @@ manual = { path = "crates/manual" }
 pipe = { path = "crates/pipe" }
 rewrite = { path = "crates/rewrite" }
 sandbox = { path = "crates/sandbox" }
+services = { path = "crates/services" }
 source = { path = "crates/source" }
 statement = { path = "crates/statement" }
 system = { path = "crates/system" }
 terminal = { path = "crates/terminal" }
 toolchain = { path = "crates/toolchain" }
+futures-executor = { version = "0.3.34", default-features = false, features = ["std"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+js-sys = "0.3.108"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 ts-rs = "12.0.1"
+wasm-bindgen = "=0.2.131"
+wasm-bindgen-cli-support = "=0.2.131"
+web-sys = "0.3.108"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]
@@ -55,6 +63,15 @@ opt-level = 1
 [profile.dev.package."*"]
 debug = false
 
+[profile.dev.package.walrus]
+opt-level = 0
+
+[profile.dev.package.wasm-bindgen-cli-support]
+opt-level = 0
+
+[profile.dev.package."wasmparser@0.245"]
+opt-level = 0
+
 [profile.release]
 opt-level = "s"
 lto = "fat"
@@ -67,6 +84,9 @@ opt-level = 3
 
 [profile.release.package.judge]
 opt-level = 3
+
+[profile.release.package.page]
+strip = "debuginfo"
 
 [profile.release.package.rewrite]
 opt-level = 3

@@ -1,9 +1,6 @@
-import type { Message } from '../engine/contract';
+import type { Diagnostic } from '../engine/contract';
 
-export interface Diagnostic extends Message {
-  endLine?: number;
-  endColumn?: number;
-}
+export type { Diagnostic };
 
 type Line = Pick<Diagnostic, 'file' | 'line'>;
 

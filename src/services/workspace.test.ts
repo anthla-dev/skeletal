@@ -1,65 +1,42 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { caseTab } from '../core/case-text';
-import type { Code } from '../core/includes';
 import { VIEWS, defaultLayout, isVisible, moveView } from '../core/layout';
+import { LIMITS } from '../core/limits';
 import { defaultTemplate, startPosition } from '../core/prefs';
+import type { Problem } from '../core/problem';
 import type { CompileResult, RunEvent } from '../core/run';
+import type { HelpEvent } from '../engine/contract';
 import { createWorkspace } from './workspace';
 
-
 const fake = vi.hoisted(() => ({
-  runs: [] as { tests: string[]; emit: (event: unknown) => void; cancelled: boolean }[],
+  runs: [] as { tests: string[]; emit: (event: RunEvent) => void; cancelled: boolean }[],
   downloads: [] as { name: string; contents: Blob }[],
-  clangd: [] as {
-    std: string;
-    source: string;
-    calls: string[];
-    version: number;
-    stopped: boolean;
-    on: { failed: (message: string) => void; diagnostics: (version: number, list: unknown[]) => void };
-  }[],
-  live: {
-    calls: [] as string[],
-    report: (_checked: { source: string; std: string; files: object; diagnostics: unknown[] }) => {},
-  },
+  help: { calls: [] as string[], tell: (_event: HelpEvent) => {} },
 }));
 
-vi.mock('./live-check', () => ({
-  createLiveCheck: (report: typeof fake.live.report) => {
-    fake.live.report = report;
-    return {
-      edited: ({ source, std, files }: Code) => fake.live.calls.push(['edited', source, std, ...Object.keys(files)].join(' ')),
-      known: ({ source, std, files }: Code) => fake.live.calls.push(['known', source, std, ...Object.keys(files)].join(' ')),
-      hold: (busy: boolean) => fake.live.calls.push(`hold ${busy}`),
-      enable: (on: boolean) => fake.live.calls.push(`enable ${on}`),
-    };
-  },
-}));
-
-vi.mock('./judge', () => ({
-  startRun: (request: { tests: { id: string }[] }, onEvent: (event: unknown) => void) => {
-    const run = { tests: request.tests.map((t) => t.id), emit: onEvent, cancelled: false };
-    fake.runs.push(run);
-    return { cancel: () => { run.cancelled = true; } };
-  },
-}));
-
-vi.mock('./clangd', () => ({
-  startClangd: ({ std, source }: Code, on: (typeof fake.clangd)[number]['on']) => {
-    const c = { std, source, calls: [] as string[], version: 1, stopped: false, on };
-    fake.clangd.push(c);
-    return {
-      version: () => c.version,
-      change: (code: Code) => { c.version++; c.calls.push(['change', code.source, ...Object.values(code.files)].join(' ')); },
-      standard: (next: string) => c.calls.push(`standard ${next}`),
-      completion: async (line: number, column: number, trigger: string | null) => ({ asked: `completion ${line}:${column} ${trigger}` }),
-      hover: async () => ({ asked: 'hover' }),
-      signatureHelp: async () => ({ asked: 'signatureHelp' }),
-      definition: async () => { throw new Error('gone'); },
-      stop: () => { c.stopped = true; },
-    };
-  },
-}));
+vi.mock('../engine/page.js', () => {
+  const helpWith = (call: string) => {
+    if (fake.help.calls.at(-1) !== call) fake.help.calls.push(call);
+  };
+  const said = ({ source, std, files }: Problem) => [source, std, ...Object.entries(files).flat()].join(' ');
+  return {
+    startRun: (problem: Problem, emit: (event: RunEvent) => void) => {
+      const run = { tests: problem.tests.map((t) => t.id), emit, cancelled: false };
+      fake.runs.push(run);
+      return { cancel: () => { run.cancelled = true; } };
+    },
+    CodeHelp: class {
+      constructor(problem: Problem, tell: (event: HelpEvent) => void) {
+        fake.help.tell = tell;
+        helpWith(`starts with ${said(problem)}`);
+      }
+      follow = (clangd: boolean, squiggles: boolean) => helpWith(`follow ${clangd} ${squiggles}`);
+      edited = (problem: Problem) => helpWith(`edited ${said(problem)}`);
+      hold = (isHeld: boolean) => helpWith(`hold ${isHeld}`);
+      built = (problem: Problem, found: string) => helpWith(`built ${said(problem)} ${found}`);
+    },
+  };
+});
 
 vi.mock('./download', () => ({
   downloadFile: (name: string, contents: Blob) => fake.downloads.push({ name, contents }),
@@ -86,8 +63,7 @@ function withEveryPanel() {
 beforeEach(() => {
   fake.runs = [];
   fake.downloads = [];
-  fake.live.calls = [];
-  fake.clangd = [];
+  fake.help.calls = [];
   vi.stubGlobal('window', { innerWidth: WIDTH });
 });
 
@@ -473,55 +449,47 @@ describe('workspace', () => {
     expect(w.previous.get()?.problem.source).toBe('right');
   });
 
-  it('checks the code as it changes, holds off during a run, and keeps marks only for the current code', () => {
-    const w = withEveryPanel();
+  it('tells code help what changes, and shows what it finds', () => {
+    const w = createWorkspace();
     const error = { line: 2, column: 1, severity: 'error' as const, message: 'expected expression' };
-    expect(fake.live.calls).toEqual(['enable true']);
+    expect(fake.help.calls).toEqual([`starts with ${defaultTemplate(2)} c++23`, 'follow false true']);
+    fake.help.calls = [];
     w.edit({ source: 'int x = ;' });
     w.updateCase(w.problem.get().tests[0]!.id, { input: '1' });
     w.edit({ std: 'c++20' });
-    expect(fake.live.calls.slice(1)).toEqual(['edited int x = ; c++23', 'edited int x = ; c++20']);
-    fake.live.report({ source: 'int x = ;', std: 'c++23', files: {}, diagnostics: [error] });
-    expect(w.diagnostics.get()).toEqual([]);
-    fake.live.report({ source: 'int x = ;', std: 'c++20', files: {}, diagnostics: [error] });
+    w.newFile();
+    w.write('in1', 'int a;');
+    expect(fake.help.calls).toEqual(['edited int x = ; c++23', 'edited int x = ; c++20', 'edited int x = ; c++20 in1 ', 'edited int x = ; c++20 in1 int a;']);
+    fake.help.tell({ diagnostics: [error] });
     expect(w.diagnostics.get()).toEqual([error]);
-
-    fake.live.calls = [];
-    w.runCases('all');
-    fake.runs[0]!.emit({ ...compiled(true), result: { ...(compiled(true) as { result: CompileResult }).result, diagnostics: [] } });
-    fake.runs[0]!.emit(finished);
-    expect(fake.live.calls).toEqual(['hold true', 'known int x = ; c++20', 'hold false']);
-    expect(w.diagnostics.get()).toEqual([]);
-
-    fake.live.calls = [];
-    w.runCases('all');
-    w.edit({ source: 'int y;' });
-    fake.runs[1]!.emit({ ...compiled(false), result: { ...(compiled(false) as { result: CompileResult }).result, diagnostics: [error] } });
-    expect(w.diagnostics.get()).toEqual([]);
-    expect(fake.live.calls).not.toContain('known int x = ; c++20');
-
-    w.updatePrefs({ squiggles: false });
-    expect(fake.live.calls.at(-1)).toBe('enable false');
+    w.updatePrefs({ clangd: true, squiggles: false });
+    expect(fake.help.calls.at(-1)).toBe('follow true false');
+    fake.help.tell({ intelligence: { state: 'failed', message: 'out of memory' } });
+    expect(w.intelligence.get()).toEqual({ state: 'failed', message: 'out of memory' });
     w.newProblem();
     expect(w.diagnostics.get()).toEqual([]);
   });
 
-  it('checks again when a file that main.cpp includes changes, but not for other files', () => {
+  it('lets code help rest during a run, and gives it what the compiler said', () => {
+    const w = withEveryPanel();
+    const result = { ok: false, cached: false, timeMs: 100, output: '', reason: null, diagnostics: [{ line: 2, column: 1, severity: 'error' as const, message: 'no' }] };
+    w.edit({ source: 'int x = ;' });
+    fake.help.calls = [];
+    w.runCases('all');
+    w.edit({ source: 'int y;' });
+    fake.runs[0]!.emit({ type: 'compiled', result });
+    fake.runs[0]!.emit(finished);
+    w.runCases('all');
+    fake.runs[1]!.emit({ type: 'compiled', result: { ...result, reason: 'the compiler worker crashed' } });
+    expect(fake.help.calls).toEqual([
+      'hold true', 'edited int y; c++23', `built int x = ; c++23 ${JSON.stringify(result.diagnostics)}`, 'hold true', 'hold false', 'hold true',
+    ]);
+  });
+
+  it('jumps to a line of a file only while that file is there', () => {
     const w = createWorkspace();
-    const error = { file: 'in1', line: 2, column: 1, severity: 'error' as const, message: 'expected expression' };
-    w.updatePrefs({ clangd: true });
-    w.edit({ source: '#include "in1"' });
-    fake.live.calls = [];
     w.newFile();
-    w.write('in1', 'int a;');
-    w.newFile();
-    w.write('in2', 'not included');
-    expect(fake.live.calls).toEqual(['edited #include "in1" c++23 in1', 'edited #include "in1" c++23 in1']);
-    expect(fake.clangd[0]!.calls).toEqual(['change #include "in1"', 'change #include "in1" ', 'change #include "in1" int a;']);
-    fake.live.report({ source: '#include "in1"', std: 'c++23', files: { in1: 'int b;' }, diagnostics: [error] });
-    expect(w.diagnostics.get()).toEqual([]);
-    fake.live.report({ source: '#include "in1"', std: 'c++23', files: { in1: 'int a;' }, diagnostics: [error] });
-    expect(w.diagnostics.get()).toEqual([error]);
+    w.openFile('main.cpp');
     w.jumpTo(2, 'in1');
     expect([w.tabs.get().active, w.editor.get().reveal]).toEqual(['in1', { line: 2 }]);
     w.deleteFile('in1');
@@ -548,65 +516,15 @@ describe('workspace', () => {
     expect(w.makeFiles(['interactor.cpp'])).toBe(false);
   });
 
-  it('runs clangd when it is turned on, and lets it take over the marks once it is ready', async () => {
-    const w = withEveryPanel();
-    const range = { start: { line: 1, character: 4 }, end: { line: 1, character: 6 } };
-    expect(fake.clangd).toHaveLength(0);
-    expect(await w.language.hover(1, 1)).toBeNull();
-    w.edit({ source: 'int a;' });
-    w.updatePrefs({ clangd: true });
-    expect(fake.clangd).toHaveLength(1);
-    expect(fake.clangd[0]).toMatchObject({ std: 'c++23', source: 'int a;' });
-    expect(w.intelligence.get()).toEqual({ state: 'loading', message: null });
-    expect(await w.language.hover(1, 1)).toBeNull();
-
-    w.edit({ source: 'int b;' });
-    w.edit({ std: 'c++20' });
-    expect(fake.clangd[0]!.calls).toEqual(['change int b;', 'standard c++20']);
-    fake.clangd[0]!.on.diagnostics(1, [{ range, severity: 1, message: 'old' }]);
-    expect(w.intelligence.get().state).toBe('loading');
-    fake.live.calls = [];
-    fake.clangd[0]!.on.diagnostics(2, [{ range, severity: 1, message: 'bad' }]);
-    expect(w.intelligence.get().state).toBe('ready');
-    expect(w.diagnostics.get()).toEqual([{ line: 2, column: 5, endLine: 2, endColumn: 7, severity: 'error', message: 'bad' }]);
-    expect(fake.live.calls).toContain('enable false');
-
-    expect(await w.language.completion(3, 4, '.')).toEqual({ asked: 'completion 3:4 .' });
-    expect(await w.language.signatureHelp(3, 4)).toEqual({ asked: 'signatureHelp' });
-    expect(await w.language.definition(3, 4)).toBeNull();
-
-    w.runCases('all');
-    w.edit({ source: 'int c;' });
-    w.edit({ source: 'int d;' });
-    expect(fake.clangd[0]!.calls.at(-1)).toBe('standard c++20');
-    expect(await w.language.hover(1, 1)).toBeNull();
-    fake.runs[0]!.emit({ ...compiled(false), result: { ...(compiled(false) as { result: CompileResult }).result, diagnostics: [] } });
-    expect(w.diagnostics.get()).toHaveLength(1);
-    fake.runs[0]!.emit(finished);
-    expect(fake.clangd[0]!.calls.at(-1)).toBe('change int d;');
-    expect(await w.language.hover(1, 1)).toEqual({ asked: 'hover' });
-
-    fake.clangd[0]!.on.diagnostics(fake.clangd[0]!.version, []);
-    fake.clangd[0]!.on.failed('out of memory');
-    expect(w.intelligence.get()).toEqual({ state: 'failed', message: 'out of memory' });
-    expect(fake.live.calls.at(-1)).toBe('enable true');
-    expect(fake.clangd).toHaveLength(1);
-
-    w.updatePrefs({ clangd: false });
-    expect(w.intelligence.get().state).toBe('off');
-    w.updatePrefs({ clangd: true });
-    expect(fake.clangd).toHaveLength(2);
-    w.updatePrefs({ clangd: false });
-    expect(fake.clangd[1]!.stopped).toBe(true);
-  });
-
   it('lets the terminal read and write the problem', () => {
     const w = createWorkspace();
     w.terminal.setFile('out1', '5\n');
     w.terminal.openFile('out1');
-    expect([w.terminal.source(), w.terminal.files()]).toEqual([defaultTemplate(2), { out1: '5\n' }]);
+    expect([w.terminal.source(), w.terminal.fileNames(), w.terminal.file('out1'), w.terminal.file('toString')]).toEqual([defaultTemplate(2), ['out1'], '5\n', undefined]);
     expect(w.tabs.get().active).toBe('out1');
-    expect(Object.keys(w.terminal).sort()).toEqual(['compileCommand', 'files', 'openFile', 'setFile', 'source']);
+    expect([w.terminal.allowsName('a b'), w.terminal.isCode('a.cpp'), w.terminal.roomFor('out1')]).toEqual([false, true, LIMITS.fileChars]);
+    w.terminal.removeFile('out1');
+    expect(w.terminal.fileNames()).toEqual([]);
   });
 
   it('gives the terminal the compile command last set in Settings', () => {

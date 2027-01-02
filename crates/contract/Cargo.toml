@@ -8,17 +8,17 @@ publish.workspace = true
 
 [dependencies]
 common.workspace = true
-explorer = { workspace = true, features = ["typescript"] }
+explorer.workspace = true
 judge = { workspace = true, features = ["typescript"] }
 locate = { workspace = true, features = ["typescript"] }
 pipe = { workspace = true, features = ["typescript"] }
-sandbox = { workspace = true, features = ["typescript"] }
 serde.workspace = true
 serde_json.workspace = true
+services = { workspace = true, features = ["typescript"] }
 source = { workspace = true, features = ["typescript"] }
 statement = { workspace = true, features = ["typescript"] }
 terminal.workspace = true
-toolchain = { workspace = true, features = ["typescript"] }
+toolchain.workspace = true
 ts-rs.workspace = true
 
 [lints]

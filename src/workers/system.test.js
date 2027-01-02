@@ -84,19 +84,19 @@ describe('a program', () => {
   const [{ offered }] = MODULES;
 
   it.each(offered.filter((name) => !name.startsWith(SYSTEM_CALL)))('gets the system calls and nothing else, so not %s', async (name) => {
-    const { trap } = await run(programThatImports([[name, ''], ['proc_exit', 'i']]), '');
-    expect(trap).toEqual({ kind: 'ERROR', message: expect.stringContaining(`"${name}": function import requires a callable`) });
+    const { end } = await run(programThatImports([[name, ''], ['proc_exit', 'i']]), '');
+    expect(end).toEqual({ trapped: { kind: 'ERROR', message: expect.stringContaining(`"${name}": function import requires a callable`) } });
   });
 
   it('may make any system call', async () => {
-    expect(await run(programThatImports(Object.entries(SYSTEM_CALLS)), '')).toMatchObject({ exit: EXIT_CODE, trap: null, memoryBytes: 65536 });
+    expect(await run(programThatImports(Object.entries(SYSTEM_CALLS)), '')).toMatchObject({ end: { exited: EXIT_CODE }, memoryBytes: 65536 });
   });
 
   it('that can’t start says why, and that it took no time', async () => {
-    const { trap, wallMs, said } = await run(programThatImports([['path_teleport', 'i'], ['proc_exit', 'i']]), '');
-    expect(trap).toEqual({ kind: 'ERROR', message: expect.stringContaining('path_teleport') });
+    const { end, wallMs, said } = await run(programThatImports([['path_teleport', 'i'], ['proc_exit', 'i']]), '');
+    expect(end).toEqual({ trapped: { kind: 'ERROR', message: expect.stringContaining('path_teleport') } });
     expect(wallMs).toBe(0);
-    expect(said.map(({ type }) => type)).toEqual(['finished', 'result']);
+    expect(said).toEqual(['finished', { report: expect.anything() }]);
   });
 
   it('is refused if it is none', async () => {

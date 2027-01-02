@@ -1,4 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { startEngine } from '../src/engine/start';
+import { initSync } from '../src/engine/page.js';
 
-startEngine(new WebAssembly.Module(readFileSync('src/engine/engine.wasm')));
+initSync({ module: new WebAssembly.Module(readFileSync('src/engine/page.wasm')) });

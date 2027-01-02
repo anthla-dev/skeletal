@@ -2,14 +2,14 @@ use std::iter::{once, zip};
 use std::time::Duration;
 
 use common::text::output;
-use judge::{Checker, Comparison, DiffWindow, TrapKind, compare, window};
+use judge::{Checker, Comparison, DiffWindow, End, TrapKind, compare, window};
 use locate::{Place, Sampler, Sampling, Span, Trace, crash};
 use pipe::{Reader, Recorder, Shared, Side, Writer};
 use rewrite::{Changes, EARLY_PAGES, FUEL, MOST_STACKS, OVERFLOW_FLAG, PAGE_BYTES, SAMPLER, UNMAPPED, copy};
 use serde::{Deserialize, Serialize};
 use system::{Files, Machine, Plumbing, Setup, System};
 
-use crate::ending::{Ending, Full, Thrown, describe};
+use crate::ending::{Full, Thrown, describe};
 
 const MS_IN_A_SECOND: f64 = 1e3;
 
@@ -30,11 +30,10 @@ pub trait Host {
     fn global(&self, name: &str) -> i32;
     fn set_global(&self, name: &str, value: i32);
     fn call_when_out_of_fuel(&self, table: &str);
-    fn tell(&self, said: &Said, enclosed: &[&[u8]]);
+    fn tell(&self, said: &Said<&str>, enclosed: &[&[u8]]);
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Job {
     pub args: Vec<String>,
@@ -65,37 +64,26 @@ struct Expected {
     tolerance: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Printed {
+pub struct Report<Name> {
+    pub end: End,
     pub stdout_bytes: usize,
     pub check: Option<Comparison>,
     pub diff: Option<DiffWindow>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct Report<'a> {
-    #[serde(flatten)]
-    pub ending: Ending,
-    #[serde(flatten)]
-    pub printed: Printed,
     pub wall_ms: f64,
     pub memory_bytes: f64,
-    pub crash: Vec<Place<'a>>,
-    pub hot: Vec<Span<'a>>,
+    pub crash: Vec<Place<Name>>,
+    pub hot: Vec<Span<Name>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum Said<'a> {
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Said<Name> {
     Started,
     Finished,
-    Sampled { hot: Vec<Span<'a>> },
-    Result(Report<'a>),
+    Sampled(Vec<Span<Name>>),
+    Report(Report<Name>),
 }
 
 #[derive(Debug)]
@@ -209,7 +197,7 @@ impl<H: Host, S: Shared> Run<H, S> {
         self.host.set_global(FUEL, sampler.fuel());
         if is_over {
             let linked = self.linked();
-            self.host.tell(&Said::Sampled { hot: self.hot(&linked) }, &[]);
+            self.host.tell(&Said::Sampled(self.hot(&linked)), &[]);
         }
         let now_ms = self.now_ms();
         if let Some(sampler) = &mut self.sampler {
@@ -225,19 +213,19 @@ impl<H: Host, S: Shared> Run<H, S> {
     pub fn report(mut self, thrown: Option<&Thrown>) {
         let has_overflowed = self.host.global(OVERFLOW_FLAG) != 0;
         let full = self.full_at.as_ref().map(|_| Full::EveryStack).or(has_overflowed.then_some(Full::ItsStack));
-        let ending = describe(self.system.close(), full, thrown);
-        let printed = self.compare(&ending);
+        let end = describe(self.system.close(), full, thrown);
         let runs_again = |kind| self.will_go_deeper && kind == TrapKind::BrowserStack;
-        let crashed_at = match &ending.trap {
-            Some(trap) if !runs_again(trap.kind) => {
-                self.full_at.take().or(thrown.map(|thrown| Trace::of(&thrown.stack)))
-            }
+        let crashed_at = match end.trap() {
+            Some(kind) if !runs_again(kind) => self.full_at.take().or(thrown.map(|thrown| Trace::of(&thrown.stack))),
             _ => None,
         };
         let linked = if crashed_at.is_some() || self.sampler.is_some() { self.linked() } else { Vec::new() };
+        let (check, diff) = self.compare(&end).unzip();
         let report = Report {
-            ending,
-            printed,
+            end,
+            stdout_bytes: self.system.stdout_bytes(),
+            check,
+            diff: diff.flatten(),
             wall_ms: self.wall_ms,
             memory_bytes: self.memory_bytes(),
             crash: crashed_at.map_or_else(Vec::new, |at| crash(&linked, self.changes, &at, |name| self.is_ours(name))),
@@ -245,17 +233,15 @@ impl<H: Host, S: Shared> Run<H, S> {
         };
         let stdout = self.system.stdout();
         let stdout = stdout.get(..self.keep_stdout).unwrap_or(stdout);
-        self.host.tell(&Said::Result(report), &[stdout, &self.system.stderr()]);
+        self.host.tell(&Said::Report(report), &[stdout, &self.system.stderr()]);
     }
 
-    fn compare(&self, ending: &Ending) -> Printed {
-        let printed = |check, diff| Printed { stdout_bytes: self.system.stdout_bytes(), check, diff };
-        let finished = ending.trap.is_none() && ending.exit == 0;
-        let Some(expected) = self.expected.as_ref().filter(|_| finished) else { return printed(None, None) };
+    fn compare(&self, end: &End) -> Option<(Comparison, Option<DiffWindow>)> {
+        let expected = self.expected.as_ref().filter(|_| *end == End::Exited(0))?;
         let actual = output(self.system.stdout());
         let check = compare(expected.checker, expected.tolerance, &expected.text, &actual);
         let diff = (!check.ok).then(|| window(&expected.text, &actual, check.expected_line, check.actual_line));
-        printed(Some(check), diff)
+        Some((check, diff))
     }
 
     fn memory_bytes(&self) -> f64 {
@@ -276,7 +262,7 @@ impl<H: Host, S: Shared> Run<H, S> {
         self.sources.iter().any(|source| source == name)
     }
 
-    fn hot<'a>(&self, linked: &'a [u8]) -> Vec<Span<'a>> {
+    fn hot<'a>(&self, linked: &'a [u8]) -> Vec<Span<&'a str>> {
         let find = |sampler: &Sampler| sampler.hot(linked, self.changes, |name| self.is_ours(name));
         self.sampler.as_ref().map_or_else(Vec::new, find)
     }

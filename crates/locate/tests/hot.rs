@@ -61,7 +61,7 @@ fn sampled(program: &Written) -> BTreeMap<Trace, f64> {
     [(at(&[main, call]), 17.0), (at(&[library, call]), 5.0), (at(&[library, call, main]), 3.0)].into()
 }
 
-const fn exactly(line: u32) -> Place<'static> {
+const fn exactly(line: u32) -> Place<&'static str> {
     Place { file: None, line, exact: true }
 }
 

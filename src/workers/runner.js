@@ -12,7 +12,7 @@ const describe = (error) => JSON.stringify({
 
 export function startRunner(module, send) {
   let shared = [];
-  let enclosed = [];
+  let letters = [];
 
   const system = openSystem(module, ({ bytesAt, textAt }) => ({
     sharedSize: (memory) => shared[memory].bytes.length,
@@ -40,10 +40,10 @@ export function startRunner(module, send) {
     callWhenOutOfFuel: (table, length) => system.program[textAt(table, length)]?.set(0, rust.outOfFuel),
 
     putTrace: () => put(String(new Error().stack)),
-    enclose: (bytes, length) => void enclosed.push(bytesAt(bytes, length).slice()),
+    enclose: (bytes, length) => void letters.push(bytesAt(bytes, length).slice()),
     tell: (said, length) => {
-      send({ said: textAt(said, length), enclosed }, enclosed.map(({ buffer }) => buffer));
-      enclosed = [];
+      send({ text: textAt(said, length), letters }, letters.map(({ buffer }) => buffer));
+      letters = [];
     },
   }));
   const { rust, imports, put, reply } = system;
@@ -69,10 +69,10 @@ export function startRunner(module, send) {
     return copy;
   }
 
-  return async function obey({ module: copy, memories, letters }) {
+  return async function obey({ text: job, module: copy, memories, letters: files }) {
     system.program = null;
     shared = memories.map((memory) => ({ bytes: new Uint8Array(memory), words: new Int32Array(memory, 0, memory.byteLength >> 2) }));
-    letters.forEach((letter) => put(letter));
+    [...files, job].forEach((letter) => put(letter));
     rust.open();
     const program = copy ?? await makeCopy();
     let thrown = null;

@@ -1,23 +1,24 @@
 use std::collections::{BTreeSet, VecDeque};
-use std::convert::Infallible;
 use std::fmt::Write;
+use std::pin::pin;
 use std::rc::Rc;
 
+use browser::{Inbox, now_ms};
 use common::files::{FIRST_INPUT, SOURCE, without_dot_slash};
 use common::limits::{LIMITS, MB};
 use common::number::{show_one_decimal, whole};
 use common::text::{bytes, first_units, units};
 use explorer::{Answer, Build, COMMANDS, GCC, Gcc, HOST, OUTPUT_CUT, SourceFile, compiler, on_codeforces, signal};
+use futures_util::future::{Either, select};
 use source::{Standard, included};
 
-use crate::Host;
 use crate::command::{Command, Redirect, Step, When, parse};
 use crate::editor::{Editor, Pressed};
 use crate::keys::Key;
-use crate::mailbox::{Event, Mailbox};
 use crate::output::{FileOutput, Output};
 use crate::plan::{Folder, plan};
 use crate::style::{ERASE, FORGET_LINE, dim, ends_a_line, green, red};
+use crate::{Event, Host};
 
 type Status = i32;
 
@@ -86,36 +87,34 @@ impl<H: Host> Folder for Files<'_, H> {
 
 pub(crate) struct Session<H> {
     host: H,
-    mailbox: Rc<Mailbox>,
+    events: Rc<Inbox<Event>>,
     modifier_key: String,
     later: VecDeque<Event>,
     editor: Editor,
     echo: String,
     programs: Vec<Program>,
     problem: u32,
-    questions: u32,
     last_run_ms: Option<u32>,
     is_at_line_start: bool,
 }
 
 impl<H: Host> Session<H> {
-    pub(crate) fn new(host: H, mailbox: Rc<Mailbox>, modifier_key: String) -> Self {
+    pub(crate) fn new(host: H, events: Rc<Inbox<Event>>, modifier_key: String) -> Self {
         Self {
             host,
-            mailbox,
+            events,
             modifier_key,
             later: VecDeque::new(),
             editor: Editor::default(),
             echo: String::new(),
             programs: Vec::new(),
             problem: 0,
-            questions: 0,
             last_run_ms: None,
             is_at_line_start: true,
         }
     }
 
-    pub(crate) async fn run(mut self) -> Infallible {
+    pub(crate) async fn run(mut self) {
         loop {
             let line = self.command_line().await;
             self.execute(&line).await;
@@ -167,11 +166,13 @@ impl<H: Host> Session<H> {
     }
 
     async fn next(&mut self, before_waiting: impl FnOnce(&mut Self)) -> Event {
-        if let Some(event) = self.later.pop_front().or_else(|| self.mailbox.take()) {
+        if let Some(event) = self.later.pop_front() {
             return event;
         }
-        before_waiting(self);
-        self.mailbox.next().await
+        if self.events.is_empty() {
+            before_waiting(self);
+        }
+        self.events.take().await
     }
 
     fn open_prompt(&mut self) {
@@ -215,7 +216,7 @@ impl<H: Host> Session<H> {
                     self.redraw_prompt();
                 }
                 Event::NewProblem => self.forget_programs(),
-                Event::Stop | Event::Reply(..) => {}
+                Event::Stop => {}
             }
         }
     }
@@ -320,7 +321,7 @@ impl<H: Host> Session<H> {
                     }
                     return Typed::Stopped;
                 }
-                Event::Key(_) | Event::Reply(..) => {}
+                Event::Key(_) => {}
                 Event::Clear => self.clear_screen(),
                 Event::Stop => return Typed::Stopped,
                 Event::NewProblem => {
@@ -599,10 +600,10 @@ impl<H: Host> Session<H> {
             return WORKED;
         }
         self.last_run_ms = None;
-        let started = self.host.now_ms();
+        let started = now_ms();
         let status = Box::pin(self.dispatch(words, input, output)).await;
         if status != INTERRUPTED {
-            let ms = self.last_run_ms.unwrap_or_else(|| whole(self.host.now_ms() - started));
+            let ms = self.last_run_ms.unwrap_or_else(|| whole(now_ms() - started));
             let hundredths = (ms + 5) / 10;
             let took =
                 if ms < 1000 { format!("{ms} ms") } else { format!("{}.{:02} s", hundredths / 100, hundredths % 100) };
@@ -646,27 +647,26 @@ impl<H: Host> Session<H> {
 
     async fn ask(&mut self, doing: &str, build: &Build, body: &str) -> Result<Answer, Status> {
         self.host.write(&dim(&format!("{doing} on {HOST}…")));
-        self.questions += 1;
-        let question = self.questions;
-        self.host.ask(question, &build.compiler, body);
+        let events = Rc::clone(&self.events);
+        let mut answer = pin!(self.host.ask(&build.compiler, body));
         let reply = loop {
-            match self.mailbox.next().await {
-                Event::Reply(answered, reply) if answered == question => break Some(reply),
-                Event::Reply(..) => {}
-                Event::Key(Key::Interrupt) | Event::Stop => break None,
-                Event::NewProblem => {
-                    self.forget_programs();
-                    break None;
-                }
-                Event::Clear => self.clear_screen(),
-                typed @ (Event::Key(_) | Event::CompileCommand | Event::TestCommand) => self.later.push_back(typed),
+            match select(answer.as_mut(), pin!(events.take())).await {
+                Either::Left((reply, _)) => break Some(reply),
+                Either::Right((event, _)) => match event {
+                    Event::Key(Key::Interrupt) | Event::Stop => break None,
+                    Event::NewProblem => {
+                        self.forget_programs();
+                        break None;
+                    }
+                    Event::Clear => self.clear_screen(),
+                    typed => self.later.push_back(typed),
+                },
             }
         };
         self.host.write(FORGET_LINE);
         self.is_at_line_start = true;
         let Some(reply) = reply else {
             self.later.clear();
-            self.host.cancel(question);
             self.fail("^C");
             return Err(INTERRUPTED);
         };

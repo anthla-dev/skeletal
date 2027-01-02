@@ -2,16 +2,13 @@ use common::files::SOURCE;
 use common::number::show;
 use common::text::{is_space, without_colors};
 use explorer::{Answer, CORE_SLOWDOWN, HOST, KILLED, MEMORY_CUT, OUTPUT_CUT, Reply, signal};
-use serde::{Deserialize, Serialize};
 
 use crate::compare::{Checker, compare};
 use crate::diff::window;
-use crate::outcome::{Outcome, Run};
-use crate::verdict::{Judged, Verdict, by_helper};
+use crate::outcome::Outcome;
+use crate::verdict::{Judged, Run, Verdict, by_helper};
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Case {
     pub time_limit_ms: f64,
     pub checker: Checker,
@@ -19,9 +16,7 @@ pub struct Case {
     pub expected: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Opinion {
     Outcome(Box<Outcome>),
     ToCheck(String),
@@ -88,7 +83,7 @@ pub fn judge_answer(case: &Case, reply: &Reply, checker: Option<&Run>) -> Opinio
     let outcome = match (failure(&answer, took, limit), checker) {
         (Some(judged), _) => judged.into(),
         (None, None) if case.checker == Checker::Custom => return Opinion::ToCheck(answer.stdout),
-        (None, Some(checker)) => by_helper("checker", &checker.of_a_helper(case.checker), slowness(took, limit)).into(),
+        (None, Some(checker)) => by_helper(case.checker, checker, slowness(took, limit)).into(),
         (None, None) => compared(case, &answer.stdout, slowness(took, limit)),
     };
     let outcome = Outcome { time_ms: answer.ms.map(f64::from), ..outcome };
@@ -98,8 +93,8 @@ pub fn judge_answer(case: &Case, reply: &Reply, checker: Option<&Run>) -> Opinio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::verdict::Ran;
-    use crate::verdict::tests::ran;
+    use crate::verdict::End;
+    use crate::verdict::tests::clean;
     use serde_json::{Value, json};
 
     fn case(checker: Checker, expected: Option<&str>) -> Case {
@@ -179,7 +174,7 @@ mod tests {
         let asked = judge_answer(&custom, &Reply::Answered(answer("7").to_string()), None);
         assert_eq!(asked, Opinion::ToCheck("7\n".into()));
         assert_eq!(judged(&custom, &with(answer("7"), "code", 1.into()), None).verdict, Verdict::RuntimeError);
-        let checker = |exit| Run { ran: Ran { exit, ..ran() }, stdout: Vec::new(), stderr: b"no".into() };
+        let checker = |exit| Run { end: End::Exited(exit), stderr: b"no".into(), ..clean() };
         let slow = with(answer("7"), "execTime", 1500.into());
         assert_eq!(judged(&custom, &slow, Some(&checker(0))).verdict, Verdict::Slow);
         let wrong = judged(&custom, &answer("7"), Some(&checker(1)));

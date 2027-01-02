@@ -25,6 +25,7 @@ fn generated(seed: &[u8]) -> Option<Vec<u8>> {
         memory_max_size_required: true,
         max_tables: 1,
         max_table_elements: 100,
+        table_max_size_required: true,
         memory64_enabled: false,
         min_funcs: 4,
         min_globals: 1,

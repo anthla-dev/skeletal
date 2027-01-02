@@ -52,7 +52,7 @@ impl Host for Script {
         unsafe { call_when_out_of_fuel(table.as_ptr(), table.len()) }
     }
 
-    fn tell(&self, said: &Said, enclosed: &[&[u8]]) {
+    fn tell(&self, said: &Said<&str>, enclosed: &[&[u8]]) {
         for bytes in enclosed {
             unsafe { enclose(bytes.as_ptr(), bytes.len()) }
         }

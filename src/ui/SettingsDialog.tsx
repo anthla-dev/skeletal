@@ -5,7 +5,7 @@ import { LIMITS } from '../core/limits';
 import { FONT_SIZE, TAB_SIZES, samePrefs } from '../core/prefs';
 import { CHECKERS, isChecker, settingsAreDefault } from '../core/problem';
 import { helperOf } from '../core/templates';
-import { DEFAULT_COMPILE_COMMAND } from '../engine/contract';
+import { DEFAULT_COMPILE_COMMAND, type Intelligence } from '../engine/contract';
 import { DEFAULT_FONT_SIZE, MOD_KEY } from '../services/platform';
 import { DEFAULT_PREFS, type Workspace } from '../services/workspace';
 import { useModal } from './hooks/useModal';
@@ -53,9 +53,9 @@ function NumberField({ id, value, min, max, step, unit, wide, onCommit }: Number
   );
 }
 
-function clangdNote({ state, message }: ReturnType<Workspace['intelligence']['get']>): string {
-  if (state === 'ready') return 'clangd is ready.';
-  if (state === 'failed') return `clangd stopped. Turn it off and on again to restart it. What went wrong: ${message ?? 'unknown error'}`;
+function clangdNote(clangd: Intelligence): string {
+  if (clangd.state === 'ready') return 'clangd is ready.';
+  if (clangd.state === 'failed') return `clangd stopped. Turn it off and on again to restart it. What went wrong: ${clangd.message}`;
   return 'clangd is starting. It downloads 14 MB the first time and then takes about 20 s to read the standard headers. Runs are slower until about 15 s after that.';
 }
 

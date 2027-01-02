@@ -1,10 +1,9 @@
-use std::collections::BTreeMap;
 use std::mem;
 
 use common::files::SOURCE;
 use common::limits::{MB, max_memory_bytes, stack_mb};
 use serde::{Deserialize, Serialize};
-use source::{Facts, Standard, facts, read_log};
+use source::{Code, Facts, facts, read_log};
 use system::{Contents, Files, Setup, Stop};
 
 use crate::driver::{COMPILER, Command, TEMPORARY, answer_in, asking};
@@ -16,16 +15,13 @@ const LONGEST_LOG: usize = 16 * MB as usize;
 const NOTHING_MADE: &str = "the compiler made nothing";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Program {
     pub name: String,
-    pub source: String,
-    pub files: BTreeMap<String, String>,
-    pub std: Standard,
+    #[serde(flatten)]
+    pub code: Code,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Order {
     Check(Program),
@@ -48,7 +44,7 @@ pub struct End {
     pub thrown: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Built {
     pub ok: bool,
     pub log: String,
@@ -113,7 +109,8 @@ impl Build {
         }
     }
 
-    fn program(Program { name, source, files, std }: Program, memory_limit_mb: Option<f64>) -> Self {
+    fn program(Program { name, code }: Program, memory_limit_mb: Option<f64>) -> Self {
+        let Code { std, source, files } = code;
         let main = facts(&source);
         let others: Vec<_> = files.values().map(|text| facts(text)).collect();
         let any = |fact: fn(&Facts) -> bool| fact(&main) || others.iter().any(fact);
@@ -258,6 +255,8 @@ fn with_stand_ins(mut files: Files, question: &[String]) -> Files {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use source::Standard;
+    use std::collections::BTreeMap;
 
     const COMPILE: [&str; 6] = ["clang++", COMPILER, "-main-file-name", SOURCE, "-O2", SOURCE];
     const LINK: [&str; 4] = ["wasm-ld", "main.o", "-o", PROGRAM];
@@ -267,8 +266,16 @@ mod tests {
         words.iter().copied().map(String::from).collect()
     }
 
+    fn code(source: &str) -> Code {
+        Code { std: Standard::Cpp23, source: source.into(), files: BTreeMap::new() }
+    }
+
+    fn main(code: Code) -> Program {
+        Program { name: SOURCE.into(), code }
+    }
+
     fn program(source: &str) -> Program {
-        Program { name: SOURCE.into(), source: source.into(), files: BTreeMap::new(), std: Standard::Cpp23 }
+        main(code(source))
     }
 
     fn build_of(program: Program) -> Build {
@@ -382,7 +389,7 @@ mod tests {
 
         let files = |text: &str| BTreeMap::from([("a.h".to_string(), text.to_string())]);
         let with =
-            |text: &str| tools(Program { files: files(text), std: Standard::Cpp20, ..program("#include \"a.h\"\n") }).0;
+            |text: &str| tools(main(Code { files: files(text), std: Standard::Cpp20, ..code("#include \"a.h\"\n") })).0;
         assert_eq!(with("#include <ext/pb_ds/assoc_container.hpp>\n"), [&plain[..2], &[PB_DS], &plain[2..]].concat());
         assert_eq!(with("#include \"testlib.h\"\n"), [&plain[..2], &[TESTLIB], &plain[2..]].concat());
         let throws = with("void f() { throw 1; }\n");
@@ -392,7 +399,7 @@ mod tests {
 
     #[test]
     fn a_header_is_waited_for_only_if_it_fits_the_start_of_the_program() {
-        let header = |std, source| tools(Program { std, ..program(source) }).1;
+        let header = |std, source| tools(main(Code { std, ..code(source) })).1;
         let throws = "#include <bits/stdc++.h>\nvoid f() { throw 1; }";
         assert_eq!(header(Standard::Cpp20, throws), Some("usr/c++20-exceptions.pch"));
         assert_eq!(header(Standard::Cpp20, "#include <bits/stdc++.h>\n"), Some("usr/c++20.pch"));
@@ -437,7 +444,7 @@ mod tests {
     fn a_file_of_the_problem_comes_before_ours_but_never_in_place_of_the_system() {
         let toolbox = toolbox(&["usr/include/vector"]);
         let files = ["usr", "vector", OWN_TESTLIB].map(|name| (name.into(), "own".into()));
-        let order = Program { files: files.into(), ..program("#include \"testlib.h\"\n") };
+        let order = main(Code { files: files.into(), ..code("#include \"testlib.h\"\n") });
         assert!(!tools(order.clone()).0.contains(&TESTLIB));
         let files = build_of(order).next(&toolbox).unwrap().files.unwrap();
         assert_eq!(files.get("usr/include/vector").unwrap(), b"usr/include/vector");

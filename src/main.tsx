@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { startEarly } from './services/early-start';
+import { startEarly } from './engine/page.js';
 import { loadEngine } from './services/engine';
 import { workOffline } from './services/offline';
 import { deleteOldSaves } from './services/old-saves';
@@ -38,6 +38,6 @@ Promise.all([loadEngine(), editorFont]).then(() => {
       </Recovery>
     </StrictMode>,
   );
-  void startEarly(workspace.problem.get);
+  startEarly(workspace.problem.get);
   void workOffline();
 }).catch((error: unknown) => root.render(<StartFailure error={error} />));

@@ -53,17 +53,16 @@ describe('the lines that take the time', () => {
     ['a function of the library, on the line that calls it', '1 60', { line: 17, to: 17 }],
     ['a memset, which is one instruction', '2 40000', { line: 21, to: 21 }],
   ])('are found for %s', async (_, input, span) => {
-    const { hot, trap } = await sample(input, 0, ENDLESS_MS);
-    expect(trap).toBeNull();
+    const { hot, end } = await sample(input, 0, ENDLESS_MS);
+    expect(end).toEqual({ exited: 0 });
     expect(hot).toEqual([{ ...span, exact: true }]);
   });
 
   it('are sent off when the time is up, and the program goes on as if nothing had happened', async () => {
     const plain = await run(linked, '0 300');
     const sampled = await sample('0 300', 25, 50);
-    expect(sampled.said.map(({ type }) => type)).toEqual(['started', 'sampled', 'finished', 'result']);
-    expect(sampled.said[1].hot).toEqual([{ file: 'mix.h', line: 3, to: 3, exact: true }]);
-    expect([sampled.stdout, sampled.exit]).toEqual([plain.stdout, plain.exit]);
+    expect(sampled.said).toEqual(['started', { sampled: [{ file: 'mix.h', line: 3, to: 3, exact: true }] }, 'finished', { report: expect.anything() }]);
+    expect([sampled.stdout, sampled.end]).toEqual([plain.stdout, plain.end]);
   });
 
   it('are none for a program that ends at once', async () => {

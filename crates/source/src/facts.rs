@@ -1,11 +1,8 @@
 use common::files::without_dot_slash;
-use serde::Serialize;
 
 use crate::lexer::{Lexer, Token};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[expect(clippy::struct_excessive_bools, reason = "each one answers a question of its own")]
 pub struct Facts {
     pub includes: Vec<String>,

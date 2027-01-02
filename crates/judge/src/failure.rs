@@ -2,7 +2,7 @@ use common::limits::{LIMITS, judged_time_ms, program_memory_kb, stack_mb};
 use common::number::{show, show_one_decimal};
 use common::text::{bytes, first_units, is_space, trim};
 
-use crate::verdict::{CANCELLED, Judged, Ran, Rules, Trap, TrapKind, Verdict};
+use crate::verdict::{End, Judged, Rules, Run, Trap, TrapKind, Verdict};
 
 const MOST_OF_THE_MEMORY: f64 = 0.95;
 const SHOWN: usize = 200;
@@ -30,57 +30,53 @@ fn uncaught(stderr: &str) -> Option<Ending<'_>> {
     })
 }
 
-pub(crate) fn failure(ran: &Ran, rules: &Rules) -> Option<Judged> {
+pub(crate) fn failure(run: &Run, rules: &Rules) -> Option<Judged> {
     let fail = |verdict, reason: String| Some(Judged::new(verdict, reason));
     let limit = judged_time_ms(rules.time_limit_ms);
     let basis = || format!("({} ms × {} for WebAssembly)", show(rules.time_limit_ms), LIMITS.time_allowance);
-    let memory_kb = program_memory_kb(ran.memory_bytes, rules.memory_limit_mb);
+    let memory_kb = program_memory_kb(run.memory_bytes, rules.memory_limit_mb);
     let memory_limit_kb = rules.memory_limit_mb * 1024.0;
     let used = || show_one_decimal(memory_kb / 1024.0);
     let most = || show(rules.memory_limit_mb);
-    let kind = ran.trap.as_ref().map(|trap| trap.kind);
-    let crashed = ran.trap.is_some() || ran.exit != 0;
+    let trap = run.end.trap();
+    let took = show(run.wall_ms);
 
-    if let Some(error) = &ran.error {
-        return fail(if error == CANCELLED { Verdict::Skipped } else { Verdict::JudgeError }, error.clone());
+    if let End::Failed(why) = &run.end {
+        return fail(Verdict::JudgeError, why.clone());
     }
-    if ran.timed_out {
-        return fail(
-            Verdict::TimeLimit,
-            format!("stopped after {} ms; the limit is {} ms {}", show(ran.wall_ms), show(limit), basis()),
-        );
+    if run.end == End::TimedOut {
+        let reason = format!("stopped after {took} ms; the limit is {} ms {}", show(limit), basis());
+        return fail(Verdict::TimeLimit, reason);
     }
-    if ran.wall_ms > limit {
-        return fail(
-            Verdict::TimeLimit,
-            format!("wall time {} ms exceeds {} ms {}", show(ran.wall_ms), show(limit), basis()),
-        );
+    if run.wall_ms > limit {
+        return fail(Verdict::TimeLimit, format!("wall time {took} ms exceeds {} ms {}", show(limit), basis()));
     }
-    if kind == Some(TrapKind::OutputLimit) {
+    if trap == Some(TrapKind::OutputLimit) {
         return fail(Verdict::OutputLimit, format!("output exceeded {}", bytes(LIMITS.output_bytes.into())));
     }
     if memory_kb > memory_limit_kb {
         return fail(Verdict::MemoryLimit, format!("memory {} MB exceeds {} MB", used(), most()));
     }
-    if crashed && ran.said.contains("bad_alloc") {
+    let said = run.said();
+    if run.end != End::Exited(0) && said.contains("bad_alloc") {
         return fail(Verdict::MemoryLimit, "bad_alloc (allocation failed at the memory limit)".into());
     }
-    if kind == Some(TrapKind::Abort) && memory_kb >= MOST_OF_THE_MEMORY * memory_limit_kb {
+    if trap == Some(TrapKind::Abort) && memory_kb >= MOST_OF_THE_MEMORY * memory_limit_kb {
         let near =
             format!("aborted at {} MB, within 5% of the {} MB limit (likely an allocation failure)", used(), most());
         return fail(Verdict::MemoryLimit, near);
     }
-    match &ran.trap {
-        Some(trap) => fail(Verdict::RuntimeError, crash(trap, &ran.said, rules)),
-        None if ran.exit != 0 => fail(Verdict::RuntimeError, exit_code(ran)),
-        None => None,
+    match &run.end {
+        End::Trapped(trap) => fail(Verdict::RuntimeError, crash(trap, &said, rules)),
+        &End::Exited(code) if code != 0 => fail(Verdict::RuntimeError, exit_code(code, &said)),
+        _ => None,
     }
 }
 
-fn exit_code(ran: &Ran) -> String {
-    let last = ran.said.lines().rev().map(trim).find(|line| !line.is_empty());
+fn exit_code(code: i32, said: &str) -> String {
+    let last = said.lines().rev().map(trim).find(|line| !line.is_empty());
     let last = last.map_or_else(String::new, |last| format!(": {}", first_units(last, SHOWN)));
-    format!("exit code {}{last}", ran.exit)
+    format!("exit code {code}{last}")
 }
 
 fn crash(trap: &Trap, stderr: &str, rules: &Rules) -> String {

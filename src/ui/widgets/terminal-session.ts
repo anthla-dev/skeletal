@@ -1,7 +1,7 @@
 import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
-import { MONO_FONT } from '../../services/platform';
-import { startShell } from '../../services/shell';
+import { Shell } from '../../engine/page.js';
+import { MOD_KEY, MONO_FONT } from '../../services/platform';
 import type { Workspace } from '../../services/workspace';
 import { cssColor } from './css';
 
@@ -39,7 +39,7 @@ const terminalTheme = () => ({
 let host: HTMLDivElement | null = null;
 let term: Terminal | null = null;
 let fitAddon: FitAddon | null = null;
-let shell: ReturnType<typeof startShell> | null = null;
+let shell: Shell | null = null;
 let starting: Promise<void> | null = null;
 
 export function getHost(): HTMLDivElement {
@@ -104,18 +104,18 @@ export function start(workspace: Workspace): Promise<void> {
     t.open(getHost());
     term = t;
     fit();
-    const s = startShell({
+    const s = new Shell({
       ...workspace.terminal,
       write: (text) => t.write(text),
-      cols: () => t.cols,
+      columns: () => t.cols,
       clearScreen: () => t.write('\x1b[2J\x1b[3J\x1b[H'),
-    });
+    }, MOD_KEY);
     shell = s;
     workspace.generation.subscribe(() => s.newProblem());
     workspace.views.subscribe(() => {
       if (!workspace.views.get().terminal) s.stop();
     });
-    t.onData(s.receive);
+    t.onData((data) => s.receive(data));
   })();
   return starting;
 }

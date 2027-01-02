@@ -1,6 +1,6 @@
 import { PROBLEM_FILE_ENDING } from '../core/problem-file';
 import { IMPORT_HASH, type Statement } from '../engine/contract';
-import { readLink } from '../engine/statement';
+import { readLink } from '../engine/page.js';
 import { pickFile } from '../services/pick-file';
 import type { Workspace } from '../services/workspace';
 

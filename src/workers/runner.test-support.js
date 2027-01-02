@@ -16,8 +16,8 @@ Error.stackTraceLimit = TRACED_CALLS;
 export async function run(linked, input, job = {}, module = null) {
   const told = [];
   const obey = startRunner(runner, (message) => told.push(message));
-  await obey({ module, memories: [linked.slice().buffer], letters: [JSON.stringify({ ...JOB, ...job }), input, ''] });
-  const said = told.filter((message) => 'said' in message).map((message) => JSON.parse(message.said));
-  const [stdout, stderr] = told.at(-1).enclosed.map((bytes) => new TextDecoder().decode(bytes));
-  return { ...said.at(-1), stdout, stderr, said, module: told.find((message) => 'module' in message)?.module ?? module };
+  await obey({ text: JSON.stringify({ ...JOB, ...job }), module, memories: [linked.slice().buffer], letters: [input, ''] });
+  const said = told.filter(({ text }) => text).map(({ text }) => JSON.parse(text));
+  const [stdout, stderr] = told.at(-1).letters.map((bytes) => new TextDecoder().decode(bytes));
+  return { ...said.at(-1).report, stdout, stderr, said, module: told.find((message) => message.module)?.module ?? module };
 }

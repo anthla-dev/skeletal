@@ -26,6 +26,14 @@ export const LIMITS = {
   "maxStackMb": 256
 } as const;
 
+export const WAITS_MS = [
+  500,
+  1000,
+  2000,
+  4000,
+  8000
+] as const;
+
 export const REPOSITORY = "https://github.com/anthla-dev/skeletal";
 
 export const SOURCE = "main.cpp";
@@ -57,59 +65,6 @@ export const CODEFORCES_GCC = {
 } as const;
 
 export const CLANGD_FOLDER = "/work";
-
-export const CLANGD_FLAGS = {
-  "c++20": [
-    "clang++",
-    "--target=wasm32-wasip1",
-    "-std=c++20",
-    "-O2",
-    "-Wall",
-    "-Wextra",
-    "-Wno-vla-cxx-extension",
-    "-DONLINE_JUDGE",
-    "-fwasm-exceptions",
-    "-mllvm",
-    "-wasm-use-legacy-eh=false",
-    "-I/work",
-    "-nostdinc",
-    "-isystem",
-    "/usr/gcc",
-    "-isystem",
-    "/usr/include/c++/v1",
-    "-isystem",
-    "/usr/include/",
-    "-isystem",
-    "/usr/include/wasm32-wasip1",
-    "-c",
-    "/work/main.cpp"
-  ],
-  "c++23": [
-    "clang++",
-    "--target=wasm32-wasip1",
-    "-std=c++23",
-    "-O2",
-    "-Wall",
-    "-Wextra",
-    "-Wno-vla-cxx-extension",
-    "-DONLINE_JUDGE",
-    "-fwasm-exceptions",
-    "-mllvm",
-    "-wasm-use-legacy-eh=false",
-    "-I/work",
-    "-nostdinc",
-    "-isystem",
-    "/usr/gcc",
-    "-isystem",
-    "/usr/include/c++/v1",
-    "-isystem",
-    "/usr/include/",
-    "-isystem",
-    "/usr/include/wasm32-wasip1",
-    "-c",
-    "/work/main.cpp"
-  ]
-} as const;
 
 export const CHECKERS = [
   {
@@ -168,25 +123,13 @@ export const DEFAULT_COMPILE_COMMAND = "g++ -std=c++20 -O2\n-Wall -Wextra -Wshad
 
 export const IMPORT_HASH = "#import=";
 
-export const PIPE_BYTES = 65568;
-
-export const TRANSCRIPT_BYTES = 528396;
-
 export const TURN_BYTES = 1024;
 
 export type Standard = "c++20" | "c++23";
 
-export type Code = { std: Standard, source: string, files: { [key in string]: string }, };
-
-type Program = { name: string, source: string, files: { [key in string]: string }, std: Standard, };
-
-export type Order = { "check": Program } | { "build": { program: Program, memoryLimitMb: number, } } | { "tool": { args: Array<string>, made: string, } } | { "question": Array<string> };
-
 export type Checker = "tokens" | "tokens_ci" | "float" | "lines" | "exact" | "custom" | "interactive";
 
 export type Settings = { timeLimitMs: number, memoryLimitMb: number, checker: Checker, eps: number, };
-
-type Comparison = { ok: boolean, message: string, expectedLine: number | null, actualLine: number | null, };
 
 type DiffRow = { expectedNo: number | null, expected: string | null, actualNo: number | null, actual: string | null, differs: boolean, anchor: boolean, };
 
@@ -194,25 +137,9 @@ export type DiffWindow = { rows: Array<DiffRow>, expectedLines: number, actualLi
 
 export type Verdict = "AC" | "SLOW" | "WA" | "TLE" | "ILE" | "MLE" | "OLE" | "RE" | "CE" | "RAN" | "IE" | "SKIP";
 
-type TrapKind = "OLE" | "STACK_OVERFLOW" | "STACK" | "TOO_DEEP" | "SIGSEGV" | "SIGFPE" | "SIGABRT" | "ERROR";
-
-type Trap = { kind: TrapKind, message: string, };
-
-export type Rules = { timeLimitMs: number, memoryLimitMb: number, checker: Checker, hasExpected: boolean, };
-
-export type Ran = { exit: number, trap: Trap | null, wallMs: number, memoryBytes: number, timedOut: boolean, stuck: boolean, endedAt: number, error: string | null, check: Comparison | null, stdoutBytes: number, };
-
-export type Outcome = { verdict: Verdict, reason: string, checkMessage?: string | null, timeMs?: number, memoryKb?: number, stdout?: string, stdoutBytes?: number, stdoutTruncated?: boolean, stderr?: string, stderrTruncated?: boolean, diff?: DiffWindow | null, };
-
-export type Case = { timeLimitMs: number, checker: Checker, eps: number, expected: string | null, };
-
-export type Opinion = { "outcome": Outcome } | { "toCheck": string };
-
 export type Place = { file?: string, line: number, exact: boolean, };
 
 export type Span = { to: number, file?: string, line: number, exact: boolean, };
-
-type Sampling = { fromMs: number, forMs: number, };
 
 export type Side = "program" | "interactor";
 
@@ -220,23 +147,25 @@ export type Turn = { from: Side, text: string, bytes: number, };
 
 export type Transcript = { turns: Array<Turn>, earlier: number, };
 
-export type Job = { args: Array<string>, fileNames: Array<string>, outputLimit: number, keepStdout: number, hasExpected: boolean, checker: Checker, eps: number, side: Side | null, sources: Array<string>, isDeep: boolean, willGoDeeper: boolean, sampling: Sampling | null, };
-
-type Report = { wallMs: number, memoryBytes: number, crash: Array<Place>, hot: Array<Span>, exit: number, trap: Trap | null, stdoutBytes: number, check: Comparison | null, diff: DiffWindow | null, };
-
-export type Said = { "type": "started" } | { "type": "finished" } | { "type": "sampled", hot: Array<Span>, } | { "type": "result" } & Report;
-
-export type Facts = { includes: Array<string>, usesExceptions: boolean, usesTestlib: boolean, usesPbDs: boolean, startsWithStandardHeaders: boolean, };
-
 type ScopeKind = "function" | "type" | "namespace";
 
 export type Scope = { kind: ScopeKind, name: string, };
 
 type Severity = "error" | "warning";
 
-export type Message = { file?: string, line: number, column: number, severity: Severity, message: string, };
+export type Diagnostic = { file?: string, line: number, column: number, endLine?: number, endColumn?: number, severity: Severity, message: string, };
 
-export type Log = { messages: Array<Message>, firstError: string | null, memoryNeeded: number | null, blamesPrecompiledHeaders: boolean, };
+export type CompileResult = { ok: boolean, cached: boolean, timeMs: number, output: string, reason: string | null, diagnostics: Array<Diagnostic>, };
+
+export type CaseResult = { id: string, transcript?: Transcript | null, crash?: Array<Place>, hot?: Array<Span>, verdict: Verdict, reason: string, checkMessage?: string | null, timeMs?: number, memoryKb?: number, stdout?: string, stdoutBytes?: number, stdoutTruncated?: boolean, stderr?: string, stderrTruncated?: boolean, diff?: DiffWindow | null, };
+
+export type RunSummary = { verdict: Verdict, passed: number, total: number, maxTimeMs: number, maxMemoryKb: number, firstFailed: string | null, };
+
+export type RunEvent = { "type": "compiled", result: CompileResult, } | { "type": "caseStarted", id: string, } | { "type": "caseFinished", result: CaseResult, } | { "type": "sampling" } | { "type": "sampled", id: string, hot: Array<Span>, } | { "type": "finished", summary: RunSummary, } | { "type": "failed", message: string, };
+
+export type Intelligence = { "state": "off" } | { "state": "loading" } | { "state": "ready" } | { "state": "failed", "message": string };
+
+export type HelpEvent = { "diagnostics": Array<Diagnostic> } | { "intelligence": Intelligence };
 
 type Sample = { input: string, expected: string, };
 

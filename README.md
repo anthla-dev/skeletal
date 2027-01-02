@@ -52,16 +52,16 @@ The first start takes about a minute, because it builds the engine and precompil
 
 The last three need `npx playwright install chromium` once, or `CHROME_PATH` set to a Chrome you already have.
 
-The engine is written in Rust and runs as WebAssembly: it judges, runs programs in a sandbox, and reads code, problems and terminal commands. The page around it is TypeScript in five layers, and `npm test` fails if one imports from a layer it shouldn't:
+The engine is written in Rust and runs as WebAssembly: it gives the workers their work, runs programs in a sandbox, judges them, and reads code, problems and terminal commands. The interface around it is TypeScript, and `npm test` fails if one of its layers imports from another that it shouldn't:
 
 | Folder | What goes there |
 | --- | --- |
 | `crates/` | The engine, in Rust, and `crates/site` and `crates/manual`, which build the site and its documentation |
 | `cpp/` | The C++ that goes into the visitor's own program |
-| `src/engine/` | The typed door between the engine and the page |
+| `src/engine/` | What the build makes from `crates/`: the modules, and the script and types for calling them |
 | `src/core/` | Plain logic with no browser APIs, shared by the layers below |
 | `src/workers/` | Clang, clangd, and running programs |
-| `src/services/` | State, the compile queue and the runs |
+| `src/services/` | State, and the actions that change it |
 | `src/ui/` | React components |
 
 [How it works](docs/how-it-works.md) explains the design, and why each part is in the language it's in.

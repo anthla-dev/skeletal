@@ -152,16 +152,19 @@ int main() { std::ios::sync_with_stdio(false); std::cin.tie(nullptr); int n; std
     const source = `#include <bits/stdc++.h>
 int main() { std::ios::sync_with_stdio(false); std::cin.tie(nullptr); int n; std::cin >> n; long long s = 0;
   for (int i = 0; i < n; i++) { int x; std::cin >> x; s += x; std::cout << x << '\\n'; } std::cout << s << '\\n'; }`;
-    const count = 100_000;
+    const count = 1_000_000;
     const input = `${count}\n${Array.from({ length: count }, (_, i) => (i * 7919) % 2_000_003 - 1_000_000).join(' ')}\n`;
     const programs = [buildProgram(source), buildPlain(source)];
-    const best = async (program) => {
-      const runs = [];
-      for (let round = 0; round < 3; round++) runs.push(await run(program, input));
-      return { stdout: runs[0].stdout, ms: Math.min(...runs.map(({ wallMs }) => wallMs)) };
-    };
-    const [fast, plain] = [await best(programs[0]), await best(programs[1])];
-    expect(fast.stdout).toBe(plain.stdout);
-    expect(plain.ms / fast.ms).toBeGreaterThan(5);
+    const printed = [];
+    const best = [Infinity, Infinity];
+    for (let round = 0; round < 3; round++) {
+      for (const [which, program] of programs.entries()) {
+        const { stdout, wallMs } = await run(program, input);
+        printed[which] = stdout;
+        best[which] = Math.min(best[which], wallMs);
+      }
+    }
+    expect(printed[0]).toBe(printed[1]);
+    expect(best[1] / best[0]).toBeGreaterThan(5);
   });
 });

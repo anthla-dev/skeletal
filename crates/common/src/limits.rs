@@ -61,6 +61,8 @@ pub const LIMITS: Limits = Limits {
     max_stack_mb: 256,
 };
 
+pub const WAITS_MS: [u32; 5] = [500, 1000, 2000, 4000, 8000];
+
 const _: () = {
     assert!(LIMITS.min_time_ms < LIMITS.max_time_ms);
     assert!(LIMITS.min_memory_mb < LIMITS.max_memory_mb);

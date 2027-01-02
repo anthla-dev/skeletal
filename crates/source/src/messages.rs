@@ -1,12 +1,12 @@
 use common::files::SOURCE;
 use common::text::{first_units, trim};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 const MOST: usize = 200;
 const LONGEST: usize = 500;
 const FIRST_COLUMN: u32 = 1;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
@@ -14,23 +14,25 @@ pub enum Severity {
     Warning,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct Message<'a> {
-    #[cfg_attr(feature = "typescript", ts(optional))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub file: Option<&'a str>,
+    pub file: Option<String>,
     pub line: u32,
     pub column: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_line: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_column: Option<u32>,
     pub severity: Severity,
-    pub message: &'a str,
+    pub message: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Log<'a> {
-    pub messages: Vec<Message<'a>>,
+    pub messages: Vec<Diagnostic>,
     pub first_error: Option<&'a str>,
     pub memory_needed: Option<u32>,
     pub blames_precompiled_headers: bool,
@@ -42,7 +44,7 @@ fn number(text: &str) -> Option<(u32, &str)> {
     is_number.then(|| Some((digits.parse().ok()?, rest))).flatten()
 }
 
-fn message(line: &str, is_ours: impl Fn(&str) -> bool) -> Option<Message<'_>> {
+fn message(line: &str, is_ours: impl Fn(&str) -> bool) -> Option<Diagnostic> {
     let (path, rest) = trim(line).split_once(':')?;
     let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
     let file = Some(name).filter(|name| *name != SOURCE);
@@ -57,7 +59,8 @@ fn message(line: &str, is_ours: impl Fn(&str) -> bool) -> Option<Message<'_>> {
         "warning" => Severity::Warning,
         _ => return None,
     };
-    Some(Message { file, line, column, severity, message: first_units(trim(text), LONGEST) })
+    let message = first_units(trim(text), LONGEST).into();
+    Some(Diagnostic { file: file.map(String::from), line, column, end_line: None, end_column: None, severity, message })
 }
 
 fn memory_needed(log: &str) -> Option<u32> {
@@ -95,7 +98,7 @@ mod tests {
         ]
         .join("\n");
         let found = read_log(&log, |file| file == "lib.h").messages;
-        let places: Vec<_> = found.iter().map(|m| (m.file, m.line, m.column, m.severity)).collect();
+        let places: Vec<_> = found.iter().map(|m| (m.file.as_deref(), m.line, m.column, m.severity)).collect();
         assert_eq!(
             places,
             [

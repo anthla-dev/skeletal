@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::panic, clippy::unwrap_used)]
 
 #[path = "../../system/tests/support/mod.rs"]
 mod support;
@@ -7,19 +7,20 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use judge::Checker;
+use judge::{Checker, End, Trap, TrapKind};
 use locate::{Sampling, Trace};
 use pipe::{PIPE_BYTES, Reader, Side, TRANSCRIPT_BYTES, read_transcript};
 use rewrite::{FUEL, MOST_STACKS, OVERFLOW_FLAG, PAGE_BYTES, SAMPLER, UNMAPPED};
-use sandbox::{Host, Job, Letters, Run, Said, Thrown};
-use serde_json::{Value, json};
+use sandbox::{Host, Job, Letters, Report, Run, Said, Thrown};
 use support::{DATA, Fake, Memory, print};
 use system::{Errno, Halt};
+
+type Heard = (Said<String>, Vec<Vec<u8>>);
 
 #[derive(Default)]
 struct Told {
     globals: BTreeMap<String, i32>,
-    said: Vec<(Value, Vec<Vec<u8>>)>,
+    said: Vec<Heard>,
 }
 
 #[derive(Clone)]
@@ -33,8 +34,8 @@ impl Place {
         Self { fake: Fake::new(), told: Rc::default() }
     }
 
-    fn said(&self) -> Vec<(Value, Vec<Vec<u8>>)> {
-        std::mem::take(&mut self.told.borrow_mut().said)
+    fn said(&self) -> Vec<Heard> {
+        self.told.borrow().said.clone()
     }
 }
 
@@ -65,9 +66,10 @@ impl Host for Place {
         self.set_global(table, 1);
     }
 
-    fn tell(&self, said: &Said, enclosed: &[&[u8]]) {
+    fn tell(&self, said: &Said<&str>, enclosed: &[&[u8]]) {
         let enclosed = enclosed.iter().map(|bytes| bytes.to_vec()).collect();
-        self.told.borrow_mut().said.push((serde_json::to_value(said).unwrap(), enclosed));
+        let heard = serde_json::from_str(&serde_json::to_string(said).unwrap()).unwrap();
+        self.told.borrow_mut().said.push((heard, enclosed));
     }
 }
 
@@ -106,8 +108,11 @@ fn thrown(message: &str) -> Thrown {
     Thrown { message: message.into(), stack, exception: false }
 }
 
-fn result(place: &Place) -> Value {
-    place.said().pop().unwrap().0
+fn report(place: &Place) -> Report<String> {
+    match place.said().pop().unwrap().0 {
+        Said::Report(report) => report,
+        said => panic!("{said:?} is no report"),
+    }
 }
 
 #[test]
@@ -124,13 +129,12 @@ fn a_run_says_that_it_starts_that_it_has_finished_and_then_what_came_of_it() {
     run.report(None);
 
     let said = place.said();
-    let types: Vec<_> = said.iter().map(|(said, _)| said["type"].as_str().unwrap()).collect();
-    assert_eq!(types, ["started", "finished", "result"]);
-    let (result, enclosed) = &said[2];
-    assert_eq!((&result["exit"], &result["trap"], &result["wallMs"]), (&json!(0), &json!(null), &json!(8.0)));
-    assert_eq!((&result["check"]["ok"], &result["stdoutBytes"]), (&json!(false), &json!(2)));
-    assert_eq!((&result["crash"], &result["hot"]), (&json!([]), &json!([])));
-    assert_eq!(enclosed, &[b"6\n", b"hm"]);
+    assert_eq!((said.len(), &said[0].0, &said[1].0), (3, &Said::Started, &Said::Finished));
+    assert_eq!(said[2].1, [b"6\n", b"hm"]);
+    let report = report(&place);
+    assert_eq!((report.end, report.wall_ms), (End::Exited(0), 8.0));
+    assert_eq!((report.check.unwrap().ok, report.stdout_bytes), (false, 2));
+    assert_eq!((report.crash, report.hot), (Vec::new(), Vec::new()));
     assert_eq!(linked.reads(), 0);
 }
 
@@ -145,9 +149,10 @@ fn output_is_compared_only_after_a_clean_end() {
         end(&mut run);
         run.end();
         run.report(None);
-        let (result, enclosed) = place.said().pop().unwrap();
-        assert_eq!((&result["stdoutBytes"], &enclosed[0]), (&json!(printed.len()), &printed.as_bytes()[..1].to_vec()));
-        (result["check"]["ok"].as_bool(), result["diff"].is_object())
+        let enclosed = place.said().pop().unwrap().1;
+        let report = report(&place);
+        assert_eq!((report.stdout_bytes, &enclosed[0]), (printed.len(), &printed.as_bytes()[..1].to_vec()));
+        (report.check.map(|check| check.ok), report.diff.is_some())
     };
     assert_eq!(run("1\n2\n", &|_| {}), (Some(true), false));
     assert_eq!(run("1 3\n", &|_| {}), (Some(false), true));
@@ -163,11 +168,9 @@ fn a_program_that_never_began_took_no_time_and_says_why() {
     fake.wait_us(30_000);
     stillborn.end();
     stillborn.report(Some(&thrown("could not allocate memory")));
-    let said = place.said();
-    let types: Vec<_> = said.iter().map(|(said, _)| said["type"].as_str().unwrap()).collect();
-    assert_eq!(types, ["finished", "result"]);
-    let trap = json!({ "kind": "ERROR", "message": "could not allocate memory" });
-    assert_eq!((&said[1].0["wallMs"], &said[1].0["trap"]), (&json!(0.0), &trap));
+    assert_eq!((place.said().len(), &place.said()[0].0), (2, &Said::Finished));
+    let trap = Trap { kind: TrapKind::Other, message: "could not allocate memory".into() };
+    assert_eq!((report(&place).wall_ms, report(&place).end), (0.0, End::Trapped(trap)));
 }
 
 #[test]
@@ -183,7 +186,7 @@ fn an_address_on_the_page_that_is_not_there_is_refused_and_every_other_is_moved(
     assert_eq!(fake.get(DATA, 4), [7; 4]);
     run.end();
     run.report(None);
-    assert_eq!(result(&place)["memoryBytes"], json!(place.memory_bytes() + f64::from(PAGE_BYTES)));
+    assert_eq!(report(&place).memory_bytes, place.memory_bytes() + f64::from(PAGE_BYTES));
 }
 
 #[test]
@@ -196,7 +199,7 @@ fn only_a_deep_copy_grows_before_the_program_does_and_nobody_is_told_that_this_i
         run.begin();
         run.end();
         run.report(None);
-        result(&place)["memoryBytes"].as_f64().unwrap() - before
+        report(&place).memory_bytes - before
     };
     assert_eq!([uses(false), uses(true)], [0.0, 0.0]);
 }
@@ -212,7 +215,7 @@ fn a_program_can_open_only_so_many_stacks_and_then_it_ends() {
     run.stop_too_deep(Trace::default());
     run.end();
     run.report(Some(&thrown("unreachable")));
-    assert_eq!(result(&place)["trap"]["kind"], "TOO_DEEP");
+    assert_eq!(report(&place).end.trap(), Some(TrapKind::TooDeep));
 }
 
 #[test]
@@ -223,14 +226,13 @@ fn the_program_is_read_again_only_if_somebody_will_be_told_where_it_stopped() {
         place.set_global(OVERFLOW_FLAG, overflowed);
         run.end();
         run.report(message.map(thrown).as_ref());
-        (result(&place)["trap"]["kind"].as_str().map(str::to_string), linked.reads())
+        (report(&place).end.trap(), linked.reads())
     };
-    let kind = |kind: &str| Some(kind.to_string());
     assert_eq!(ends(true, 0, None), (None, 0));
-    assert_eq!(ends(true, 0, Some("divide by zero")), (kind("SIGFPE"), 1));
-    assert_eq!(ends(true, 1, Some("unreachable")), (kind("STACK_OVERFLOW"), 1));
-    assert_eq!(ends(true, 0, Some("Maximum call stack size exceeded")), (kind("STACK"), 0));
-    assert_eq!(ends(false, 0, Some("Maximum call stack size exceeded")), (kind("STACK"), 1));
+    assert_eq!(ends(true, 0, Some("divide by zero")), (Some(TrapKind::Arithmetic), 1));
+    assert_eq!(ends(true, 1, Some("unreachable")), (Some(TrapKind::StackOverflow), 1));
+    assert_eq!(ends(true, 0, Some("Maximum call stack size exceeded")), (Some(TrapKind::BrowserStack), 0));
+    assert_eq!(ends(false, 0, Some("Maximum call stack size exceeded")), (Some(TrapKind::BrowserStack), 1));
 }
 
 #[test]
@@ -245,7 +247,7 @@ fn an_interactive_run_leaves_its_pipes_only_after_it_said_that_it_has_finished()
     let mut other_end = Reader::new(memories[2].clone());
     let mut heard = [0; 8];
     assert_eq!((other_end.read(&mut heard), &heard[..2]), (2, b"7\n".as_slice()));
-    assert_eq!(place.said().pop().unwrap().0["type"], "finished");
+    assert_eq!(place.said().pop().unwrap().0, Said::Finished);
     run.report(None);
     assert_eq!(other_end.read(&mut heard), 0);
     assert_eq!(read_transcript(&memories[3]).turns[0].text, "7\n");
@@ -265,6 +267,6 @@ fn a_sampled_run_is_looked_at_until_its_time_is_up() {
     };
     assert_eq!([900, 200, 200, 900].map(&mut looks), [(false, false), (false, false), (true, false), (true, true)]);
     let said: Vec<_> = place.said().into_iter().map(|(said, _)| said).collect();
-    assert_eq!(said, [json!({ "type": "started" }), json!({ "type": "sampled", "hot": [] })]);
+    assert_eq!(said, [Said::Started, Said::Sampled(Vec::new())]);
     assert_eq!(linked.reads(), 1);
 }

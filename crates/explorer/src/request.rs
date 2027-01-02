@@ -1,10 +1,9 @@
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 
 use common::files::SOURCE;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
-use source::Standard;
+use source::Code;
 
 use crate::on_codeforces;
 
@@ -23,23 +22,11 @@ pub struct Build {
     pub files: Vec<SourceFile>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct Code {
-    pub std: Standard,
-    pub source: String,
-    pub files: BTreeMap<String, String>,
-}
-
-impl Code {
-    pub fn judge_request(self, stdin: &str) -> String {
-        let Self { std, source, files } = self;
-        let args = [format!("-std={}", std.name()), "-O2".into(), "-DONLINE_JUDGE".into()];
-        let files = files.into_iter().map(|(filename, contents)| SourceFile { filename, contents }).collect();
-        let build =
-            Build { compiler: on_codeforces(std).id.into(), name: SOURCE.into(), source, args: args.into(), files };
-        build.run_request(stdin)
-    }
+pub fn judge_request(Code { std, source, files }: Code, stdin: &str) -> String {
+    let args = [format!("-std={}", std.name()), "-O2".into(), "-DONLINE_JUDGE".into()];
+    let files = files.into_iter().map(|(filename, contents)| SourceFile { filename, contents }).collect();
+    let build = Build { compiler: on_codeforces(std).id.into(), name: SOURCE.into(), source, args: args.into(), files };
+    build.run_request(stdin)
 }
 
 pub fn quoted(argument: &str) -> Cow<'_, str> {
@@ -88,6 +75,8 @@ impl Build {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use source::Standard;
+    use std::collections::BTreeMap;
 
     fn build() -> Build {
         Build {
@@ -121,7 +110,7 @@ mod tests {
     fn a_problem_s_code_is_built_as_codeforces_builds_it() {
         let files = BTreeMap::from([("lib.h".into(), "int x;\n".into())]);
         let code = Code { std: Standard::Cpp20, source: "int main() {}\n".into(), files };
-        let request: Value = serde_json::from_str(&code.judge_request("5\n")).unwrap();
+        let request: Value = serde_json::from_str(&judge_request(code, "5\n")).unwrap();
         assert_eq!(request["options"]["userArguments"], "-std=c++20 -O2 -DONLINE_JUDGE");
         assert_eq!(request["options"]["executeParameters"]["stdin"], "5\n");
         assert_eq!(request["files"], json!([{ "filename": "lib.h", "contents": "int x;\n" }]));

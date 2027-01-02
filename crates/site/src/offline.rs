@@ -32,7 +32,7 @@ pub(crate) fn finish(dist: &Path, offline: Offline) -> Result<()> {
 
 fn with_preload(page: &str, assets: &[String]) -> Result<String> {
     let engine =
-        assets.iter().find(|name| name.starts_with("engine-")).ok_or("the engine is missing from the build")?;
+        assets.iter().find(|name| name.starts_with("page-")).ok_or("the page’s module is missing from the build")?;
     let link =
         format!(r#"<link rel="preload" as="fetch" type="application/wasm" href="/assets/{engine}" crossorigin>"#);
     if page.contains(&link) {
@@ -75,14 +75,14 @@ mod tests {
 
     const PAGE: &str = "<html>\n  <head>\n    <title>A</title>\n  </head>\n</html>\n";
     const PRELOAD: &str =
-        r#"<link rel="preload" as="fetch" type="application/wasm" href="/assets/engine-1.wasm" crossorigin>"#;
+        r#"<link rel="preload" as="fetch" type="application/wasm" href="/assets/page-1.wasm" crossorigin>"#;
 
     fn built() -> WorkFolder {
         let dist = WorkFolder::new().unwrap();
         for page in PAGES {
             files::write(&dist.join(page), PAGE.as_bytes()).unwrap();
         }
-        let others = ["assets/index-1.js", "assets/engine-1.wasm", "clang/22/LICENSE.txt"];
+        let others = ["assets/index-1.js", "assets/page-1.wasm", "clang/22/LICENSE.txt"];
         for file in others.into_iter().chain(["clang/22/llvm.wasm.bin", "clangd/23/clangd.mjs", HEADERS]) {
             files::write(&dist.join(file), b"").unwrap();
         }
@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn the_service_worker_knows_each_file_that_the_site_and_the_compiler_load() {
         let site = site(&built());
-        assert_eq!(site["files"], json!(["/assets/engine-1.wasm", "/assets/index-1.js", "/clangd/23/clangd.mjs"]));
+        assert_eq!(site["files"], json!(["/assets/index-1.js", "/assets/page-1.wasm", "/clangd/23/clangd.mjs"]));
         assert_eq!(site["tools"], json!(["/clang/22/llvm.wasm"]));
         assert_eq!(site["toolsCache"], TOOLS_CACHE);
     }
@@ -119,12 +119,12 @@ mod tests {
     }
 
     #[test]
-    fn the_page_asks_for_the_engine_at_once_and_only_one_time() {
-        let page = with_preload(PAGE, &["engine-1.wasm".into()]).unwrap();
+    fn the_page_asks_for_its_module_at_once_and_only_one_time() {
+        let page = with_preload(PAGE, &["page-1.wasm".into()]).unwrap();
         assert_eq!(page, PAGE.replace("  </head>", &format!("    {PRELOAD}\n  </head>")));
-        assert_eq!(with_preload(&page, &["engine-1.wasm".into()]).unwrap(), page);
+        assert_eq!(with_preload(&page, &["page-1.wasm".into()]).unwrap(), page);
         assert!(with_preload(PAGE, &["index-1.js".into()]).is_err());
-        assert!(with_preload("", &["engine-1.wasm".into()]).is_err());
+        assert!(with_preload("", &["page-1.wasm".into()]).is_err());
     }
 
     #[test]

@@ -11,12 +11,12 @@ engine ← core ← services ← ui
 
 | Folder | What goes there | What it may import |
 | --- | --- | --- |
-| `crates/` | The engine, in Rust: what reads text from outside, builds, changes or runs a program, or decides a verdict. And `crates/site` and `crates/manual`, which build the site and its documentation | Other crates and `cpp/` |
+| `crates/` | The engine, in Rust: what reads text from outside, builds, changes or runs a program, decides a verdict, or waits for a worker or a server. And `crates/site` and `crates/manual`, which build the site and its documentation | Other crates and `cpp/` |
 | `cpp/` | The C++ that becomes a part of the visitor's own program. And the examples of a checker and an interactor | |
-| `src/engine/` | The typed door to it, which only carries values to and from the Rust code | Only `engine/` |
+| `src/engine/` | What is made from `crates/`: the modules, their types, and the script between the page and its module | Only `services/workers.js` |
 | `src/core/` | Plain logic on the page's own objects: the problem, the layout, the tabs. It uses no browser API, so the page, the workers and Node all run it. | `engine/` |
 | `src/workers/` | Clang, clangd, and running programs | `engine/` and `core/` |
-| `src/services/` | What the page does outside React: stores, the compile queue, the judge, the requests to Compiler Explorer. Only this layer starts workers. | `engine/` and `core/` |
+| `src/services/` | What the page keeps outside React: stores, and the actions on them. Only this layer starts workers. | `engine/` and `core/` |
 | `src/ui/` | React components. Effects live in `ui/hooks/`, and Monaco and xterm in `ui/widgets/`. | `engine/`, `core/`, `services/` and those libraries |
 
 State lives in small stores (`services/store.ts`). `services/workspace.ts` creates them and holds the actions that change them. Components read a store with `useStore` and keep only view state, such as which dialog is open.
@@ -27,9 +27,9 @@ State lives in small stores (`services/store.ts`). `services/workspace.ts` creat
 
 `cargo site engine` builds three WebAssembly modules from `crates/`:
 
-- **The engine** is what the page asks: it reads code, problems and commands, and decides the verdicts. It is 387 KB, or 130 KB to download. The page can't open without it, so `index.html` preloads it.
-- **The runner** is what a worker needs to run a program. It is 351 KB, or 117 KB to download, and comes with the first build.
-- **The builder** is what a worker needs to run Clang. It is 191 KB, or 65 KB to download, and comes before the files of the compiler.
+- **The page's module** is what the page asks. It reads code, problems and commands, gives the workers their work, and decides the verdicts. It is 552 KB, or 185 KB to download. The page can't open without it, so `index.html` preloads it.
+- **The runner** is what a worker needs to run a program. It is 352 KB, or 117 KB to download, and comes with the first build.
+- **The builder** is what a worker needs to run Clang. It is 197 KB, or 67 KB to download, and comes before the files of the compiler.
 
 At first there was one module, so everyone had to load the runner's part before the page could open.
 
@@ -47,18 +47,33 @@ At first there was one module, so everyone had to load the runner's part before 
 | `statement` | Reads a Codeforces problem from its text or from an import link |
 | `explorer` | What Compiler Explorer is asked, and what it answers |
 | `terminal` | The terminal's shell |
-| `door` | How JavaScript hands texts and bytes to a module, and gets an answer |
-| `engine` | What the page can ask the crates above |
+| `services` | What the page does between a click and an answer: the queue of the compiler, the runs, the checks while typing, clangd, Compiler Explorer |
+| `browser` | What `services` needs from a browser, and a stand-in for it |
+| `page` | What the page can ask the crates above |
 | `runner` | What a worker can ask them about running a program |
 | `builder` | What a worker, or the build of the site, can ask them about compiling one |
+| `door` | How a worker's script hands texts and bytes to its module, and gets an answer |
 | `contract` | Writes `src/engine/contract.ts`, the same types and constants for TypeScript |
 
-- **The door.** A WebAssembly function takes only numbers. So a script asks for memory with `reserve`, puts a text, a file or some JSON there, calls the function, and reads the reply at `replyAddress` (`crates/door`). `src/engine/door.ts` lists what the engine can do, and `scripts/engine.test.ts` compares that list with the module itself. `src/workers/system.test.js` does the same for the runner and the builder.
+- **Two doors.** A WebAssembly function takes only numbers, so something has to turn them into texts and objects.
+  - For the page's module, `wasm-bindgen` writes a script that does it, `src/engine/page.js`, and its types. The page hands over objects and functions, and gets promises, and all of that would be a lot to write by hand.
+  - The runner and the builder have a small door of our own (`crates/door`). A script asks for memory with `reserve`, puts a text, a file or some JSON there, calls the function, and reads the reply at `replyAddress`. A visitor's program calls functions of these modules directly, so their names and types have to stay as they are. `src/workers/system.test.js` compares what they offer with what their scripts use.
 - **The contract.** `cargo run -p contract` writes the types and constants that both sides use. A test fails when that file is out of date. So a new verdict in Rust can't be forgotten in the page, because TypeScript stops compiling there.
 - **System calls.** The runner and the builder have them with the signatures that WASI gives them, so a program calls the module itself, with no JavaScript in between. Their names start with `wasi.`, and a program is offered only those. C++ can import any function by its name, so with all of the runner's functions a program could call `report` and have the page believe that it was done. A module can't reach the memory of another, so what a call reads or writes in the program's memory goes through `src/workers/system.js`. It copies up to 32 bytes one by one, because making views of both memories takes longer. A million lines printed with `endl` take 0.7 s that way and 0.9 s with views. It also stores its view of a whole memory only when that memory has grown. Doing that on every call made those lines 8% slower, because V8 then can't treat the view as fixed.
 - **Mistakes that don't compile.** In `rewrite`, an index of a function, of a type and of a global are three types, and each has one for before the change and one for after it. In `system`, each field of a WASI record is held against the size of that record while compiling, and so are the limits in `common` against each other. A pipe that was closed can't be used, because closing takes it away.
-- **`unsafe`.** Only `door`, `engine`, `runner` and `builder` may use it, for the calls that pass an address. Every other crate forbids it. Clippy also refuses `unwrap`, `panic!` and indexing outside of tests, because strangers write most of the input. If the engine fails all the same, it throws a JavaScript error with the reason.
+- **`unsafe`.** Only `door`, `runner` and `builder` may use it, for the calls that pass an address. Every other crate forbids it. Clippy also refuses `unwrap`, `panic!` and indexing outside of tests, because strangers write most of the input. If the engine fails all the same, it throws a JavaScript error with the reason.
 - **Size against speed.** Only the crates with loops over much data are built for speed. With all of them, the module would be a third larger.
+
+## The services
+
+`crates/services` does what the page does between a click and an answer. Most of that is waiting: for a worker, a timer, a server. So each service is an `async` function that says in order what happens, and stopping one means dropping it. Its worker ends then, its request is cancelled, and its timers are gone, and none of that needs code of its own.
+
+- **One layer for the browser.** The services know the browser only through `crates/browser`, which has the few things that they need. Outside of a browser, the same crate is a stand-in. There a worker is a function that the test writes, and the clock jumps to the next timer. So all tests of the services together, some with waits of a minute, take 10 ms, and they always find the same order of events.
+- **One kind of message.** To and from every worker goes the same envelope (`Message`). It has a text, which is mostly JSON, and beside it what JSON can't hold: a compiled module, shared memories, and letters, each of them a text or bytes.
+- **Large texts stay where they are.** A test case can have 8 MB. The page hands over only a reference to each text (`Text`), and a case goes on to the worker as that. A text is copied into the module's memory once something reads it. For the code, that is after a pause in typing (`Draft`), because reading it for every key took 90 ms with 8 MB of headers. Only clangd needs it sooner.
+- **What a browser may leave out** has to be an `Option` in `crates/browser`. Otherwise the script that `wasm-bindgen` wrote fails on `undefined`, and Rust never hears of it. The error for a worker whose script is missing has no message, and a run then waited forever.
+- **What is shown stays in the page.** A service tells what it finds as events (`RunEvent`, `HelpEvent`), and the stores in `src/services/` make the state of the page from them.
+- **Starting workers** is left to `src/services/workers.js`. Vite finds the scripts of workers only where a script starts them.
 
 ## The build
 
@@ -66,26 +81,27 @@ At first there was one module, so everyone had to load the runner's part before 
 
 | Command | What it does |
 | --- | --- |
-| `cargo site engine` | Builds the engine, the runner and the builder, and takes the zstd decoder out of its package. That's all that the tests in Node need. |
+| `cargo site engine` | Builds the three modules of the engine, writes the script and the types of the page's, and takes the zstd decoder out of its package. Modules that only an earlier version made are removed. That's all that the type check and the tests in Node need. |
 | `cargo site docs` | Writes the documentation page |
 | `cargo site prepare` | Does both, and gets the compiler, clangd, their headers and their libraries ready in `public/` |
-| `cargo site finish` | Adds what depends on everything else in `dist/`: the service worker, and the preload of the engine |
+| `cargo site finish` | Adds what depends on everything else in `dist/`: the service worker, and the preload of the page's module |
 
 - **Recipes.** Each file has a recipe, and its name ends in a hash of all that goes into it: the compiler's version, the flags, the source. So nothing is made twice, a change makes only the files it affects again, and no browser can take a new file for an old one. A file that no recipe makes any more is deleted. In CI, a build starts from the files of the last one. Every job there makes what is missing, because the first one to finish saves the files for the next build.
 - **At the same time.** No recipe waits for another, so there are as many at work as there are processors. From nothing, with four of them, that takes 65 s, and it took 122 s one after another. The precompiled headers take the longest. Telling V8 to optimize the compiler sooner didn't make them any faster.
 - **What the page has to know**, such as the names of those files, is in `target/site/made.json`, and Vite puts it into the code. It also has the headers from `public/_headers`, for the local servers and the end-to-end tests.
 - **JavaScript** is left in two places. Clang is a WebAssembly program, and Node is here anyway because Vite needs it, so `crates/site/src/clang.mjs` runs Clang there, with the same builder and the same `src/workers/builder.js` as the browser. And Vite reads `vite.config.js`.
 - **Programs of the system.** `curl`, `tar` and `git` do the downloads. They are on every system that builds Skeletal, and a Rust crate that downloads over HTTPS (`ureq`) would bring 37 others along.
-- **`wasm-opt`** isn't used. It would make the download of the engine 2% smaller.
+- **`wasm-bindgen`** has two parts, one in the module and one that writes the script, and both have to be of the same version. So the second is a library of `crates/site` too, and not a program that everyone has to install. `Cargo.toml` holds both to one version.
+- **`wasm-opt`** isn't used. It would make the download of the engine 1% smaller.
 
 ## Why these languages
 
-Rust is the default. C++ is for what is linked into the visitor's program, and JavaScript for what only a script can do in the browser or in a library. The page itself is still TypeScript. It moves to Rust one part at a time, so nothing new is written in TypeScript.
+Rust is the default. C++ is for what is linked into the visitor's program, and JavaScript for what only a script can do in the browser or in a library. The interface is still TypeScript. The page moves to Rust one part at a time, so nothing new is written in TypeScript.
 
-- **Rust** has what reads bytes or text that anyone may have written, builds or runs a program, or decides a verdict, and what builds the site. It is fast at that: the stack check takes 3 ms on a typical program and took 45 in TypeScript, and comparing two million lines takes 0.07 s and took 0.4. Its types and its tools also find mistakes that hide well. The move turned up two in the pipes: a reader could be told that the output had ended and miss a line written just before, and a writer could wait forever for a reader that had just left.
+- **Rust** has what reads bytes or text that anyone may have written, builds or runs a program, decides a verdict, or waits for a worker or a server, and what builds the site. It is fast at that: the stack check takes 3 ms on a typical program and took 45 in TypeScript, and comparing two million lines takes 0.07 s and took 0.4. Its types and its tools also find mistakes that hide well. The move turned up two in the pipes: a reader could be told that the output had ended and miss a line written just before, and a writer could wait forever for a reader that had just left.
 - **C++** has what becomes a part of the visitor's own program, in `cpp/`. The linker puts `fast-io.cpp` and `exceptions.cpp` in place of functions of libc++, so they take and return libc++'s own types.
 - **TypeScript** has what works on the page's own objects: React, Monaco, xterm.js and the stores. Rust would reach each of them through JavaScript anyway, one call at a time, and without the types that those libraries come with. Problem files are read there too: the browser turns JSON straight into the strings that the page shows, and a file can have 256 MB of it.
-- **JavaScript** has what only a script can do. A browser starts a worker or a service worker from nothing else. `src/workers/system.js` starts a program and copies between its memory and the module's, `src/workers/runner.js` asks for new stacks, `src/workers/assets.js` downloads and keeps files, `src/services/run-worker.js` starts and ends workers, and one step of the build runs Clang. `src/docs.js` only changes a few elements that are already there, which WebAssembly would have to do through JavaScript anyway.
+- **JavaScript** has what only a script can do. A browser starts a worker or a service worker from nothing else. `src/workers/system.js` starts a program and copies between its memory and the module's, `src/workers/runner.js` asks for new stacks, `src/workers/assets.js` downloads and keeps files, `src/services/workers.js` starts workers, and one step of the build runs Clang. `src/docs.js` only changes a few elements that are already there, which WebAssembly would have to do through JavaScript anyway.
 
 One language for the whole engine means one module, one set of types and one toolchain. So before another one comes in, it has to do something on the code that is here that these can't, and the difference has to be measured. These would also have fitted some of it:
 
@@ -169,20 +185,20 @@ Chrome lays out every line of a text box. A case of 195,000 lines took 900 MB an
   - No wasi-sdk has libraries that are both for exceptions and as old as the compiler's headers, 22.1 against 23.1. Strings, streams, locales and exceptions have the same layout in both. `vector`, `deque` and `mt19937` don't, but no function in the library takes one. Compare them again when either version changes.
   - The precompiled header has to fit too, so there is a second one for each standard, of 14 to 16 MB. It is only downloaded once some code needs it.
   - Clang still makes an older kind of these instructions unless told otherwise. `WITH_EXCEPTIONS` in `crates/toolchain/src/flags.rs` asks for the ones in the WebAssembly standard.
-- **Early start.** Loading the compiler takes over a second. If the browser already has its files, the page builds the open code in the background once it is drawn and in view (`services/early-start.ts`), so the first **Run** is as fast as later ones. It looks for them in the cache first, so it never downloads anything on a first visit.
+- **Early start.** Loading the compiler takes over a second. If the browser already has its files, the page builds the open code in the background once it is drawn and in view (`early_start.rs` in `crates/services`), so the first **Run** is as fast as later ones. It looks for them in the cache first, so it never downloads anything on a first visit.
 - **ThinLTO.** Without link-time optimization, a zero-filled 38 MiB global array took 37 s to build. Full LTO fixed that but cut the deepest recursion by a quarter, so builds use `-flto=thin`.
-- **Included files.** `readCode` in `core/includes.ts` follows `#include "…"` lines, and only the files it finds go to the compiler, so changing a test input doesn't cause a new build. The checks and clangd use it too. The terminal does the same in Rust (`included` in `crates/source`).
+- **Included files.** `Code` in `crates/source` follows `#include "…"` lines, and only the files it finds go to the compiler, so changing a test input doesn't cause a new build. The checks, clangd and Compiler Explorer get the same.
 - **`pb_ds`.** Only GCC has it, so `crates/site/src/pb_ds.rs` takes it from the sources of GCC 14.2, at one fixed commit. `cpp/pb_ds/` stands in for the parts of GCC's library that it needs. Code that includes it gets both in a folder of their own (`-isystem /usr/gcc`), which adds about half a second to a build. In a program with exceptions it throws its own, such as `join_error`. The headers are under GPL 3 with the GCC Runtime Library Exception, and both texts are delivered with them.
-- **One queue.** Builds and the checks made as you type share a worker (`services/compiler.ts`). A build skips the checks queued before it. If a check is running, the build waits when the precompiled header applies, which takes at most about 0.2 s. Otherwise it stops the worker, since a new one has the program after 0.4 s and the check could take 6 s. The compiled Clang is handed to the next worker. A check that still waits for its files goes on, because the build needs them too.
+- **One queue.** Builds and the checks made as you type share a worker (`compiler.rs` in `crates/services`). A build skips the checks queued before it. If a check is running, the build waits when the precompiled header applies, which takes at most about 0.2 s. Otherwise it stops the worker, since a new one has the program after 0.4 s and the check could take 6 s. The compiled Clang is handed to the next worker. A check that still waits for its files goes on, because the build needs them too.
 - **Time limit.** A build is stopped after 60 s. That counts from when the compiler starts, so a slow download can't use it up.
 
 ## Running
 
-- **Workers.** A program runs in a worker, and `services/runner.ts` ends that worker at the time limit, so an endless loop can't freeze the page. All the work around a program happens in the worker too: changing it before it runs, comparing its output, and finding the line of a crash.
-  - Starting a worker takes 8 ms, which is longer than most small cases run. So one waits while no program runs, and it takes the next program too when it is done (`services/run-worker.js`). Every program gets a new memory and a new system, so nothing of the last one is left for it. Twenty small cases took 247 ms with a worker for each, and now take 54.
+- **Workers.** A program runs in a worker, and `runs/pool.rs` in `crates/services` ends that worker at the time limit, so an endless loop can't freeze the page. All the work around a program happens in the worker too: changing it before it runs, comparing its output, and finding the line of a crash.
+  - Starting a worker takes 8 ms, which is longer than most small cases run. So one waits while no program runs, and it takes the next program too when it is done. Every program gets a new memory and a new system, so nothing of the last one is left for it. Twenty small cases took 247 ms with a worker for each, and now take 54.
   - V8 gives back the memory of a program only when it looks for garbage, but that of a worker as soon as it ends. So a worker is ended once its programs have run for 20 ms, after a crash, and after a second without a new one. When twenty cases touched 40 MB each, workers that stayed held 280 MB, and these hold 83.
 - **Copies.** No program runs the way the compiler made it. The first worker that gets it makes a changed copy (`copy` in `crates/rewrite`) and compiles that, and the page keeps the result for the next cases. There is one copy for most runs, one for deep recursion, and one that says where it is. The next points explain them.
-- **Warm-up.** V8 starts WebAssembly on a quick baseline compiler and never swaps optimized code into a call that is already running. Loops written in `main` would therefore run unoptimized to the end: Floyd–Warshall took 155 ms, against 72 ms with the loops in a helper and 61 ms native. So a case that takes longer than those before it runs twice (`runWarm` in `services/runner.ts`): first for at most 100 ms, and then again after 150 ms for the optimizer, with the same module. The same loops in `main` now take 65 ms.
+- **Warm-up.** V8 starts WebAssembly on a quick baseline compiler and never swaps optimized code into a call that is already running. Loops written in `main` would therefore run unoptimized to the end: Floyd–Warshall took 155 ms, against 72 ms with the loops in a helper and 61 ms native. So a case that takes longer than those before it runs twice (`once_warm` in `runs/pool.rs`): first for at most 100 ms, and then again after 150 ms for the optimizer, with the same module. The same loops in `main` now take 65 ms.
   - Longer means at least 10 ms, and twice as long as any case before. Once a case has run for 100 ms, the program counts as warm. So small samples don't wait for anything, and the last eight programs stay warm for the next run.
   - At first only the first case ran beforehand. If that was a small sample, it warmed nothing up. The next case took up to 2.9 times as long, and a second run was fast again, so a right solution could get Time limit exceeded and then pass unchanged.
   - 100 ms are enough. In 20 programs, the first full run took at most 12% longer than the third, also where the heavy part starts late. That was with two processors, although Chrome lets the stopped run compute for up to 2 more seconds.
@@ -247,28 +263,28 @@ Some browsers have no shared memory at all, such as the one inside many Android 
 
 ## clangd
 
-`@decompme/clangd-wasm-core` is clangd built with Emscripten. Its worker gives it the standard headers that Clang gets, and passes Language Server Protocol messages to `services/clangd.ts`, a small client that ignores diagnostics for anything but the latest version of the code. It assumes that a missing header stays missing, so a change in an included file asks for a full rebuild (`forceRebuild`). That takes as long as starting up when `<bits/stdc++.h>` is involved, so edits in a header wait until you stop typing for 1.5 s. While cases run, edits are held back from it, because it competes for the processor: cases that take 115 ms took 250 to 340 ms while clangd was starting.
+`@decompme/clangd-wasm-core` is clangd built with Emscripten. Its worker gives it the standard headers that Clang gets, and passes Language Server Protocol messages to `clangd.rs` in `crates/services`, a small client that ignores diagnostics for anything but the latest version of the code. It assumes that a missing header stays missing, so a change in an included file asks for a full rebuild (`forceRebuild`). That takes as long as starting up when `<bits/stdc++.h>` is involved, so edits in a header wait until you stop typing for 1.5 s. While cases run, edits are held back from it, because it competes for the processor: cases that take 115 ms took 250 to 340 ms while clangd was starting.
 
 ## Check with GCC
 
-`services/gcc-check.ts` sends one case to Compiler Explorer, to GCC 13.2 for C++20 or 14.2 for C++23 (`on_codeforces` in `crates/explorer`), and compares the output here with the same functions as **Run**. A custom checker also runs here. When Codeforces updates its compilers, change the ids there, run `cargo run -p contract`, correct the month in `docs/manual.md`, and record the programs in `parity/` again.
+`gcc.rs` in `crates/services` sends one case to Compiler Explorer, to GCC 13.2 for C++20 or 14.2 for C++23 (`on_codeforces` in `crates/explorer`), and compares the output here with the same functions as **Run**. A custom checker also runs here. When Codeforces updates its compilers, change the ids there, run `cargo run -p contract`, correct the month in `docs/manual.md`, and record the programs in `parity/` again.
 
 Compiler Explorer gives a program less than Codeforces does. The limits are in `etc/nsjail/user-execution.cfg` in its repository, so look there again if a verdict seems wrong.
 
 - **Half a processor core**, as 500 ms in every second. A program that needs 1.9 s of a whole core takes about 3.1 s there, and none takes over twice its time (`CORE_SLOWDOWN` in `crates/explorer`). Only past that is the time limit surely exceeded. Up to there, a right answer is accepted, but slow.
 - **200 MiB of memory**, less than the 256 MB of many problems. A program that needs more is killed, which is exit code 137 (`KILLED`). That doesn't show that it breaks the problem's own limit, so it gets no verdict.
 
-An answer belongs to the code, the case and the settings it was made with. `isCurrent` decides that whenever the problem changes: an answer about something else goes away, and a request on its way is cancelled.
+An answer belongs to the code, the case and the settings it was made with. `isCurrent` in `services/gcc-check.ts` decides that whenever the problem changes: an answer about something else goes away, and a request on its way is cancelled.
 
 ## The terminal
 
-`crates/terminal` is a small shell, and xterm.js draws it. The whole shell is one `async` function (`session.rs`). A command that needs a key or an answer waits for it right there, so there is no table of states, and one queue holds whatever was typed ahead (`mailbox.rs`). `services/shell.ts` lends it the screen, the files and `fetch`.
+`crates/terminal` is a small shell, and xterm.js draws it. The whole shell is one `async` function (`session.rs`). A command that needs a key or an answer waits for it right there, so there is no table of states, and one queue holds whatever was typed ahead. The page lends it the screen and the files (`ShellHost` in `crates/page/src/shell.rs`).
 
 `g++` and the programs it builds are requests to Compiler Explorer, which `crates/explorer` writes and reads. To use another GCC, change `GCC` there to an id from `https://godbolt.org/api/compilers/c++`. Compiler Explorer calls the source file `<source>`; the terminal puts the real name back in g++'s messages, but leaves what the program prints alone.
 
 ## Parity with GCC
 
-`parity/programs/` holds contest programs that use what solutions use, and `parity/gcc.json` holds what they print and how they end with GCC 13.2 for C++20 and 14.2 for C++23, with 256 MB of stack, as on Codeforces. `src/services/parity.browser.test.ts` runs each one through the judge and compares. A program that can't get GCC's verdict is listed in `parity/corpus.ts` with the verdict it gets and the reason, and the suite fails when that verdict changes, so the reasons stay true.
+`parity/programs/` holds contest programs that use what solutions use, and `parity/gcc.json` holds what they print and how they end with GCC 13.2 for C++20 and 14.2 for C++23, with 256 MB of stack, as on Codeforces. `src/services/parity.browser.test.js` runs each one through the judge and compares. A program that can't get GCC's verdict is listed in `parity/corpus.ts` with the verdict it gets and the reason, and the suite fails when that verdict changes, so the reasons stay true.
 
 To add a program, write it, list it in `corpus.ts`, and record it. With no names, everything is recorded again:
 
@@ -323,11 +339,12 @@ Two plugins in `vite.config.js` change what comes from Monaco:
 ## Testing
 
 - `npm run test:rust` takes 11 s once it is built, and most of it is looking for input that breaks a rule. `proptest` makes that up, such as keys for the terminal or system calls with any arguments. `crates/rewrite/tests/generated.rs` changes random modules from `wasm-smith`, and compares what they do before and after in an interpreter. `null_page.rs` next to it does that for every instruction that reads or writes memory.
-- The crates are lightly optimized for tests too (`profile.dev` in `Cargo.toml`), or those 11 s would be 58. Building takes longer that way, so from nothing it comes out about even.
+- The crates are lightly optimized for tests too (`profile.dev` in `Cargo.toml`), or those 11 s would be 58. Building takes longer that way, so from nothing it comes out about even. The library behind `wasm-bindgen` is left out of that, because it works only once per build. That takes 0.1 s longer, and the first build 15 s less.
 - `npm test` takes a few seconds, and uses the real engine. The tests that compile real programs take about a minute, so they are named `*.compile.test.*` and run with `npm run test:compile`. `scripts/architecture.test.ts` checks the names. `npm run test:parity` takes about a minute and a half. Every pull request and every deploy runs all four.
-- `npm run lint:rust` runs rustfmt and Clippy. It looks at `door`, `engine`, `runner` and `builder` a second time for WebAssembly, because that code exists only there.
+- `npm run lint:rust` runs rustfmt and Clippy. It looks at `door`, `browser`, `page`, `runner` and `builder` a second time for WebAssembly, because that code exists only there.
 - GitHub runs everything with Node 26. The types are those of Node 22, the oldest version that is supported, so the type check fails if a script uses something newer. When that version goes up, change `engines` and `@types/node` in `package.json` together. Dependabot leaves them alone.
 - The browser tests run one file at a time, so that the timing tests have the processor to themselves.
+- An unknown address gets an error 404 from Vite's servers too (`appType` in `vite.config.js`), as on the live site. By default they answer with the page. For the test of a missing script, Vite then got ready all that the page needs, and reloaded the tests while they ran.
 - `e2e/site.live.ts` checks the deployed site itself, because headers and caching come from Cloudflare and no local test sees them. [Deploying](deploying.md) explains it.
 - The end-to-end tests run in Chrome, Firefox and WebKit, the engine inside Safari. For one of them, run `npx playwright test --project=webkit`. Playwright's WebKit says that it runs on a Mac even on Linux, where Monaco would then wait for the Mac's keys, so `playwright.config.ts` corrects it.
 - The end-to-end tests fill in each problem through the page, as a visitor would (`openProblem` in `e2e/support.ts`).

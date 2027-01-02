@@ -1,7 +1,7 @@
-import { CHECKER, FIRST_INPUT, INTERACTOR, SOURCE } from '../engine/contract';
+import { FIRST_INPUT, INTERACTOR, SOURCE } from '../engine/contract';
 import { LIMITS } from './limits';
 
-export { CHECKER, FIRST_INPUT, INTERACTOR, SOURCE };
+export { FIRST_INPUT, INTERACTOR, SOURCE };
 
 export type Files = Record<string, string>;
 

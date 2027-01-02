@@ -1,5 +1,5 @@
 import type { Standard } from '../src/core/problem';
-import type { Verdict } from '../src/core/verdicts';
+import type { Verdict } from '../src/engine/contract';
 
 interface Difference {
   verdict: Verdict;
