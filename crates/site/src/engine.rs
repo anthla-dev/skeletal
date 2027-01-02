@@ -11,6 +11,7 @@ use crate::packages;
 const TARGET: &str = "wasm32-unknown-unknown";
 const PAGE: &str = "page";
 const OF_THE_WORKERS: [&str; 2] = ["runner", "builder"];
+const DECODER: &str = "zstd";
 const USED_FROM: &str = "src/engine";
 
 static BUILT: Once<()> = Once::new();
@@ -35,7 +36,8 @@ fn build_now() -> Result<()> {
     for module in OF_THE_WORKERS {
         keep(module, "wasm", &built(module)?)?;
     }
-    keep("zstd", "wasm", &packages::zstd_decoder()?)
+    keep(DECODER, "wasm", &packages::zstd_decoder()?)?;
+    remove_old_modules(Path::new(USED_FROM))
 }
 
 fn bind(module: &str, code: Vec<u8>) -> Result<()> {
@@ -56,4 +58,31 @@ fn keep(module: &str, ending: &str, contents: &[u8]) -> Result<()> {
     let file = Path::new(USED_FROM).join(module).with_extension(ending);
     println!("{} is ready: {} KB", file.display(), contents.len().div_ceil(1024));
     files::write_if_new(&file, contents)
+}
+
+fn remove_old_modules(folder: &Path) -> Result<()> {
+    let is_made = |module: &str| module == PAGE || module == DECODER || OF_THE_WORKERS.contains(&module);
+    for name in files::names(folder)? {
+        if name.strip_suffix(".wasm").is_some_and(|module| !is_made(module)) {
+            files::remove(&folder.join(name))?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::files::WorkFolder;
+
+    #[test]
+    fn a_module_that_only_an_earlier_version_made_is_removed_and_nothing_else() {
+        let folder = WorkFolder::new().unwrap();
+        for name in ["builder.wasm", "engine.wasm", "page.js", "page.wasm", "runner.wasm", "written.js", "zstd.wasm"] {
+            files::write(&folder.join(name), b"").unwrap();
+        }
+        remove_old_modules(folder.as_ref()).unwrap();
+        let left = files::names(folder.as_ref()).unwrap();
+        assert_eq!(left, ["builder.wasm", "page.js", "page.wasm", "runner.wasm", "written.js", "zstd.wasm"]);
+    }
 }

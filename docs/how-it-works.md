@@ -81,7 +81,7 @@ At first there was one module, so everyone had to load the runner's part before 
 
 | Command | What it does |
 | --- | --- |
-| `cargo site engine` | Builds the three modules of the engine, writes the script and the types of the page's, and takes the zstd decoder out of its package. That's all that the type check and the tests in Node need. |
+| `cargo site engine` | Builds the three modules of the engine, writes the script and the types of the page's, and takes the zstd decoder out of its package. Modules that only an earlier version made are removed. That's all that the type check and the tests in Node need. |
 | `cargo site docs` | Writes the documentation page |
 | `cargo site prepare` | Does both, and gets the compiler, clangd, their headers and their libraries ready in `public/` |
 | `cargo site finish` | Adds what depends on everything else in `dist/`: the service worker, and the preload of the page's module |
