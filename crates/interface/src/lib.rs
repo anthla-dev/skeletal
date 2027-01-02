@@ -9,6 +9,7 @@ mod judging;
 mod kept;
 mod language;
 mod layout;
+mod page;
 mod platform;
 mod prefs;
 mod run;
@@ -25,12 +26,11 @@ use std::rc::Rc;
 use browser::Node;
 use view::Page;
 
-use platform::Platform;
-
 pub use app::App;
+pub use page::{judged_case, page};
+pub use views::ICONS;
 
 pub fn start(root: &Node, clang_version: &str) -> Rc<Page<App>> {
-    root.set("style", &format!("--mono: {}", Platform::here().mono_font()));
     Page::start(root, |link| App::new(link, clang_version))
 }
 

@@ -7,6 +7,7 @@ mod fetch;
 mod files;
 mod folder;
 mod hash;
+mod icons;
 mod jobs;
 mod libraries;
 mod offline;
@@ -28,8 +29,7 @@ use crate::files::Result;
 use crate::offline::Offline;
 use crate::tools::Sources;
 
-const USAGE: &str = "cargo site engine   builds the engine, which the tests in Node need
-cargo site docs     writes the documentation page
+const USAGE: &str = "cargo site engine   builds the pages and the engine, which is all that the tests in Node need
 cargo site prepare  makes every file that the site needs next to its own code
 cargo site probe    builds what the tests in a browser call
 cargo site finish   adds to dist/ what depends on everything in it
@@ -39,14 +39,12 @@ fn run(command: Option<&str>) -> Result<()> {
     env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
     match command {
         Some("engine") => {
-            Sources::find()?.describe()?;
+            Sources::find()?.write_pages_and_constants()?;
             engine::build()
         }
-        Some("docs") => Sources::find()?.document(),
         Some("prepare") => {
             let sources = Sources::find()?;
-            sources.describe()?;
-            sources.document()?;
+            sources.write_pages_and_constants()?;
             sources.prepare()
         }
         Some("probe") => engine::build_probe(),

@@ -1,7 +1,7 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { cssColor } from './css.js';
+import { cssValue } from './css.js';
 import { keep } from './life.js';
 
 const ANSI = {
@@ -24,14 +24,14 @@ const ANSI = {
 };
 
 const theme = () => ({
-  background: cssColor('--window'),
+  background: cssValue('--window'),
   foreground: '#CCCCCC',
-  cursor: cssColor('--fg'),
-  cursorAccent: cssColor('--window'),
+  cursor: cssValue('--fg'),
+  cursorAccent: cssValue('--window'),
   selectionBackground: '#3994BC33',
-  scrollbarSliderBackground: cssColor('--scrollbar'),
-  scrollbarSliderHoverBackground: cssColor('--scrollbar-hover'),
-  scrollbarSliderActiveBackground: cssColor('--scrollbar-active'),
+  scrollbarSliderBackground: cssValue('--scrollbar'),
+  scrollbarSliderHoverBackground: cssValue('--scrollbar-hover'),
+  scrollbarSliderActiveBackground: cssValue('--scrollbar-active'),
   ...ANSI,
 });
 
@@ -57,9 +57,9 @@ function isForTheProgram(terminal, event) {
   return true;
 }
 
-export function openTerminal(host, font, fontSize, hear) {
+export function openTerminal(host, fontSize, hear) {
   const terminal = new Terminal({
-    fontFamily: font,
+    fontFamily: cssValue('--mono'),
     fontSize,
     lineHeight: 1,
     cursorBlink: false,

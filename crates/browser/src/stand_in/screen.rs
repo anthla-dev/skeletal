@@ -40,7 +40,7 @@ pub fn lose_screens(are_lost: bool) {
 }
 
 impl Screen {
-    pub async fn open(host: &Node, _font: &str, font_size: u32, hear: impl Fn(String) + 'static) -> Option<Self> {
+    pub async fn open(host: &Node, font_size: u32, hear: impl Fn(String) + 'static) -> Option<Self> {
         ready(()).await;
         if IS_OFFLINE.get() {
             return None;

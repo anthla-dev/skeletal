@@ -529,6 +529,7 @@ version = "0.1.0"
 dependencies = [
  "common",
  "explorer",
+ "interface",
  "judge",
  "pulldown-cmark",
  "serde",
@@ -903,6 +904,7 @@ version = "0.1.0"
 dependencies = [
  "common",
  "explorer",
+ "interface",
  "manual",
  "serde_json",
  "sha2",
@@ -1140,6 +1142,7 @@ name = "view"
 version = "0.1.0"
 dependencies = [
  "browser",
+ "common",
  "proptest",
 ]
 

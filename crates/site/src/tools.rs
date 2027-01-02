@@ -33,9 +33,10 @@ impl Sources {
         Ok(recipes)
     }
 
-    pub(crate) fn describe(&self) -> Result<()> {
+    pub(crate) fn write_pages_and_constants(&self) -> Result<()> {
+        let clang_version = self.clang.version();
         engine::share(&[
-            ("CLANG_VERSION", json!(self.clang.version())),
+            ("CLANG_VERSION", json!(clang_version)),
             ("CLANGD_FOLDER", json!(CLANGD_FOLDER)),
             ("CLANGD_VERSION", json!(self.clangd.version)),
             ("LIMITS", json!(LIMITS)),
@@ -44,12 +45,10 @@ impl Sources {
             ("WAITS_MS", json!(WAITS_MS)),
         ])?;
         let headers = json!(site_headers::read()?);
-        files::write_if_new(&Path::new(WORK).join("headers.json"), headers.to_string().as_bytes())
-    }
-
-    pub(crate) fn document(&self) -> Result<()> {
-        let page = manual::page(&files::read_text(Path::new("docs/manual.md"))?, self.clang.version())?;
-        files::write_if_new(Path::new("docs.html"), page.as_bytes())
+        files::write_if_new(&Path::new(WORK).join("headers.json"), headers.to_string().as_bytes())?;
+        let manual = files::read_text(Path::new("docs/manual.md"))?;
+        files::write_if_new(Path::new("docs.html"), manual::page(&manual, clang_version)?.as_bytes())?;
+        files::write_if_new(Path::new("index.html"), interface::page(clang_version).as_bytes())
     }
 
     pub(crate) fn prepare(&self) -> Result<()> {

@@ -9,4 +9,5 @@ public/clangd
 target
 src/engine
 docs.html
+index.html
 proptest-regressions

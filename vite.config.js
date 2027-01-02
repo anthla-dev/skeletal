@@ -80,7 +80,7 @@ export default defineConfig({
   worker: { format: 'es' },
   server: { port: 5173, headers: isolation },
   preview: { headers },
-  build: { chunkSizeWarningLimit: 8000, rolldownOptions: { input: ['index.html', 'docs.html'] } },
+  build: { chunkSizeWarningLimit: 8000, modulePreload: { polyfill: false }, rolldownOptions: { input: ['index.html', 'docs.html'] } },
   test: {
     projects: [
       {

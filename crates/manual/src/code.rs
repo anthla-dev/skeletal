@@ -1,8 +1,7 @@
 use std::iter;
 
+use common::text::escape;
 use source::{Lexer, Token};
-
-use crate::html::escape;
 
 fn color(token: Token, is_called: bool) -> Option<&'static str> {
     Some(match token {

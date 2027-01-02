@@ -24,7 +24,7 @@ engine ← shared ← page
 
 `cargo site engine` builds three WebAssembly modules from `crates/`:
 
-- **The page's module** is the page itself: its state, what it shows, and what happens between a click and an answer. It is 741 KB, or 256 KB to download. The page can't open without it, so `index.html` preloads it.
+- **The page's module** is the page itself: its state, what it shows, and what happens between a click and an answer. It is 740 KB, or 256 KB to download. Nothing on the page can be used without it, so `index.html` preloads it.
 - **The runner** is what a worker needs to run a program. It is 357 KB, or 120 KB to download, and comes with the first build.
 - **The builder** is what a worker needs to run Clang. It is 194 KB, or 68 KB to download, and comes before the files of the compiler.
 
@@ -47,7 +47,7 @@ At first there was one module, so everyone had to load the runner's part before 
 | `problem` | A problem and its files: how they change, what fits, and how they are saved |
 | `services` | What the page does between a click and an answer: the queue of the compiler, the runs, the checks while typing, clangd, Compiler Explorer |
 | `interface` | The state of the page, what each click does, and what the page shows |
-| `view` | A tree of elements, and what to change on the page to get from one to the next |
+| `view` | A tree of elements, what to change on the page to get from one to the next, and how to write one as HTML |
 | `browser` | What the crates above need from a browser, and a stand-in for it |
 | `page` | Starts the interface |
 | `probe` | Lets the tests in a browser use `services` without the interface |
@@ -102,10 +102,9 @@ At first there was one module, so everyone had to load the runner's part before 
 
 | Command | What it does |
 | --- | --- |
-| `cargo site engine` | Builds the three modules of the engine, writes the script of the page's and the constants that scripts need, and takes the zstd decoder out of its package. What only an earlier version made is removed. That's all that the type check and the tests in Node need. |
+| `cargo site engine` | Writes the HTML of both pages. Builds the three modules of the engine, writes the script of the page's and the constants that scripts need, takes the zstd decoder out of its package, and makes the font of the icons. What only an earlier version made is removed. That's all that the type check and the tests in Node need. |
 | `cargo site probe` | Builds the module that lets the tests in a browser use the services (`crates/probe`), so that nothing in the page's own is there only for them |
-| `cargo site docs` | Writes the documentation page |
-| `cargo site prepare` | Does both, and gets the compiler, clangd, their headers and their libraries ready in `public/` |
+| `cargo site prepare` | Does what `engine` does, and gets the compiler, clangd, their headers and their libraries ready in `public/` |
 | `cargo site finish` | Adds the service worker, which depends on everything else in `dist/` |
 
 - **Recipes.** Each file has a recipe, and its name ends in a hash of all that goes into it: the compiler's version, the flags, the source. So nothing is made twice, a change makes only the files it affects again, and no browser can take a new file for an old one. A file that no recipe makes any more is deleted. In CI, a build starts from the files of the last one. Every job there makes what is missing, because the first one to finish saves the files for the next build.
@@ -137,13 +136,25 @@ One language for the whole engine means one module, one set of types and one too
 
 ## Opening the page
 
-Monaco is 3.5 MB of script, more than four times as much as the rest of the page. So the page comes first and its editor after it. `src/main.js` starts the page's module as soon as it is there, and the module adds the editor once `src/page/editors.js` has arrived, which holds Monaco and everything that uses it. The page shows after 0.12 s in Chrome, and took 0.40 s with everything in one file. On a slow phone, with a quarter of the speed and 10 Mbit/s, it takes 0.6 s, and took 2.1.
+`index.html` is a finished page, just like `docs.html`. `cargo site` writes both, and `crates/interface/src/page.rs` draws the first view with the code that the page's module runs too. So the browser shows the page as soon as it has the HTML. Until the module is there, that view is `inert`, so nobody can click or type in it. Then `src/main.js` clears it away, and the module draws the same again, now with everything that a click does.
 
+The editor comes last. Monaco is 3.5 MB of script, more than four times as much as the rest of the page. So `src/page/editors.js` holds Monaco and everything that uses it, and the module adds the editor once that has arrived.
+
+| | The page shows | It can be used | The editor is there |
+| --- | --- | --- | --- |
+| In Chrome | 0.06 s | 0.07 s | 0.34 s |
+| On a slow phone, with a quarter of the speed and 10 Mbit/s | 0.19 s | 0.50 s | 2.1 s |
+
+With everything in one file, nothing showed before 0.40 s, and on the phone before 2.1 s.
+
+- **Nothing changes** when the module takes over, and `e2e/start.spec.js` compares pictures from before and after. `cargo site` can't know the visitor's computer, though. So a tip names the keys of a Mac only after that, and in a window lower than 471 pixels the bottom panel gets its right height only then.
+- **Drawn twice.** The module could also take over the elements that are there. That would need more code, and save 3 ms.
+- **The styles** are in the HTML too, or the view would have to wait for one more answer from the server. Vite puts them there, because `page.html` in `crates/interface` imports them in a `<style>`. In development, a change in them therefore reloads the page.
+- **The icons.** Monaco brings a font with 650 of them, and the page uses 24. `crates/site/src/icons.rs` makes a font with only those, which is 3 KB to download instead of 68. It keeps the numbers of all shapes, so nothing changes but the shapes themselves (`glyf`), where each ends (`loca`), which letter has which (`cmap`), and their names, which no browser needs (`post`). The browser asks for it as soon as it has the HTML, so the whole font took its share of the line from the module. On the slow phone, that made everything after it 0.05 s later.
+- **One after the other.** The editor is asked for only when the module has arrived. Asked for together, they share the line: on the slow phone, the page could be used 0.16 s later, and the editor came 0.09 s sooner.
 - **Until the editor is there**, everything else works: cases, files, settings, and running with Ctrl+Enter. The editor takes the focus only if nothing else has it.
 - **What can wait** does so until the editor is there: building ahead, and keeping the site's files for offline use.
 - **An editor that doesn't arrive** counts as an error, so the screen for those offers the work for download.
-- **One after the other.** The editor is asked for only when the module has arrived. Asked for together, they share the line: on the slow phone, the page came 0.16 s later and the editor no sooner.
-- **The icons** of the page are in the font that Monaco brings along. `styles.css` loads that font under a name of its own, and leaves Monaco's style sheet for it with the editor. If that one comes before Monaco's others, some of Monaco's own icons get smaller.
 
 ## Nothing is saved
 
@@ -349,7 +360,7 @@ Both versions are on conda-forge as `gxx_linux-64`. When a difference goes away,
 | `*Ctrl/⌘ + S*` | Keys. After the `/` comes the key of a Mac, and `/Shift` is needed only there. |
 | `{#speed tab=Speed}` | The address of a section, and the name of its tab |
 | A block of `cpp`, `command`, `session` or `speed-chart` | Code in the editor's colors, a command to copy, what someone types, the chart |
-| `![…](interaction)` and `![…](wrong-answer)` | The diagram, and the case with a wrong answer. `crates/judge` decides what that case says, and `e2e/docs.spec.ts` compares it with a real one. |
+| `![…](interaction)` and `![…](wrong-answer)` | The diagram, and the case with a wrong answer. `crates/judge` decides what that case says and `crates/interface` draws it, as they do in the app, and `e2e/docs.spec.ts` compares it with a real one. |
 
 `src/docs.js` does what needs a script: the keys of a Mac, the Copy buttons, the current tab, and closing the page on the way back to the editor.
 
@@ -368,6 +379,8 @@ Two plugins in `vite.config.js` change what comes from Monaco:
 
 - `drop-unused-monaco` leaves out what Skeletal can't use: the other languages, the diff editor, and what waits for a service that nothing here offers, such as renaming, formatting and inline suggestions. That is 90 files and 10 MB, and 0.6 MB of the editor's script. If a new version of Monaco moves one of these parts, it is back in the build, and nothing breaks. Monaco also offers its features one by one (`monaco-editor/features/…`), but in version 0.58.0 the one for suggestions lacks the list that shows them.
 - `use-npm-dompurify` replaces Monaco's own copy of DOMPurify 3.4.17, which has two known `SAFE_FOR_TEMPLATES` bypasses, with the version under `overrides` in `package.json`. Remove the plugin and the override once Monaco ships 3.5.0 or later.
+
+Vite's own script for `modulepreload` is left out, because every browser that can run Skeletal knows that already.
 
 ## Testing
 

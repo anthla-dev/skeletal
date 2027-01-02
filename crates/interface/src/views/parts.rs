@@ -7,63 +7,50 @@ use crate::App;
 
 pub(super) type View = Element<App>;
 
-#[derive(Debug, Clone, Copy)]
-pub(super) enum Icon {
-    Add,
-    Beaker,
-    Book,
-    ChevronDown,
-    ChevronLeft,
-    ChevronRight,
-    ChevronUp,
-    ClearAll,
-    Close,
-    CloudDownload,
-    DebugStop,
-    DesktopDownload,
-    Discard,
-    Edit,
-    File,
-    Files,
-    Gear,
-    NewFile,
-    Output,
-    Play,
-    Save,
-    SymbolMethod,
-    Terminal,
-    Trash,
+macro_rules! icons {
+    ($($name:ident $glyph:literal)*) => {
+        #[derive(Debug, Clone, Copy)]
+        pub(super) enum Icon {
+            $($name,)*
+        }
+
+        impl Icon {
+            const fn glyph(self) -> &'static str {
+                match self {
+                    $(Self::$name => $glyph,)*
+                }
+            }
+        }
+
+        pub const ICONS: &str = concat!($($glyph),*);
+    };
 }
 
-impl Icon {
-    const fn glyph(self) -> &'static str {
-        match self {
-            Self::Add => "\u{EA60}",
-            Self::Beaker => "\u{EA79}",
-            Self::Book => "\u{EAA4}",
-            Self::ChevronDown => "\u{EAB4}",
-            Self::ChevronLeft => "\u{EAB5}",
-            Self::ChevronRight => "\u{EAB6}",
-            Self::ChevronUp => "\u{EAB7}",
-            Self::ClearAll => "\u{EABF}",
-            Self::Close => "\u{EA76}",
-            Self::CloudDownload => "\u{EAC2}",
-            Self::DebugStop => "\u{EAD7}",
-            Self::DesktopDownload => "\u{EA78}",
-            Self::Discard => "\u{EAE2}",
-            Self::Edit => "\u{EA73}",
-            Self::File => "\u{EA7B}",
-            Self::Files => "\u{EAF0}",
-            Self::Gear => "\u{EAF8}",
-            Self::NewFile => "\u{EA7F}",
-            Self::Output => "\u{EB9D}",
-            Self::Play => "\u{EB2C}",
-            Self::Save => "\u{EB4B}",
-            Self::SymbolMethod => "\u{EA8C}",
-            Self::Terminal => "\u{EA85}",
-            Self::Trash => "\u{EA81}",
-        }
-    }
+icons! {
+    Add "\u{EA60}"
+    Beaker "\u{EA79}"
+    Book "\u{EAA4}"
+    ChevronDown "\u{EAB4}"
+    ChevronLeft "\u{EAB5}"
+    ChevronRight "\u{EAB6}"
+    ChevronUp "\u{EAB7}"
+    ClearAll "\u{EABF}"
+    Close "\u{EA76}"
+    CloudDownload "\u{EAC2}"
+    DebugStop "\u{EAD7}"
+    DesktopDownload "\u{EA78}"
+    Discard "\u{EAE2}"
+    Edit "\u{EA73}"
+    File "\u{EA7B}"
+    Files "\u{EAF0}"
+    Gear "\u{EAF8}"
+    NewFile "\u{EA7F}"
+    Output "\u{EB9D}"
+    Play "\u{EB2C}"
+    Save "\u{EB4B}"
+    SymbolMethod "\u{EA8C}"
+    Terminal "\u{EA85}"
+    Trash "\u{EA81}"
 }
 
 pub(super) fn icon(icon: Icon) -> View {

@@ -12,7 +12,7 @@ fn the_editor_follows_its_settings_and_can_go_back_to_the_defaults() {
     let visit = Visit::start();
     let first = json!({
         "autocomplete": false, "closesBrackets": true, "minimap": false, "tabSize": 2, "fontSize": 14,
-        "lineHeight": 19, "wraps": false, "font": "'Droid Sans Mono', 'monospace', monospace",
+        "lineHeight": 19, "wraps": false,
     });
     assert_eq!(options(), first);
     visit.press("Settings");

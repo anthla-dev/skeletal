@@ -1,7 +1,7 @@
 use common::limits::LIMITS;
-use judge::{Checker, Verdict};
+use judge::{Checker, DEFAULT_SETTINGS, Outcome, Verdict};
 use problem::{CaseId, Problem, Side, TestCase};
-use services::RunSummary;
+use services::{CaseResult, RunSummary};
 use source::Standard;
 use view::{Html, Part, memo};
 
@@ -13,6 +13,7 @@ use crate::App;
 use crate::app::Wanted;
 use crate::judging::Opinion;
 use crate::run::{CaseState, Phase, Run, Scope};
+use crate::shared::Shared;
 use crate::typing::LastEdit;
 use crate::words::{memory, standard, time, tone, with_last_words_together};
 
@@ -110,6 +111,21 @@ fn draw_card(card: &Card) -> View {
         .with(head(card))
         .with(texts(card))
         .with(result)
+}
+
+pub(crate) fn judged_case(test: TestCase, outcome: Outcome) -> View {
+    let result = CaseResult::of(test.id, outcome);
+    draw_card(&Card {
+        number: 1,
+        test,
+        state: Some(CaseState::Done(Shared::new(result))),
+        can_be_removed: false,
+        checker: DEFAULT_SETTINGS.checker,
+        std: Standard::Cpp23,
+        opinion: Opinion::Unasked,
+        edits: [None, None],
+        wanted: None,
+    })
 }
 
 fn card(app: &App, number: usize, test: &TestCase) -> Html<App> {

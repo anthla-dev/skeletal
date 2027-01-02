@@ -100,7 +100,6 @@ fn a_mac_is_told_about_its_own_keys() {
     run_on("MacIntel");
     let visit = Visit::with_every_panel();
     assert!(visit.headline().ends_with("⌘+Shift+Enter reruns the ones that\u{A0}failed."), "{}", visit.headline());
-    assert!(visit.attribute("style").unwrap().contains("Menlo"));
     assert_eq!(screen().font_size(), 12);
     assert!(hit("Meta+Shift+B") && focused().is_some());
 }

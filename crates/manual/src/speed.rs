@@ -1,7 +1,6 @@
 use common::limits::LIMITS;
 use common::number::show_one_decimal;
-
-use crate::html::escape;
+use common::text::escape;
 
 struct Timing {
     label: String,

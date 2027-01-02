@@ -21,6 +21,8 @@ use crate::layout::Edge;
 use parts::classes;
 use tags::div;
 
+pub(crate) use cases::judged_case;
+pub use parts::ICONS;
 pub(crate) use recovery::recovery;
 
 fn guard(app: &mut App, event: &browser::Event) {

@@ -127,8 +127,7 @@ impl Run {
 }
 
 fn not_compiled(id: CaseId) -> CaseResult {
-    let outcome = Outcome::only(Verdict::CompilationError, "");
-    CaseResult { id, outcome, transcript: None, crash: Vec::new(), hot: Vec::new() }
+    CaseResult::of(id, Outcome::only(Verdict::CompilationError, ""))
 }
 
 #[cfg(test)]

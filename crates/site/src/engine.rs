@@ -7,7 +7,7 @@ use wasm_bindgen_cli_support::Bindgen;
 
 use crate::files::{self, Result};
 use crate::jobs::Once;
-use crate::packages;
+use crate::{icons, packages};
 
 const TARGET: &str = "wasm32-unknown-unknown";
 const PAGE: &str = "page";
@@ -32,6 +32,7 @@ fn build_now() -> Result<()> {
     keep("runner", "wasm", &runner)?;
     keep("builder", "wasm", &builder)?;
     keep("zstd", "wasm", &packages::zstd_decoder()?)?;
+    keep("icons", "ttf", &icons::font()?)?;
     remove_old_files(Path::new(USED_FROM))
 }
 

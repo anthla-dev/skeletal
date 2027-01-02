@@ -1,5 +1,6 @@
 import { KeyCode, KeyMod, MarkerSeverity, Uri, editor as monaco } from 'monaco-editor';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
+import { cssValue } from './css.js';
 import { THEME, registerTheme } from './editor-theme.js';
 import { end, keep } from './life.js';
 
@@ -17,6 +18,7 @@ const COMMANDS = {
 const ALWAYS = {
   theme: THEME,
   model: null,
+  fontFamily: cssValue('--mono'),
   fontWeight: 'normal',
   letterSpacing: 0,
   fontLigatures: false,
@@ -41,8 +43,7 @@ const ALWAYS = {
   smoothScrolling: false,
 };
 
-const optionsFrom = ({ autocomplete, closesBrackets, font, fontSize, lineHeight, tabSize, wraps }) => ({
-  fontFamily: font,
+const optionsFrom = ({ autocomplete, closesBrackets, fontSize, lineHeight, tabSize, wraps }) => ({
   fontSize,
   lineHeight,
   tabSize,

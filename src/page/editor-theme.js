@@ -1,6 +1,6 @@
 import * as monaco from 'monaco-editor';
 import { conf, language } from 'monaco-editor/languages/definitions/cpp/cpp.js';
-import { cssColor } from './css.js';
+import { cssValue } from './css.js';
 
 export const THEME = 'skeletal-dark-plus';
 export const CPP = 'skeletal-cpp';
@@ -76,8 +76,8 @@ function vscodeLike(lang) {
 }
 
 export function registerTheme() {
-  const editor = cssColor('--editor');
-  const editorFg = cssColor('--editor-fg');
+  const editor = cssValue('--editor');
+  const editorFg = cssValue('--editor-fg');
   monaco.languages.register({ id: CPP, aliases: ['C++'] });
   monaco.languages.setLanguageConfiguration(CPP, conf);
   monaco.languages.setMonarchTokensProvider(CPP, vscodeLike(language));
@@ -117,9 +117,9 @@ export function registerTheme() {
       'editor.background': editor,
       'editor.foreground': editorFg,
       'editorGutter.background': editor,
-      'editorLineNumber.foreground': cssColor('--line-number'),
+      'editorLineNumber.foreground': cssValue('--line-number'),
       'editorLineNumber.activeForeground': '#C6C6C6',
-      'editorLineNumber.dimmedForeground': cssColor('--line-number'),
+      'editorLineNumber.dimmedForeground': cssValue('--line-number'),
       'editor.lineHighlightBorder': '#282828',
       'editor.selectionBackground': '#264F78',
       'editor.inactiveSelectionBackground': '#3A3D41',
