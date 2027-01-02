@@ -1,10 +1,7 @@
-#![allow(clippy::unwrap_used)]
-
-mod support;
-
 use rewrite::{Changes, FUEL, OVERFLOW_FLAG, copy};
-use support::{call, is_valid, number, start, wat};
 use wasmi::Val;
+
+use crate::support::{COMBINATIONS, compile, is_valid, number, wat};
 
 const HOP: &str = "hop 0";
 
@@ -20,27 +17,16 @@ const PROGRAM: &str = r#"
     (global.set $stack (i32.add (global.get $stack) (i32.const 16)))))
 "#;
 
-const COMBINATIONS: [Changes; 4] = [
-    Changes { is_sampled: false, is_deep: false },
-    Changes { is_sampled: false, is_deep: true },
-    Changes { is_sampled: true, is_deep: false },
-    Changes { is_sampled: true, is_deep: true },
-];
-
-fn names(module: &[u8]) -> Vec<String> {
-    let engine = wasmi::Engine::default();
-    wasmi::Module::new(&engine, module).unwrap().exports().map(|export| export.name().into()).collect()
-}
-
 #[test]
 fn a_copy_has_the_changes_that_were_asked_for_and_still_does_the_same() {
     let program = wat(PROGRAM);
     for wanted in COMBINATIONS {
         let copied = copy(&program, wanted);
         assert_eq!(is_valid(&copied), Ok(()));
-        let has = |name| names(&copied).iter().any(|known| known == name);
-        assert_eq!((has(OVERFLOW_FLAG), has(FUEL), has(HOP)), (true, wanted.is_sampled, wanted.is_deep), "{wanted:?}");
-        assert_eq!(number(&call(&copied, "sum", &[Val::I32(100)])), 5050, "{wanted:?}");
+        let copied = compile(&copied);
+        let has = [OVERFLOW_FLAG, FUEL, HOP].map(|name| copied.has(name));
+        assert_eq!(has, [true, wanted.is_sampled, wanted.is_deep], "{wanted:?}");
+        assert_eq!(number(&copied.call("sum", &[Val::I32(100)])), 5050, "{wanted:?}");
     }
 }
 
@@ -49,7 +35,7 @@ fn the_page_that_the_worker_takes_early_comes_on_top_of_what_the_program_may_use
     let pages = |memory: &str| {
         let program = wat(&PROGRAM.replace(r#"(memory (export "memory") 2)"#, memory));
         [false, true].map(|is_deep| {
-            let ran = start(&copy(&program, Changes { is_sampled: false, is_deep })).unwrap();
+            let ran = compile(&copy(&program, Changes { is_sampled: false, is_deep })).start().unwrap();
             let memory = ran.instance.get_memory(&ran.store, "memory").unwrap().ty(&ran.store);
             (memory.minimum(), memory.maximum())
         })

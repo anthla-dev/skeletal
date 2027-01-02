@@ -1,2 +1,5 @@
 [alias]
 site = "run --quiet --locked --package site --"
+
+[env]
+PROPTEST_RNG_ALGORITHM = "xs"
