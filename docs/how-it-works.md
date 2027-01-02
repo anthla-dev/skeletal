@@ -344,6 +344,7 @@ Two plugins in `vite.config.js` change what comes from Monaco:
 - `npm run lint:rust` runs rustfmt and Clippy. It looks at `door`, `browser`, `page`, `runner` and `builder` a second time for WebAssembly, because that code exists only there.
 - GitHub runs everything with Node 26. The types are those of Node 22, the oldest version that is supported, so the type check fails if a script uses something newer. When that version goes up, change `engines` and `@types/node` in `package.json` together. Dependabot leaves them alone.
 - The browser tests run one file at a time, so that the timing tests have the processor to themselves.
+- An unknown address gets an error 404 from Vite's servers too (`appType` in `vite.config.js`), as on the live site. By default they answer with the page. For the test of a missing script, Vite then got ready all that the page needs, and reloaded the tests while they ran.
 - `e2e/site.live.ts` checks the deployed site itself, because headers and caching come from Cloudflare and no local test sees them. [Deploying](deploying.md) explains it.
 - The end-to-end tests run in Chrome, Firefox and WebKit, the engine inside Safari. For one of them, run `npx playwright test --project=webkit`. Playwright's WebKit says that it runs on a Mac even on Linux, where Monaco would then wait for the Mac's keys, so `playwright.config.ts` corrects it.
 - The end-to-end tests fill in each problem through the page, as a visitor would (`openProblem` in `e2e/support.ts`).

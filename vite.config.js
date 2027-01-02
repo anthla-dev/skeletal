@@ -50,6 +50,7 @@ const headersOnEveryAnswer = {
 };
 
 export default defineConfig({
+  appType: 'mpa',
   plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react(), headersOnEveryAnswer],
   optimizeDeps: { include: ['react', 'react-dom/client'], rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
   define: Object.fromEntries(Object.entries(made.define).map(([name, value]) => [name, JSON.stringify(value)])),
