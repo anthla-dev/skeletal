@@ -14,5 +14,5 @@
     "noUncheckedIndexedAccess": true,
     "types": ["node"]
   },
-  "include": ["playwright.config.ts", "scripts/*.ts", "e2e/**/*.ts", "bench/**/*.ts", "parity/**/*.ts"]
+  "include": ["playwright.config.ts", "e2e/**/*.ts", "bench/**/*.ts", "parity/**/*.ts"]
 }

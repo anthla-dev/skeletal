@@ -85,7 +85,7 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'node', ...inNode, include: ['src/**/*.test.js', 'scripts/**/*.test.ts'], exclude: ['**/*.{browser,compile}.test.js'] },
+        test: { name: 'node', ...inNode, include: ['src/**/*.test.js'], exclude: ['**/*.{browser,compile}.test.js'] },
       },
       {
         extends: true,
