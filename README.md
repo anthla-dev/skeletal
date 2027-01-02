@@ -33,7 +33,7 @@ npm ci
 npm run dev
 ```
 
-The first start takes about a minute, because it builds the engine and precompiles the standard headers. Then open http://localhost:5173.
+The first start takes a little over a minute, because it builds the engine and precompiles the standard headers. Then open http://localhost:5173.
 
 | Command | What it does |
 | --- | --- |

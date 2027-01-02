@@ -1,13 +1,10 @@
-#![allow(clippy::unwrap_used)]
-
-mod support;
-
 use std::fmt::Write;
 
 use proptest::prelude::*;
 use rewrite::{UNMAPPED, protect};
-use support::{Program, is_valid, start, wat};
 use wasmi::Val;
+
+use crate::support::{Program, compile, is_valid, wat};
 
 const PAGE: u32 = 65_536;
 const LEAST: u32 = 3;
@@ -184,7 +181,7 @@ proptest! {
         let linked = module(&steps);
         let protected = protect(&linked).unwrap();
         prop_assert_eq!(is_valid(&protected), Ok(()));
-        let (mut before, mut after) = (start(&linked).unwrap(), start(&protected).unwrap());
+        let [mut before, mut after] = [&linked, &protected].map(|module| compile(module).start().unwrap());
         for (number, step) in steps.iter().enumerate() {
             let name = number.to_string();
             let ran = run(&mut after, &name, &step.given());
@@ -202,7 +199,7 @@ proptest! {
 
 #[test]
 fn the_host_learns_how_much_is_missing() {
-    let mut program = start(&protect(&module(&[])).unwrap()).unwrap();
+    let mut program = compile(&protect(&module(&[])).unwrap()).start().unwrap();
     assert_eq!(run(&mut program, "move", &[]), Ok("[]".into()));
     let unmapped = program.instance.get_global(&program.store, UNMAPPED).unwrap().get(&program.store);
     assert_eq!(unmapped.i32(), Some(PAGE.cast_signed()));

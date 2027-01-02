@@ -61,19 +61,33 @@ must_use_candidate = "allow"
 return_self_not_must_use = "allow"
 
 [profile.dev]
-opt-level = 1
+debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+debug-assertions = false
+overflow-checks = false
 
-[profile.dev.package.walrus]
-opt-level = 0
+[profile.dev.package.common]
+opt-level = 1
 
-[profile.dev.package.wasm-bindgen-cli-support]
-opt-level = 0
+[profile.dev.package.locate]
+opt-level = 1
 
-[profile.dev.package."wasmparser@0.245"]
-opt-level = 0
+[profile.dev.package.loom]
+opt-level = 1
+
+[profile.dev.package.rewrite]
+opt-level = 1
+
+[profile.dev.package.statement]
+opt-level = 1
+
+[profile.dev.package.wasm-smith]
+opt-level = 1
+
+[profile.dev.package.zstd-sys]
+opt-level = 1
 
 [profile.release]
 opt-level = "z"

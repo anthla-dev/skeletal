@@ -37,5 +37,8 @@ common.workspace = true
 futures-executor.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+proptest.workspace = true
+
 [lints]
 workspace = true

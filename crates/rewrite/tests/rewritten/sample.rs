@@ -1,10 +1,7 @@
-#![allow(clippy::unwrap_used)]
-
-mod support;
-
 use rewrite::{FUEL, Malformed, SAMPLER, block_from, deepen, sample};
-use support::{Program, is_valid, start, wat};
 use wasmi::{Func, Ref, Val};
+
+use crate::support::{Program, compile, is_valid, wat};
 
 const PROGRAM: &str = r#"
 (module
@@ -58,8 +55,9 @@ fn run(program: &mut Program, name: &str, given: i32) -> i32 {
 }
 
 fn spent<const COUNT: usize>(name: &str, given: [i32; COUNT]) -> [i32; COUNT] {
+    let sampled = compile(&sample(&wat(PROGRAM)).unwrap());
     given.map(|given| {
-        let mut program = start(&sample(&wat(PROGRAM)).unwrap()).unwrap();
+        let mut program = sampled.start().unwrap();
         run(&mut program, name, given);
         i32::MAX - fuel(&mut program)
     })
@@ -89,7 +87,7 @@ fn decimal_numbers_pay_more_than_whole_ones() {
 fn the_sampler_is_called_once_the_fuel_is_gone_and_the_program_does_not_notice() {
     const EVERY: i32 = 1000;
     let linked = wat(PROGRAM);
-    let mut program = start(&sample(&linked).unwrap()).unwrap();
+    let mut program = compile(&sample(&linked).unwrap()).start().unwrap();
     let left = program.instance.get_global(&program.store, FUEL).unwrap();
     let refill = Func::wrap(&mut program.store, move |mut caller: wasmi::Caller<'_, u32>| {
         *caller.data_mut() += 1;
@@ -101,7 +99,7 @@ fn the_sampler_is_called_once_the_fuel_is_gone_and_the_program_does_not_notice()
     left.set(&mut program.store, Val::I32(EVERY)).unwrap();
 
     let times = 5000;
-    assert_eq!(run(&mut program, "loops", times), run(&mut start(&linked).unwrap(), "loops", times));
+    assert_eq!(run(&mut program, "loops", times), run(&mut compile(&linked).start().unwrap(), "loops", times));
     let samples = i32::try_from(*program.store.data()).unwrap();
     let once = 4 + (1 + 1) + (1 + 10 + 1) + (1 + 1);
     assert_eq!(samples * EVERY + EVERY - fuel(&mut program), once * times + 1);

@@ -1,10 +1,7 @@
-#![allow(clippy::unwrap_used)]
-
-mod support;
-
 use rewrite::{Malformed, OVERFLOW_FLAG, UNMAPPED, protect};
-use support::{Ran, call, is_valid, number, wat};
 use wasmi::Val;
+
+use crate::support::{Ran, compile, is_valid, number, wat};
 
 const DEEP: &str = r#"
 (module
@@ -34,9 +31,10 @@ fn has_a_null_page(module: &[u8]) -> bool {
 
 fn overflows_right_after(module: &[u8], calls: i32) {
     is_valid(module).unwrap();
-    let fits = call(module, "deep", &[Val::I32(calls - 1)]);
+    let module = compile(module);
+    let fits = module.call("deep", &[Val::I32(calls - 1)]);
     assert_eq!((number(&fits), overflowed(&fits)), (calls, false));
-    let over = call(module, "deep", &[Val::I32(calls)]);
+    let over = module.call("deep", &[Val::I32(calls)]);
     assert!(overflowed(&over));
     assert!(over.outcome.unwrap_err().contains("unreachable"));
 }
@@ -46,7 +44,8 @@ fn an_overflow_becomes_a_trap_with_a_flag_and_other_runs_stay_the_same() {
     let protected = protect(&wat(DEEP)).unwrap();
     assert!(has_a_null_page(&protected));
     overflows_right_after(&protected, (4096 - 128) / 64);
-    assert!(call(&wat(DEEP), "deep", &[Val::I32(1100)]).outcome.unwrap_err().contains("out of bounds"));
+    let unprotected = compile(&wat(DEEP)).call("deep", &[Val::I32(1100)]);
+    assert!(unprotected.outcome.unwrap_err().contains("out of bounds"));
 }
 
 #[test]

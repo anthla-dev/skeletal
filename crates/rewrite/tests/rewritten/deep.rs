@@ -1,18 +1,18 @@
-#![allow(clippy::unwrap_used)]
-
-mod support;
-
 use rewrite::{Malformed, STACK_BYTES, deepen};
-use support::{call, is_valid, number, start, wat};
 use wasmi::Val;
+
+use crate::support::{Compiled, compile, is_valid, number, wat};
 
 const SMALL_STACK: u32 = 4000;
 
-fn deeper(text: &str) -> (Vec<u8>, Vec<u8>) {
-    let plain = wat(text);
-    let deep = deepen(&plain, SMALL_STACK).unwrap().unwrap();
+fn deeper(text: &str) -> Vec<u8> {
+    let deep = deepen(&wat(text), SMALL_STACK).unwrap().unwrap();
     is_valid(&deep).unwrap();
-    (plain, deep)
+    deep
+}
+
+fn plain_and_deep(text: &str) -> (Compiled, Compiled) {
+    (compile(&wat(text)), compile(&deeper(text)))
 }
 
 const RECURSION: &str = r#"
@@ -52,28 +52,24 @@ fn recursion() -> String {
 
 #[test]
 fn every_kind_of_recursion_gives_the_same_when_it_goes_on_in_other_stacks() {
-    let (plain, deep) = deeper(&recursion());
+    let (plain, deep) = plain_and_deep(&recursion());
     for name in ["sum", "even", "down", "flat"] {
         let given = [Val::I32(500)];
-        let (few, many) = (call(&plain, name, &given), call(&deep, name, &given));
+        let (few, many) = (plain.call(name, &given), deep.call(name, &given));
         assert_eq!(number(&few), number(&many), "{name}");
         assert_eq!(few.hops, 0);
         assert!(many.hops > 20, "{name} made {} hops", many.hops);
     }
     let given = [Val::I64(-4), Val::F32(1.5.into()), Val::F64(0.25.into()), Val::I32(300)];
-    assert_eq!(
-        format!("{:?}", call(&plain, "many", &given).outcome),
-        format!("{:?}", call(&deep, "many", &given).outcome)
-    );
-    let silent = call(&deep, "silent", &[Val::I32(400)]);
+    assert_eq!(format!("{:?}", plain.call("many", &given).outcome), format!("{:?}", deep.call("many", &given).outcome));
+    let silent = deep.call("silent", &[Val::I32(400)]);
     assert_eq!(silent.outcome.unwrap().len(), 0);
     assert_eq!(silent.globals, [("total".into(), "I32(401)".into())]);
 }
 
 #[test]
 fn the_count_goes_back_down_so_a_second_time_is_no_deeper_than_the_first() {
-    let (_, deep) = deeper(&recursion());
-    let mut program = start(&deep).unwrap();
+    let mut program = compile(&deeper(&recursion())).start().unwrap();
     let sum = program.instance.get_typed_func::<i32, i32>(&program.store, "sum").unwrap();
     let mut hops = Vec::new();
     for _ in 0..3 {
@@ -87,8 +83,8 @@ fn the_count_goes_back_down_so_a_second_time_is_no_deeper_than_the_first() {
 
 #[test]
 fn a_shallow_run_stays_on_its_own_stack() {
-    let deep = deepen(&wat(&recursion()), STACK_BYTES).unwrap().unwrap();
-    let ran = call(&deep, "sum", &[Val::I32(1000)]);
+    let deep = compile(&deepen(&wat(&recursion()), STACK_BYTES).unwrap().unwrap());
+    let ran = deep.call("sum", &[Val::I32(1000)]);
     assert_eq!((number(&ran), ran.hops), (500_500, 0));
 }
 
@@ -109,11 +105,11 @@ fn imports_the_start_function_references_and_names_keep_their_meaning() {
       (func (export "taken") (result i32)
         (table.set $t (i32.const 1) (ref.func $leaf))
         (call_indirect (type $unary) (i32.const 7) (i32.const 1))))"#;
-    let (_, deep) = deeper(text);
-    let through = call(&deep, "through", &[Val::I32(4)]);
+    let deep = compile(&deeper(text));
+    let through = deep.call("through", &[Val::I32(4)]);
     assert_eq!(number(&through), 12);
     assert_eq!(through.globals, [("started".into(), "I32(205)".into())]);
-    assert_eq!(number(&call(&deep, "taken", &[])), 21);
+    assert_eq!(number(&deep.call("taken", &[])), 21);
 }
 
 #[test]
@@ -132,10 +128,10 @@ fn a_recursive_function_can_be_referenced_from_code_and_from_a_global() {
       (func (export "by global") (result i32)
         (table.set $t (i32.const 0) (global.get $kept))
         (call_indirect (type $unary) (i32.const 500) (i32.const 0))))"#;
-    let (plain, deep) = deeper(text);
+    let (plain, deep) = plain_and_deep(text);
     for name in ["by code", "by global"] {
-        let ran = call(&deep, name, &[]);
-        assert_eq!((number(&ran), number(&call(&plain, name, &[]))), (125_250, 125_250));
+        let ran = deep.call(name, &[]);
+        assert_eq!((number(&ran), number(&plain.call(name, &[]))), (125_250, 125_250));
         assert!(ran.hops > 20);
     }
 }
@@ -158,7 +154,7 @@ fn a_function_that_catches_notes_the_count_and_puts_it_back() {
         (local.set $kept)
         (local.get $kept))
       (func (export "run") (result i32) (call $descend (i32.const 10))))"#;
-    let (_, deep) = deeper(text);
+    let deep = deeper(text);
     let shown = format!(
         "{:?}",
         wasmparser::Parser::new(0)

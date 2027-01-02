@@ -1,13 +1,15 @@
-#![allow(clippy::unwrap_used)]
-
-mod support;
+use std::mem::{Discriminant, discriminant};
 
 use arbitrary::Unstructured;
 use proptest::prelude::*;
 use rewrite::{Changes, Position, UNMAPPED, block_from, copy, deepen, protect, sample, trace_back};
-use support::{call, is_valid, show};
 use wasm_smith::{Config, Module};
 use wasmi::{Val, ValType};
+use wasmparser::Operator;
+
+use crate::support::{COMBINATIONS, Compiled, Ran, compile, is_valid, show};
+
+type Kind<'a> = Discriminant<Operator<'a>>;
 
 fn generated(seed: &[u8]) -> Option<Vec<u8>> {
     let config = Config {
@@ -46,9 +48,7 @@ fn generated(seed: &[u8]) -> Option<Vec<u8>> {
     Some(module.to_bytes())
 }
 
-fn functions(module: &[u8]) -> Vec<(String, Vec<Val>)> {
-    let engine = wasmi::Engine::default();
-    let Ok(module) = wasmi::Module::new(&engine, module) else { return Vec::new() };
+fn functions(module: &Compiled) -> Vec<(String, Vec<Val>)> {
     let zero = |of: &ValType| match of {
         ValType::I32 => Some(Val::I32(3)),
         ValType::I64 => Some(Val::I64(-2)),
@@ -63,65 +63,40 @@ fn functions(module: &[u8]) -> Vec<(String, Vec<Val>)> {
     module.exports().filter_map(arguments).collect()
 }
 
-fn seen(module: &[u8], name: &str, given: &[Val], known: &[String]) -> String {
-    let ran = call(module, name, given);
-    let globals: Vec<_> = ran.globals.into_iter().filter(|(name, _)| known.contains(name)).collect();
+fn seen(ran: Ran, known: &Compiled) -> String {
+    let globals: Vec<_> = ran.globals.into_iter().filter(|(name, _)| known.has(name)).collect();
     let outcome = ran.outcome.map(|results| results.iter().map(show).collect::<Vec<_>>());
     let outcome = outcome.map_err(|error| error.split("(Stored").next().map(str::to_string));
     format!("{outcome:?} {globals:?}")
 }
 
-fn names(module: &[u8]) -> Vec<String> {
-    let engine = wasmi::Engine::default();
-    wasmi::Module::new(&engine, module).unwrap().exports().map(|export| export.name().to_string()).collect()
-}
-
 fn compare(before: &[u8], after: &[u8]) -> Result<(), TestCaseError> {
-    let known = names(before);
-    for (name, given) in functions(before) {
-        prop_assert_eq!(seen(before, &name, &given, &known), seen(after, &name, &given, &known), "{}", name);
+    let (before, after) = (compile(before), compile(after));
+    for (name, given) in functions(&before) {
+        let [was, is] = [&before, &after].map(|module| seen(module.call(&name, &given), &before));
+        prop_assert_eq!(was, is, "{}", name);
     }
     Ok(())
 }
 
-fn instructions(module: &[u8]) -> (u32, Vec<(u32, String)>) {
-    let mut start = 0;
+fn instructions(module: &[u8]) -> Vec<(u32, Kind<'_>)> {
     let mut all = Vec::new();
     for part in wasmparser::Parser::new(0).parse_all(module) {
-        match part.unwrap() {
-            wasmparser::Payload::CodeSectionStart { unchecked_range, .. } => {
-                start = u32::try_from(unchecked_range.start).unwrap();
+        if let wasmparser::Payload::CodeSectionEntry(body) = part.unwrap() {
+            for instruction in body.get_operators_reader().unwrap().into_iter_with_offsets() {
+                let (instruction, at) = instruction.unwrap();
+                all.push((u32::try_from(at).unwrap(), discriminant(&instruction)));
             }
-            wasmparser::Payload::CodeSectionEntry(body) => {
-                for instruction in body.get_operators_reader().unwrap().into_iter_with_offsets() {
-                    let (instruction, at) = instruction.unwrap();
-                    let name = format!("{instruction:?}").split([' ', '(']).next().unwrap().to_string();
-                    all.push((u32::try_from(at).unwrap(), name));
-                }
-            }
-            _ => {}
         }
     }
-    (start, all)
+    all
 }
 
-fn every_instruction_is_found_again(linked: &[u8], ran: &[u8], made: Changes) -> Result<(), TestCaseError> {
-    let (start, before) = instructions(linked);
-    let (_, after) = instructions(ran);
-    let positions: Vec<_> = after.iter().map(|&(at, _)| Position::Byte(at)).collect();
-    let origins = trace_back(linked, made, &positions).unwrap();
-    let known: std::collections::BTreeMap<_, _> = before.iter().map(|(at, name)| (at - start, name)).collect();
-    let mut found = std::collections::BTreeSet::new();
-    for ((_, name), origin) in after.iter().zip(origins) {
-        let Some(origin) = origin else { continue };
-        let was = known.get(&origin);
-        prop_assert!(was.is_some(), "{origin} is in the middle of an instruction");
-        if was == Some(&name) {
-            found.insert(origin);
-        }
-    }
-    prop_assert_eq!(found.len(), known.len());
-    Ok(())
+fn start_of_code(module: &[u8]) -> Option<u32> {
+    wasmparser::Parser::new(0).parse_all(module).find_map(|part| match part.unwrap() {
+        wasmparser::Payload::CodeSectionStart { unchecked_range, .. } => u32::try_from(unchecked_range.start).ok(),
+        _ => None,
+    })
 }
 
 fn seeds() -> impl Strategy<Value = Vec<u8>> {
@@ -140,12 +115,10 @@ fn enough_of_the_generated_modules_can_be_rewritten() {
     let modules: Vec<_> =
         (0..600).filter_map(|_| generated(&(0..1500).map(|_| random()).collect::<Vec<_>>())).collect();
     let deeper: Vec<_> = modules.iter().filter_map(|module| deepen(module, 400).ok()?).collect();
-    let hopping = deeper
-        .iter()
-        .filter(|deep| functions(deep).iter().any(|(name, given)| call(deep, name, given).hops > 0))
-        .count();
+    let hops = |deep: &Compiled| functions(deep).iter().any(|(name, given)| deep.call(name, given).hops > 0);
+    let hopping = deeper.iter().filter(|deep| hops(&compile(deep))).count();
     let protected: Vec<_> = modules.iter().filter_map(|module| protect(module).ok()).collect();
-    let paged = protected.iter().filter(|module| names(module).iter().any(|name| name == UNMAPPED)).count();
+    let paged = protected.iter().filter(|module| compile(module).has(UNMAPPED)).count();
     println!(
         "{} modules: {} go deeper, {hopping} of them hop, {} can be protected, {paged} of them with a null page",
         modules.len(),
@@ -173,10 +146,11 @@ proptest! {
         let Some(module) = generated(&seed) else { return Ok(()) };
         let Ok(protected) = protect(&module) else { return Ok(()) };
         prop_assert_eq!(is_valid(&protected), Ok(()));
-        let known = names(&module);
+        let (module, protected) = (compile(&module), compile(&protected));
         for (name, given) in functions(&module) {
-            if call(&protected, &name, &given).outcome.is_ok() {
-                prop_assert_eq!(seen(&module, &name, &given, &known), seen(&protected, &name, &given, &known), "{}", name);
+            let ran = protected.call(&name, &given);
+            if ran.outcome.is_ok() {
+                prop_assert_eq!(seen(module.call(&name, &given), &module), seen(ran, &module), "{}", name);
             }
         }
     }
@@ -185,7 +159,7 @@ proptest! {
     fn a_sampled_module_does_the_same(seed in seeds()) {
         let Some(module) = generated(&seed) else { return Ok(()) };
         let Ok(sampled) = sample(&module) else {
-            prop_assert!(functions(&module).is_empty());
+            prop_assert!(functions(&compile(&module)).is_empty());
             return Ok(());
         };
         prop_assert_eq!(is_valid(&sampled), Ok(()));
@@ -194,10 +168,21 @@ proptest! {
 
     #[test]
     fn every_instruction_of_a_changed_module_knows_where_it_was(seed in seeds()) {
-        let Some(linked) = generated(&seed).filter(|module| !instructions(module).1.is_empty()) else { return Ok(()) };
-        for (is_sampled, is_deep) in [(false, false), (false, true), (true, false), (true, true)] {
-            let made = Changes { is_sampled, is_deep };
-            every_instruction_is_found_again(&linked, &copy(&linked, made), made)?;
+        let Some(linked) = generated(&seed) else { return Ok(()) };
+        let Some(start) = start_of_code(&linked) else { return Ok(()) };
+        let changed = COMBINATIONS.map(|made| (made, copy(&linked, made)));
+        let before = instructions(&linked);
+        for (made, ran) in &changed {
+            let after = instructions(ran);
+            let positions: Vec<_> = after.iter().map(|&(at, _)| Position::Byte(at)).collect();
+            let mut is_found = vec![false; before.len()];
+            for ((_, kind), origin) in after.iter().zip(trace_back(&linked, *made, &positions).unwrap()) {
+                let Some(origin) = origin else { continue };
+                let was = before.binary_search_by_key(&(start + origin), |&(at, _)| at);
+                prop_assert!(was.is_ok(), "{origin} is in the middle of an instruction");
+                is_found[was.unwrap()] |= before[was.unwrap()].1 == *kind;
+            }
+            prop_assert!(!is_found.contains(&false));
         }
     }
 
