@@ -6,16 +6,18 @@ const served = new Map();
 const downloads = [];
 const modes = [];
 const kept = new Map();
+const requests = new Map();
 let room = true;
 
 const files = {
-  add: async ({ url }) => files.put(url, await fetch(url)),
-  keys: async () => [...kept.keys()].map((url) => ({ url })),
+  keys: async (url) => [...kept.keys()].filter((name) => name === (url ?? name)).map((name) => requests.get(name) ?? new Request(name)),
   match: async (url) => kept.get(url)?.clone(),
   delete: async (url) => kept.delete(url),
-  put: async (url, file) => {
+  put: async (request, file) => {
     const bytes = await file.arrayBuffer();
     if (!room) throw new DOMException('full', 'QuotaExceededError');
+    const { url } = new Request(request);
+    requests.set(url, new Request(request));
     kept.set(url, new Response(bytes, { headers: file.headers }));
   },
 };
@@ -41,6 +43,7 @@ const serve = (contents, length) => served.set(`${URL_OF}.bin`, () => Promise.re
 beforeEach(() => {
   served.clear();
   kept.clear();
+  requests.clear();
   downloads.length = 0;
   modes.length = 0;
   vi.useRealTimers();
@@ -237,5 +240,22 @@ describe('a module that a visit without a connection may need', () => {
     expect(downloads).toEqual([from]);
     expect(await contentsOf(URL_OF)).toEqual(MODULE);
     expect(kept.get(URL_OF).headers.get('content-type')).toBe('application/wasm');
+  });
+
+  it('is kept as it arrived, or Chrome would compile it on every visit once its own copy is gone', async () => {
+    const arrived = new Response(MODULE, WASM);
+    served.set(URL_OF, async () => arrived);
+    const put = vi.spyOn(files, 'put');
+    await keepFile(URL_OF);
+    expect(put.mock.calls[0][1]).toBe(arrived);
+  });
+
+  it.each(ways)('is kept %s again if its copy is cut short, and not from that copy', async (_, keep, from, contents) => {
+    served.set(from, async () => kept.get(from)?.clone() ?? new Response(contents, WASM));
+    await keep(URL_OF);
+    kept.set(URL_OF, new Response(MODULE.slice(0, 4), { headers: kept.get(URL_OF).headers }));
+    await keep(URL_OF);
+    expect(await contentsOf(URL_OF)).toEqual(MODULE);
+    expect(downloads).toEqual([from, from]);
   });
 });

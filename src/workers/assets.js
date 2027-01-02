@@ -124,11 +124,24 @@ export async function areKept(urls) {
   return urls.every((url) => kept.has(url));
 }
 
-async function keepIfMissing(url, keepIn) {
-  const tools = await openTools();
-  if (tools && !(await tools.match(url))) await keepIn(tools);
+const sizeOf = async (file) => (await file.blob()).size;
+
+async function isWhole(tools, url) {
+  const [kept, [request]] = await Promise.all([tools.match(url), tools.keys(url)]);
+  return kept !== undefined && Number(kept.headers.get(SIZE) ?? request?.headers.get(SIZE)) === await sizeOf(kept);
 }
 
-export const keepFile = (url) => keepIfMissing(url, (tools) => tools.add(new Request(url, LATER)));
+async function keepUnlessWhole(url, keepIn) {
+  const tools = await openTools();
+  if (!tools || await isWhole(tools, url)) return;
+  await tools.delete(url);
+  await keepIn(tools);
+}
 
-export const keepUnpackedModule = (url) => keepIfMissing(url, async (tools) => keep(tools, url, await download(url, WASM, LATER)));
+export const keepFile = (url) => keepUnlessWhole(url, async (tools) => {
+  const file = await fetchFile(url, LATER);
+  const size = await sizeOf(file.clone());
+  await tools.put(new Request(url, { headers: { [SIZE]: size } }), file);
+});
+
+export const keepUnpackedModule = (url) => keepUnlessWhole(url, async (tools) => keep(tools, url, await download(url, WASM, LATER)));
