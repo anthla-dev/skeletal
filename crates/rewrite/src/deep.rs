@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use crate::code::{Code, END, Emit, I32, I32_CONST, export, global, import, length};
+use crate::code::{Code, Emit, FUNCTION, I32, export, global, import, length};
 use crate::cycles::{self, Cycle};
 use crate::index::{Function, Global, Index, Original, Rewritten, Type};
 use crate::instructions::{Instruction, Instructions, skip_value_type};
-use crate::module::{Body, Functions, Id, Module, Pages, Signature, vector};
+use crate::module::{Body, Elements, Functions, Id, Module, Pages, Signature, vector};
 use crate::origin::Followed;
 use crate::patch::Patch;
 use crate::reader::{Malformed, Read, Reader};
@@ -15,15 +15,8 @@ pub const MOST_STACKS: u32 = 1024;
 pub const STACK_BYTES: u32 = 500_000;
 pub const EARLY_PAGES: u32 = 1;
 
-const FUNCTION_EXPORT: u8 = 0;
 const DECLARES: u8 = 3;
 const FUNCTIONS: u8 = 0;
-
-#[derive(Debug)]
-struct Elements<'a> {
-    offset: &'a [u8],
-    functions: Vec<Index<Function, Original>>,
-}
 
 #[derive(Debug)]
 enum Site {
@@ -48,21 +41,6 @@ fn after_return(stack_bytes: u32) -> i32 {
     i32::try_from(u64::from(stack_bytes) * 6 / 5).unwrap_or(i32::MAX)
 }
 
-fn read_elements<'a>(reader: &mut Reader<'a>) -> Read<Elements<'a>> {
-    if reader.unsigned()? != 0 {
-        return Err(Malformed::Unsupported("element segment"));
-    }
-    let start = reader.position();
-    if reader.byte()? != I32_CONST {
-        return Err(Malformed::Unsupported("table offset"));
-    }
-    reader.skip_number()?;
-    if reader.byte()? != END {
-        return Err(Malformed::Unsupported("table offset"));
-    }
-    Ok(Elements { offset: reader.since(start), functions: reader.list(Index::read)? })
-}
-
 struct Program<'a> {
     imported_functions: u32,
     imported_globals: u32,
@@ -77,7 +55,7 @@ impl<'a> Program<'a> {
             imported_functions: imported.functions,
             imported_globals: imported.globals,
             functions: Functions::read(module)?,
-            elements: module.find(Id::Element).map_or(Ok(Vec::new()), |mut elements| elements.list(read_elements))?,
+            elements: module.find(Id::Element).map_or(Ok(Vec::new()), |mut elements| elements.list(Elements::read))?,
         })
     }
 
@@ -132,6 +110,7 @@ impl<'a> Program<'a> {
                 | Instruction::Add
                 | Instruction::Memory(_)
                 | Instruction::UnusualMemory
+                | Instruction::Segment
                 | Instruction::Other => {}
             }
         }
@@ -387,7 +366,7 @@ pub(crate) fn deepen_and_follow(
         let kind = exports.byte()?;
         new_exports.push(kind);
         let number = exports.unsigned()?;
-        new_exports.unsigned(if kind == FUNCTION_EXPORT { plan.moved(Index::new(number)).number() } else { number });
+        new_exports.unsigned(if kind == FUNCTION { plan.moved(Index::new(number)).number() } else { number });
     }
 
     let mut new_code = Vec::with_capacity(code.position() + code.position() / 8);
@@ -404,7 +383,7 @@ pub(crate) fn deepen_and_follow(
         let name = hop_name(number);
         import(&mut new_imports, HOPS, &name, of.unmoved());
         new_functions.unsigned(of.number());
-        export(&mut new_exports, &name, FUNCTION_EXPORT, plan.moved(original(function)).number());
+        export(&mut new_exports, &name, FUNCTION, plan.moved(original(function)).number());
         let signature = program.functions.signature(function)?;
         new_code.sized(&plan.guard_body(number, original(function), signature, locals));
     }

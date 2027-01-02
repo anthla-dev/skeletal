@@ -59,8 +59,8 @@ describe('the lines that take the time', () => {
   });
 
   it('are sent off when the time is up, and the program goes on as if nothing had happened', async () => {
-    const plain = await run(linked, '0 300');
-    const sampled = await sample('0 300', 25, 50);
+    const plain = await run(linked, '0 700');
+    const sampled = await sample('0 700', 25, 150);
     expect(sampled.said).toEqual(['started', { sampled: [{ file: 'mix.h', line: 3, to: 3, exact: true }] }, 'finished', { report: expect.anything() }]);
     expect([sampled.stdout, sampled.end]).toEqual([plain.stdout, plain.end]);
   });

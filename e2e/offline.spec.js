@@ -24,9 +24,21 @@ int main() {
 }
 `;
 
+const NEEDS_THE_REST_OF_CLANG = `#include <bits/stdc++.h>
+int main() {
+  long long a, b;
+  std::cin >> a >> b;
+  static void* places[] = {&&sum, &&end};
+  goto *places[a > b];
+sum:
+  std::cout << a + b << "\\n";
+end:;
+}
+`;
+
 const NO_TAB_MS = 500;
 
-const TOOLS = ['c++23.pch', 'commands.json', 'fast-io.o', 'libc++.a', 'libc++abi.a', 'llvm.core.wasm', 'usr.bundle'];
+const TOOLS = ['c++23.pch', 'clang-data.wasm', 'clang-rest.wasm', 'clang.wasm', 'commands.json', 'fast-io.o', 'libc++.a', 'libc++abi.a', 'usr.bundle'];
 
 const caches = (page) => page.evaluate(async () => {
   const all = {};
@@ -56,7 +68,7 @@ test('works without a connection after one visit, and keeps nothing of the user'
   await runAll(page);
   expect(await verdicts(page)).toEqual(['Accepted']);
   await takenOver(page);
-  await expect.poll(async () => (await caches(page))['skeletal-tools']?.map((path) => path.replace(/.*\/|-[0-9a-f]{16}/g, ''))).toEqual(TOOLS);
+  await expect.poll(async () => (await caches(page))['skeletal-tools']?.map((path) => path.replace(/.*\/|-[0-9a-f]{16}/g, '')).sort()).toEqual(TOOLS);
   const mentions = await page.evaluate(async () => {
     const found = [];
     for (const name of await window.caches.keys()) {
@@ -69,7 +81,7 @@ test('works without a connection after one visit, and keeps nothing of the user'
 
   await site.stop();
   const later = await context.newPage();
-  await openProblem(later, { source: SUM('again'), tests: [{ input: '1 2', expected: '3' }, { input: '1 2', expected: '4' }] });
+  await openProblem(later, { source: NEEDS_THE_REST_OF_CLANG, tests: [{ input: '1 2', expected: '3' }, { input: '1 2', expected: '4' }] });
   await runAll(later);
   expect(await verdicts(later)).toEqual(['Accepted', 'Wrong answer']);
   await later.getByRole('tab', { name: 'Terminal' }).click();
@@ -152,7 +164,7 @@ test('opens from its own copy while the site is slow or failing', async ({ page,
 });
 
 test('replaces kept files that are damaged', async ({ page, context }) => {
-  const problem = { source: SUM('x'), tests: [{ input: '1 2', expected: '3' }] };
+  const problem = { source: NEEDS_THE_REST_OF_CLANG, tests: [{ input: '1 2', expected: '3' }] };
   await openProblem(page, problem);
   await runAll(page);
   const sizes = () => page.evaluate(async () => {
@@ -190,10 +202,10 @@ test.describe('right after a deploy', () => {
 
   test('a run waits for files that aren’t there yet, from the page’s module to the compiler', async ({ page }) => {
     const [clang = ''] = readdirSync('dist/clang');
-    const files = { assets: ['page', 'compile.worker', 'builder', 'zstd', 'run.worker', 'runner'], [`clang/${clang}`]: ['usr', 'fast-io'] };
+    const files = { assets: ['page', 'compile.worker', 'builder', 'zstd', 'run.worker', 'runner'], [`clang/${clang}`]: ['usr', 'clang', 'fast-io'] };
     for (const [folder, names] of Object.entries(files)) {
       for (const name of names) {
-        const found = readdirSync(join('dist', folder)).filter((file) => file.startsWith(`${name}-`));
+        const found = readdirSync(join('dist', folder)).filter((file) => file.replace(/-[\w-]{8,16}\..*/, '') === name);
         expect(found).toHaveLength(1);
         site.missing.set(`/${folder}/${found[0]}`, 2);
       }

@@ -1,5 +1,11 @@
 use crate::index::{Function, Global, Index, Rewritten, Type};
 
+pub(crate) const FUNCTION: u8 = 0;
+pub(crate) const TABLE: u8 = 1;
+pub(crate) const MEMORY: u8 = 2;
+pub(crate) const GLOBAL: u8 = 3;
+pub(crate) const OF_FUNCTIONS: u8 = 0x70;
+
 pub(crate) const I32: u8 = 0x7F;
 pub(crate) const I64: u8 = 0x7E;
 pub(crate) const F32: u8 = 0x7D;
@@ -33,15 +39,18 @@ pub(crate) const MEMORY_GROW: u8 = 0x40;
 pub(crate) const BULK: u8 = 0xFC;
 pub(crate) const MEMORY_COPY: u32 = 10;
 pub(crate) const MEMORY_FILL: u32 = 11;
+pub(crate) const TABLE_INIT: u32 = 12;
 const FIRST_MEMORY: u32 = 0;
 pub(crate) const I32_CONST: u8 = 0x41;
 pub(crate) const I64_CONST: u8 = 0x42;
 pub(crate) const F64_CONST: u8 = 0x44;
+const I32_IS_ZERO: u8 = 0x45;
 const I32_DIFFERS: u8 = 0x47;
 const I32_LESS: u8 = 0x48;
 const I32_GREATER_UNSIGNED: u8 = 0x4B;
 pub(crate) const I32_ADD: u8 = 0x6A;
 const I32_SUBTRACT: u8 = 0x6B;
+const I32_OR: u8 = 0x72;
 const I32_SHIFT_RIGHT: u8 = 0x76;
 pub(crate) const REF_FUNC: u8 = 0xD2;
 
@@ -180,6 +189,10 @@ impl Code {
         self.op(I32_SUBTRACT)
     }
 
+    pub(crate) fn or(self) -> Self {
+        self.op(I32_OR)
+    }
+
     pub(crate) fn shift_right(self) -> Self {
         self.op(I32_SHIFT_RIGHT)
     }
@@ -204,8 +217,16 @@ impl Code {
         self.with(BULK, MEMORY_FILL).number(FIRST_MEMORY)
     }
 
+    pub(crate) fn fill_table(self, segment: u32, table: u32) -> Self {
+        self.with(BULK, TABLE_INIT).number(segment).number(table)
+    }
+
     pub(crate) fn choose_if_different(self) -> Self {
         self.op(I32_DIFFERS).op(SELECT)
+    }
+
+    pub(crate) fn when_zero(self) -> Self {
+        self.op(I32_IS_ZERO).when_not_zero()
     }
 
     pub(crate) fn when_not_zero(self) -> Self {
@@ -236,7 +257,7 @@ impl Code {
 pub(crate) fn import(out: &mut Vec<u8>, module: &str, name: &str, of: Index<Type, Rewritten>) {
     out.text(module);
     out.text(name);
-    out.push(0);
+    out.push(FUNCTION);
     out.unsigned(of.number());
 }
 

@@ -1,9 +1,10 @@
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::future::pending;
+use std::pin::pin;
 use std::rc::Rc;
 
-use browser::{Heard, Kind, Memory, Module, News, Worker, is_online, runs_exceptions, sleep, unless, within};
+use browser::{Heard, Kind, Memory, Message, News, Worker, is_online, runs_exceptions, sleep, unless, within};
 use common::files::SOURCE;
 use common::limits::WAITS_MS;
 use serde::{Deserialize, Serialize};
@@ -37,9 +38,10 @@ struct Answer {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum Said {
-    IsQuick(bool),
+    Loads,
+    Compiles { is_quick: bool },
     Built(Answer),
 }
 
@@ -65,6 +67,7 @@ impl Compiled {
 }
 
 enum Step {
+    Loads,
     Compiles { is_quick: bool },
     Ended(Compiled),
 }
@@ -85,7 +88,7 @@ struct Kept {
 pub(crate) struct Compiler {
     turns: Turns,
     asked_for: News,
-    module: RefCell<Option<Module>>,
+    loaded: RefCell<Vec<Message>>,
     resting: RefCell<Option<Clang>>,
     kept: RefCell<VecDeque<Kept>>,
 }
@@ -99,8 +102,8 @@ impl Compiler {
         let resting = self.resting.take().filter(|clang| clang.worker.is_silent());
         resting.unwrap_or_else(|| {
             let worker = Worker::start(Kind::Compile);
-            if let Some(module) = self.module.borrow().clone() {
-                worker.post(module.into());
+            for part in self.loaded.borrow().iter().cloned() {
+                worker.post(part);
             }
             Clang { worker, has_answered: Cell::new(false) }
         })
@@ -116,36 +119,34 @@ impl Compiler {
                 }
             };
             clang.has_answered.set(true);
-            if let Some(module) = message.module {
-                self.module.replace(Some(module));
+            if message.module.is_some() {
+                self.loaded.borrow_mut().push(message);
                 continue;
             }
             return match serde_json::from_str(&message.text) {
-                Ok(Said::IsQuick(is_quick)) => Step::Compiles { is_quick },
+                Ok(Said::Loads) => Step::Loads,
+                Ok(Said::Compiles { is_quick }) => Step::Compiles { is_quick },
                 Ok(Said::Built(answer)) => Step::Ended(Compiled::answered(answer, message.memories.into_iter().next())),
                 Err(error) => Step::Ended(Compiled::failed(error.to_string(), 0.0)),
             };
         }
     }
 
-    async fn end(&self, clang: &Clang) -> Compiled {
-        loop {
-            if let Step::Ended(compiled) = self.step(clang).await {
-                return compiled;
-            }
-        }
-    }
-
     async fn carry_out(&self, request: &Request, is_given_up: impl Future<Output = ()>) -> Option<Compiled> {
         let clang = self.clang();
         clang.worker.post(to_json(request).into());
-        let compiled = match self.step(&clang).await {
-            Step::Ended(compiled) => compiled,
-            Step::Compiles { is_quick } => {
-                let ends = within(LONGEST_MS, self.end(&clang));
-                let ended = if is_quick { ends.await } else { unless(is_given_up, ends).await? };
-                ended.unwrap_or_else(|| Compiled::failed(TOO_LONG, LONGEST_MS))
-            }
+        let mut is_given_up = pin!(is_given_up);
+        let mut step = Step::Loads;
+        let compiled = loop {
+            step = match step {
+                Step::Loads => self.step(&clang).await,
+                Step::Compiles { is_quick } => {
+                    let next = within(LONGEST_MS, self.step(&clang));
+                    let next = if is_quick { next.await } else { unless(is_given_up.as_mut(), next).await? };
+                    next.unwrap_or_else(|| Step::Ended(Compiled::failed(TOO_LONG, LONGEST_MS)))
+                }
+                Step::Ended(compiled) => break compiled,
+            };
         };
         if compiled.reason.is_none() {
             self.resting.replace(Some(clang));

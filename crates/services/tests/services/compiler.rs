@@ -1,8 +1,8 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use browser::Kind;
-use browser::stand_in::{Count, advance, change, count, script, settle};
+use browser::stand_in::{Count, Inside, advance, change, count, script, settle};
+use browser::{Kind, Memory, Message, Module, sleep};
 use services::{CodeHelp, RunEvent, Services, Wishes};
 use stage::{Act, Clang, List, Request, clang, programs, quick_compiler, take, takes};
 
@@ -10,6 +10,9 @@ use crate::setup::{Told, cases, judge, problem};
 
 const NOT_LOADED: &str = "couldn’t load the compiler. Check your connection, then try again.";
 const CHECK_PAUSE_MS: f64 = 500.0;
+const LOADS: &str = r#""loads""#;
+const COMPILES: &str = r#"{"compiles":{"isQuick":true}}"#;
+const BUILT: &str = r#"{"built":{"ok":true,"log":"","reason":null,"ms":70000}}"#;
 
 fn builds(services: &Services, source: &str) -> (bool, bool, f64, Option<String>) {
     programs(|_| Act::default());
@@ -66,6 +69,60 @@ fn a_build_that_takes_a_minute_ends_its_worker_and_the_next_one_gets_clang_from_
 }
 
 #[test]
+fn the_minute_starts_again_after_a_part_of_clang_was_loaded_that_few_programs_need() {
+    let second_part_ms = Rc::new(Cell::new(50_000.0));
+    let takes_ms = Rc::clone(&second_part_ms);
+    script(Kind::Compile, move |inside| {
+        let takes_ms = takes_ms.get();
+        async move {
+            inside.hear().await;
+            for (said, ms) in [(COMPILES, 50_000.0), (LOADS, 90_000.0), (COMPILES, takes_ms)] {
+                inside.say(said.to_owned());
+                sleep(ms).await;
+            }
+            inside.say(Message { memories: vec![Memory::from(&b"a"[..])], ..BUILT.to_owned().into() });
+        }
+    });
+    assert_eq!(builds(&Services::default(), "a"), (true, false, 70_000.0, None));
+    assert!(browser::now_ms() >= 190_000.0);
+    second_part_ms.set(61_000.0);
+    let too_long = (false, false, 60_000.0, Some("compiling took longer than 60 s".into()));
+    assert_eq!(builds(&Services::default(), "a"), too_long);
+}
+
+#[test]
+fn the_next_worker_gets_every_part_of_clang_that_earlier_ones_loaded() {
+    const PARTS: [&str; 2] = ["clang.wasm", "clang-data.wasm"];
+    let given: List<Vec<String>> = List::default();
+    let noted = Rc::clone(&given);
+    let load = |inside: &Inside, name: &str| {
+        inside.say(Message { module: Some(Module::named(name)), ..name.to_owned().into() });
+    };
+    script(Kind::Compile, move |inside| {
+        let noted = Rc::clone(&noted);
+        async move {
+            let mut parts = Vec::new();
+            let mut message = inside.hear().await;
+            while let Some(module) = message.module {
+                assert_eq!(module, Module::named(&message.text));
+                parts.push(message.text);
+                message = inside.hear().await;
+            }
+            if let Some(next) = PARTS.get(parts.len()) {
+                load(&inside, next);
+            }
+            noted.borrow_mut().push(parts);
+            inside.fail("crashed");
+        }
+    });
+    let services = Services::default();
+    for _ in 0..3 {
+        builds(&services, "a");
+    }
+    assert_eq!(take(&given), [&PARTS[..0], &PARTS[..1], &PARTS[..2]]);
+}
+
+#[test]
 fn a_compiler_that_did_not_load_is_asked_for_again_while_the_browser_is_online() {
     let tries = Rc::new(Cell::new(0));
     let counted = Rc::clone(&tries);
@@ -95,7 +152,7 @@ fn a_compiler_that_did_not_load_is_asked_for_again_while_the_browser_is_online()
 fn a_compiler_that_crashed_is_replaced() {
     script(Kind::Compile, |inside| async move {
         inside.hear().await;
-        inside.say("{\"isQuick\":true}".to_owned());
+        inside.say(COMPILES.to_owned());
         inside.fail("");
     });
     let services = Services::default();

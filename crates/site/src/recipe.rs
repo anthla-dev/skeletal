@@ -13,16 +13,25 @@ pub(crate) struct Recipe<'a> {
 pub(crate) struct Made {
     pub(crate) name: String,
     pub(crate) file: String,
+    pub(crate) is_packed: bool,
 }
 
 impl Made {
     pub(crate) fn from(name: &str, recipe: &[&str]) -> Self {
         let file = name.rsplit_once('/').map_or(name, |(_, file)| file);
-        Self { name: name.into(), file: named(file, recipe) }
+        Self { name: name.into(), file: named(file, recipe), is_packed: true }
     }
 
     pub(crate) fn folder(name: &str, recipe: &[&str]) -> Self {
         Self { name: name.into(), ..Self::from(&format!("{name}.bundle"), recipe) }
+    }
+
+    pub(crate) fn unpacked(self) -> Self {
+        Self { is_packed: false, ..self }
+    }
+
+    pub(crate) fn on_the_site(&self) -> String {
+        if self.is_packed { format!("{}.bin", self.file) } else { self.file.clone() }
     }
 }
 

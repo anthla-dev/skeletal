@@ -168,7 +168,8 @@ fn names_are_in_camel_case() {
     let is_snake_case = |word: &str| {
         let is_part =
             |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
-        word.contains('_') && word.split('_').all(is_part)
+        let is_number = word.starts_with(|c: char| c.is_ascii_digit());
+        !is_number && word.contains('_') && word.split('_').all(is_part)
     };
     let mut found = BTreeSet::new();
     for (path, script) in on_the_site() {

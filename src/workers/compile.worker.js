@@ -1,15 +1,16 @@
 import BUILDER from '../engine/builder.wasm?url';
-import { areKept, fetchFile, pause, tool, unpack, unpackBytes } from './assets.js';
+import { loadOnce } from '../shared/once-there.js';
+import { areKept, arrivesWithin, fetchModule, keepFile, keepUnpackedModule, tool, unpackBytes, unpackModule } from './assets.js';
 import { openBuilder } from './builder.js';
+import { DATA, MAIN, REST, startClang } from './clang.js';
 
-const CLANG = 'llvm.core.wasm';
-const HEADER_WAIT_MS = 3000;
+const HEADER_BYTES = 16_000_000;
+const WITHOUT_HEADER_MS = 6000;
+const NOT_HERE = 'the compiler isn’t here yet';
 
 const loads = new Map();
-const arrived = new Set();
-const waitedFor = new Set();
-
-const compileStreaming = (file) => WebAssembly.compileStreaming(file);
+const modules = new Map();
+let needsRest = false;
 
 function once(name, load) {
   if (!loads.has(name)) {
@@ -23,20 +24,25 @@ function once(name, load) {
 
 const say = (said, memories = []) => self.postMessage({ text: JSON.stringify(said), memories });
 
-const loadBuilder = async () => openBuilder(await compileStreaming(fetchFile(BUILDER)));
+const loadBuilder = async () => openBuilder(await fetchModule(BUILDER));
 
-async function loadClang() {
-  const clang = await unpack(tool(CLANG), compileStreaming, { 'content-type': 'application/wasm' });
-  self.postMessage({ module: clang });
-  return clang;
-}
+const loadPart = (name) => once(name, async () => {
+  const module = await (name === MAIN ? fetchModule : unpackModule)(tool(name));
+  modules.set(name, module);
+  self.postMessage({ text: name, module });
+});
 
-async function isThereInTime(header, arrives) {
-  if (!arrived.has(header) && !waitedFor.has(header)) {
-    waitedFor.add(header);
-    await Promise.race([arrives, pause(HEADER_WAIT_MS)]);
-  }
-  return arrived.has(header);
+const keepClang = loadOnce(async () => {
+  await Promise.allSettled(loads.values());
+  await keepFile(tool(MAIN)).catch(() => {});
+  await keepUnpackedModule(tool(REST)).catch(() => {});
+});
+
+function takeRest() {
+  needsRest = true;
+  const rest = modules.get(REST);
+  if (!rest) throw new Error(NOT_HERE);
+  return rest;
 }
 
 function shared(program) {
@@ -46,20 +52,22 @@ function shared(program) {
 }
 
 async function build(order, onlyIfKept) {
-  if (!onlyIfKept) once(CLANG, loadClang).catch(() => {});
+  const parts = needsRest ? [MAIN, DATA, REST] : [MAIN, DATA];
+  if (!onlyIfKept) for (const part of parts) loadPart(part).catch(() => {});
   const builder = await once('builder', loadBuilder);
   const { tools, header } = builder.open(order);
-  const missing = [CLANG, ...tools, header].filter((name) => name !== null && !loads.has(name));
-  if (onlyIfKept && !(await areKept(missing.map(tool)))) throw new Error('the compiler isn’t here yet');
-  const give = (name, options) => once(name, async () => {
-    builder.give(name, await unpackBytes(tool(name), options));
-    arrived.add(name);
-  });
-  const headerArrives = header && give(header, { priority: 'low' }).catch(() => {});
-  const [clang] = await Promise.all([once(CLANG, loadClang), ...tools.map((name) => give(name))]);
-  const isQuick = header !== null && await isThereInTime(header, headerArrives);
-  say({ isQuick });
-  return builder.build(clang);
+  const missing = [...parts, ...tools, header].filter((name) => name !== null && !loads.has(name));
+  if (onlyIfKept && !(await areKept(missing.map(tool)))) throw new Error(NOT_HERE);
+  const give = (name, options) => once(name, async () => builder.give(name, await unpackBytes(tool(name), options)));
+  const headerArrives = header && give(header, { priority: 'low' }).then(() => true, () => false);
+  await Promise.all([...parts.map(loadPart), ...tools.map((name) => give(name))]);
+  const isQuick = header !== null && await arrivesWithin(WITHOUT_HEADER_MS, tool(header), HEADER_BYTES, headerArrives);
+  say({ compiles: { isQuick } });
+  const clang = { main: modules.get(MAIN), data: modules.get(DATA), takeRest };
+  const built = builder.build((imports) => startClang(clang, imports));
+  if (!needsRest || modules.has(REST)) return built;
+  say('loads');
+  return build(order, onlyIfKept);
 }
 
 async function obey({ order, onlyIfKept }) {
@@ -67,9 +75,12 @@ async function obey({ order, onlyIfKept }) {
   const failed = (error) => ({ ok: false, log: '', reason: String(error?.message ?? error), made: null });
   const { made, ...built } = await build(order, onlyIfKept).catch(failed);
   say({ built: { ...built, ms: Math.round(performance.now() - start) } }, made ? [shared(made)] : []);
+  if (!onlyIfKept) void keepClang();
 }
 
 self.onmessage = ({ data: { text, module } }) => {
-  if (module) loads.set(CLANG, Promise.resolve(module));
-  else void obey(JSON.parse(text));
+  if (module) {
+    modules.set(text, module);
+    loads.set(text, Promise.resolve());
+  } else void obey(JSON.parse(text));
 };

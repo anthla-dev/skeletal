@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { build, buildProgram, check } from './builder.test-support.js';
+import { build, buildProgram, check, needsRest } from './builder.test-support.js';
 import { run } from './runner.test-support.js';
 
 const VARIABLE_LENGTH_ARRAYS = `#include <bits/stdc++.h>
@@ -14,9 +14,42 @@ int main() {
 }
 `;
 
+const COMMENTS = `// one
+#include <bits/stdc++.h>
+/* two */
+/** three */
+int main() { std::cout << 1; /// four
+}
+`;
+
+const COROUTINE = `#include <bits/stdc++.h>
+struct Count {
+  struct promise_type {
+    int value;
+    Count get_return_object() { return {std::coroutine_handle<promise_type>::from_promise(*this)}; }
+    std::suspend_always initial_suspend() noexcept { return {}; }
+    std::suspend_always final_suspend() noexcept { return {}; }
+    std::suspend_always yield_value(int given) { value = given; return {}; }
+    void return_void() {}
+    void unhandled_exception() {}
+  };
+  std::coroutine_handle<promise_type> at;
+};
+Count to(int n) { for (int i = 1; i <= n; i++) co_yield i; }
+int main() {
+  Count count = to(3);
+  for (count.at.resume(); !count.at.done(); count.at.resume()) std::cout << count.at.promise().value;
+}
+`;
+
 const printed = async (source, program) => (await run(buildProgram(source, program), '')).stdout;
 
 describe('a program', () => {
+  it('needs the rest of Clang only if it has something that few programs have', async () => {
+    expect([VARIABLE_LENGTH_ARRAYS, COMMENTS, COROUTINE].map(needsRest)).toEqual([false, false, true]);
+    expect(await printed(COROUTINE)).toBe('123');
+  });
+
   it('may have variable-length arrays without a warning, as with g++', () => {
     expect(check(VARIABLE_LENGTH_ARRAYS)).toEqual({ ok: true, log: '', reason: null, made: null });
   });

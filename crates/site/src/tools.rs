@@ -1,9 +1,9 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use common::files::TOOLS_CACHE;
 use common::limits::{LIMITS, WAITS_MS};
 use serde_json::json;
-use toolchain::{CLANG, CLANGD_FOLDER};
+use toolchain::CLANGD_FOLDER;
 
 use crate::clang::Clang;
 use crate::files::{self, Result, WORK};
@@ -11,7 +11,7 @@ use crate::folder::Folder;
 use crate::jobs::{self, Job};
 use crate::packages::Package;
 use crate::recipe::{Made, Recipe, files_by_name};
-use crate::{engine, libraries, pb_ds, precompiled, site_headers, system_files, testlib};
+use crate::{engine, libraries, pack, parts, pb_ds, precompiled, profile, site_headers, system_files, testlib};
 
 const CLANGD: &str = "clangd.wasm";
 
@@ -27,10 +27,24 @@ impl Sources {
 
     fn tools(&self) -> Result<Vec<Recipe<'_>>> {
         let mut recipes = precompiled::recipes(&self.clang);
-        recipes.extend([copy(CLANG, self.clang.file()), system_files::recipe(&self.clang)]);
+        recipes.push(system_files::recipe(&self.clang));
         recipes.extend(libraries::recipes(&self.clang));
         recipes.extend([testlib::recipe(), pb_ds::recipe()?]);
         Ok(recipes)
+    }
+
+    fn tools_and_clang(&self) -> Result<Vec<Recipe<'_>>> {
+        Ok([self.tools()?, vec![parts::recipe(&self.clang)?]].into_iter().flatten().collect())
+    }
+
+    pub(crate) fn record_profile(&self) -> Result<()> {
+        let mut folder = Folder::new("clang", self.clang.version());
+        let tools = self.tools()?;
+        let files: Vec<_> =
+            tools.iter().flat_map(|recipe| &recipe.makes).map(|made| (made.name.clone(), folder.file(made))).collect();
+        jobs::run(tools.into_iter().filter_map(|recipe| folder.make(recipe)).collect())?;
+        let tools: Vec<_> = files.iter().map(|(name, file)| Ok((&**name, pack::read(file)?))).collect::<Result<_>>()?;
+        profile::record(&self.clang, &tools)
     }
 
     pub(crate) fn write_pages_and_constants(&self) -> Result<()> {
@@ -40,7 +54,7 @@ impl Sources {
             ("CLANGD_FOLDER", json!(CLANGD_FOLDER)),
             ("CLANGD_VERSION", json!(self.clangd.version)),
             ("LIMITS", json!(LIMITS)),
-            ("TOOLS", json!(files_by_name(&self.tools()?))),
+            ("TOOLS", json!(files_by_name(&self.tools_and_clang()?))),
             ("TOOLS_CACHE", json!(TOOLS_CACHE)),
             ("WAITS_MS", json!(WAITS_MS)),
         ])?;
@@ -63,16 +77,14 @@ impl Sources {
         clangd.put("clangd.js", &glue)?;
 
         let mut jobs: Vec<Job<'_>> = vec![Box::new(engine::build)];
-        jobs.extend(clangd.make(copy(CLANGD, self.clangd.file("dist").join(CLANGD))));
-        jobs.extend(self.tools()?.into_iter().filter_map(|recipe| clang.make(recipe)));
+        let clangd_file = self.clangd.file("dist").join(CLANGD);
+        let copied = Made { name: CLANGD.into(), file: CLANGD.into(), is_packed: true };
+        jobs.extend(clangd.make(Recipe::new(copied, move || files::read(&clangd_file))));
+        jobs.extend(self.tools_and_clang()?.into_iter().filter_map(|recipe| clang.make(recipe)));
         jobs::run(jobs)?;
         clang.tidy()?;
         clangd.tidy()?;
         println!("clang {} and clangd {} ready in public/", self.clang.version(), self.clangd.version);
         Ok(())
     }
-}
-
-fn copy(name: &str, from: PathBuf) -> Recipe<'static> {
-    Recipe::new(Made { name: name.into(), file: name.into() }, move || files::read(&from))
 }
