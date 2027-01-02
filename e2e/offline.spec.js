@@ -1,10 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type Page } from '@playwright/test';
-import { SiteServer } from './site-server';
-import { openEditor, openProblem, runAll, test, verdicts } from './support';
+import { expect } from '@playwright/test';
+import { SiteServer } from './site-server.js';
+import { openEditor, openProblem, runAll, test, verdicts } from './support.js';
 
-let site: SiteServer;
+let site;
 
 test.use({ baseURL: SiteServer.address, serviceWorkers: 'allow' });
 
@@ -15,7 +15,7 @@ test.beforeEach(async () => {
 
 test.afterEach(() => site.stop());
 
-const SUM = (note: string) => `#include <bits/stdc++.h>
+const SUM = (note) => `#include <bits/stdc++.h>
 int main() {
   long long a, b;
   std::cin >> a >> b;
@@ -28,26 +28,26 @@ const NO_TAB_MS = 500;
 
 const TOOLS = ['c++23.pch', 'commands.json', 'fast-io.o', 'libc++.a', 'libc++abi.a', 'llvm.core.wasm', 'usr.bundle'];
 
-const caches = (page: Page) => page.evaluate(async () => {
-  const all: Record<string, string[]> = {};
+const caches = (page) => page.evaluate(async () => {
+  const all = {};
   for (const name of await window.caches.keys()) all[name] = (await (await window.caches.open(name)).keys()).map((request) => new URL(request.url).pathname).sort();
   return all;
 });
 
-const siteCaches = async (page: Page) => Object.keys(await caches(page)).filter((name) => name.startsWith('skeletal-site-'));
+const siteCaches = async (page) => Object.keys(await caches(page)).filter((name) => name.startsWith('skeletal-site-'));
 
-const takenOver = (page: Page) => expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state ?? 'none')).toBe('activated');
+const takenOver = (page) => expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state ?? 'none')).toBe('activated');
 
-async function publish(title: string, version: string) {
+async function publish(title, version) {
   site.changed.set('/index.html', (await site.file('index.html')).replace('<title>Skeletal</title>', `<title>${title}</title>`));
   site.changed.set('/sw.js', (await site.file('sw.js')).replace(/"version":"\w+"/, `"version":"${version}"`));
 }
 
-const update = (page: Page) => page.evaluate(async () => {
+const update = (page) => page.evaluate(async () => {
   const registration = await navigator.serviceWorker.getRegistration();
   await registration?.update().catch(() => undefined);
   const next = registration?.installing;
-  if (next) await new Promise<void>((resolve) => next.addEventListener('statechange', () => resolve(), { once: true }));
+  if (next) await new Promise((resolve) => next.addEventListener('statechange', resolve, { once: true }));
   return next?.state ?? 'none';
 });
 
@@ -58,10 +58,10 @@ test('works without a connection after one visit, and keeps nothing of the user'
   await takenOver(page);
   await expect.poll(async () => (await caches(page))['skeletal-tools']?.map((path) => path.replace(/.*\/|-[0-9a-f]{16}/g, ''))).toEqual(TOOLS);
   const mentions = await page.evaluate(async () => {
-    const found: string[] = [];
+    const found = [];
     for (const name of await window.caches.keys()) {
       const cache = await window.caches.open(name);
-      for (const request of await cache.keys()) if ((await (await cache.match(request))!.text()).includes('my own note')) found.push(request.url);
+      for (const request of await cache.keys()) if ((await (await cache.match(request)).text()).includes('my own note')) found.push(request.url);
     }
     return found;
   });
@@ -92,7 +92,7 @@ test('shows a new version at once, and drops the old files when no tab uses them
   await openEditor(page);
   await takenOver(page);
   const [old] = await siteCaches(page);
-  const current = JSON.parse((await site.file('sw.js')).match(/const SITE = (.*);\n/)![1]!).tools[0];
+  const current = JSON.parse((await site.file('sw.js')).match(/const SITE = (.*);\n/)[1]).tools[0];
   await page.evaluate(async (file) => {
     const tools = await window.caches.open('skeletal-tools');
     for (const path of [file, '/clang/1.0.0/llvm.core.wasm']) await tools.put(path, new Response('x'));
@@ -124,7 +124,7 @@ test('shows a new version at once, and drops the old files when no tab uses them
 test('runs code in a tab that was open while a deploy removed its files', async ({ page }) => {
   await openEditor(page);
   await takenOver(page);
-  const files: string[] = JSON.parse((await site.file('sw.js')).match(/const SITE = (.*);\n/)![1]!).files;
+  const files = JSON.parse((await site.file('sw.js')).match(/const SITE = (.*);\n/)[1]).files;
   for (const file of files) site.changed.set(file, null);
   await runAll(page);
   expect(await verdicts(page)).toEqual(['Ran without a check']);
@@ -143,7 +143,7 @@ test('leaves out a version that is only half there', async ({ page }) => {
 test('opens from its own copy while the site is slow or failing', async ({ page, context }) => {
   await openEditor(page);
   await takenOver(page);
-  for (const pages of ['failing', 'silent'] as const) {
+  for (const pages of ['failing', 'silent']) {
     site.pages = pages;
     const tab = await context.newPage();
     await openEditor(tab);
@@ -157,14 +157,14 @@ test('replaces kept files that are damaged', async ({ page, context }) => {
   await runAll(page);
   const sizes = () => page.evaluate(async () => {
     const tools = await window.caches.open('skeletal-tools');
-    return Promise.all((await tools.keys()).map(async (request) => (await (await tools.match(request))!.blob()).size));
+    return Promise.all((await tools.keys()).map(async (request) => (await (await tools.match(request)).blob()).size));
   });
   await expect.poll(async () => (await sizes()).length).toBe(TOOLS.length);
   const whole = await sizes();
   await page.evaluate(async () => {
     const tools = await window.caches.open('skeletal-tools');
     for (const request of await tools.keys()) {
-      const file = (await tools.match(request))!;
+      const file = await tools.match(request);
       const half = (await file.arrayBuffer()).slice(0, 1000);
       await tools.put(request, new Response(half, { headers: file.headers }));
     }

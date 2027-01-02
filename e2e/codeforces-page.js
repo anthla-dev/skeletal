@@ -1,8 +1,8 @@
-const sample = (input: string, output: string) => `
+const sample = (input, output) => `
   <div class="input"><div class="title">Input<div class="input-output-copier" title="Copy">Copy</div></div><pre>${input}</pre></div>
   <div class="output"><div class="title">Output<div class="input-output-copier" title="Copy">Copy</div></div><pre>${output}</pre></div>`;
 
-const statement = (title: string, body: string, samples: string) => `
+const statement = (title, body, samples) => `
   <div class="problem-statement">
     <div class="header">
       <div class="title">${title}</div>
@@ -18,14 +18,14 @@ const statement = (title: string, body: string, samples: string) => `
     <div class="note"><div class="section-title">Note</div><p>In the first example, the answer is easy to see.</p></div>
   </div>`;
 
-const page = (content: string) => `<!DOCTYPE html><html><head><title>Problem</title><link rel="icon" href="data:,"></head><body>
+const page = (content) => `<!DOCTYPE html><html><head><title>Problem</title><link rel="icon" href="data:,"></head><body>
   <div id="header"><a href="/">Codeforces</a> <a href="/contests">Contests</a></div>
   <div id="sidebar"><p>Before contest: examples and a time limit</p></div>
   <div id="pageContent">${content}</div>
   <div id="footer"><a href="/">Codeforces</a> (c) Copyright 2010-2026 Mike Mirzayanov<br>The only programming contests Web 2.0 platform</div>
 </body></html>`;
 
-const lines = (...text: string[]) => text.map((line, i) => `<div class="test-example-line test-example-line-${i % 2 ? 'odd' : 'even'}">${line || '<br>'}</div>`).join('');
+const lines = (...text) => text.map((line, i) => `<div class="test-example-line test-example-line-${i % 2 ? 'odd' : 'even'}">${line || '<br>'}</div>`).join('');
 
 const WATERMELON = statement('A. Watermelon &amp; Co', 'Pete and Billy buy a watermelon.', sample('\n8<br>1 2<br>', '\nYES\n') + sample(lines('3', '', '  a &lt; b', '7'), '\nNO\n'));
 

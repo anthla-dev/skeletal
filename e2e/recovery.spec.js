@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises';
-import { expect, type Page } from '@playwright/test';
-import { openProblem, runAll, test, verdicts } from './support';
+import { expect } from '@playwright/test';
+import { openProblem, runAll, test, verdicts } from './support.js';
 
 const SOURCE = '#include <bits/stdc++.h>\nint main() { int a, b; std::cin >> a >> b; std::cout << a + b; }\n';
 
-async function breakDrawing(page: Page) {
+async function breakDrawing(page) {
   const mend = await page.evaluateHandle(() => {
     const { setAttribute } = Element.prototype;
     Element.prototype.setAttribute = function (name, value) {
@@ -37,7 +37,7 @@ test('an error while the page draws keeps the work: the code downloads, and tryi
   await page.keyboard.press('ControlOrMeta+S');
   expect(await readFile(await (await pressed).path(), 'utf8')).toBe(SOURCE);
 
-  const asked: string[] = [];
+  const asked = [];
   page.on('dialog', (dialog) => {
     asked.push(dialog.type());
     void dialog.dismiss();

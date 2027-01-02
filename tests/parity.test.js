@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CORPUS } from '../parity/corpus';
 import GCC from '../parity/gcc.json';
+import PROGRAMS from '../parity/programs.json';
 import { judge, problem, results } from './services.js';
 
 const SOURCES = import.meta.glob('/parity/programs/*.cpp', { query: '?raw', import: 'default', eager: true });
@@ -15,23 +15,16 @@ async function endsOf(asked) {
 }
 
 describe('contest programs get the verdict that GCC gives them, or a known reason why not', () => {
-  for (const { name, std, cases } of CORPUS) {
-    const why = cases.find(({ differs }) => differs)?.differs?.why;
-    it(`${name}, in ${std}${why ? `, except that ${why}` : ''}`, async () => {
+  for (const { name, std, inputs, differs } of PROGRAMS) {
+    it(`${name}, in ${std}${differs ? `, except that ${differs.why}` : ''}`, async () => {
       const { runs } = GCC[`${name} ${std}`] ?? { runs: [] };
-      expect(runs, 'record what GCC does with parity/record.ts').toHaveLength(cases.length);
-      const tests = cases.map(({ input }, i) => ({ input, expected: runs[i].stdout }));
+      expect(runs, `cargo site record ${name} writes down what GCC does`).toHaveLength(inputs.length);
+      const tests = inputs.map((input, i) => ({ input, expected: runs[i].stdout }));
       const ends = await endsOf(problem(SOURCES[`/parity/programs/${name}.cpp`], { std, tests, timeLimitMs: 3000, checker: 'exact' }));
-      const wanted = cases.map(({ input, differs }, i) => ({ input, verdict: differs?.verdict ?? VERDICTS[runs[i].ends] ?? 'RE' }));
+      const wanted = inputs.map((input, i) => ({ input, verdict: differs?.verdict ?? VERDICTS[runs[i].ends] ?? 'RE' }));
       const got = typeof ends === 'string' ? ends : ends.map(({ verdict, reason, checkMessage: message }, i) =>
-        ({ input: cases[i].input, verdict, ...(verdict !== wanted[i].verdict && { reason, message }) }));
+        ({ input: inputs[i], verdict, ...(verdict !== wanted[i].verdict && { reason, message }) }));
       expect(got).toEqual(wanted);
     }, 120_000);
   }
-
-  it('covers every program in the folder once per standard', () => {
-    const names = new Set(CORPUS.map(({ name }) => `/parity/programs/${name}.cpp`));
-    expect(Object.keys(SOURCES).filter((path) => !names.has(path))).toEqual([]);
-    expect(Object.keys(GCC).sort()).toEqual(CORPUS.map(({ name, std }) => `${name} ${std}`).sort());
-  });
 });

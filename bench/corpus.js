@@ -1,12 +1,6 @@
-export interface BenchProgram {
-  name: string;
-  input: () => string;
-  sameAs?: string;
-}
-
-function randomInts(count: number, seed: number) {
+function randomInts(count, seed) {
   let s = seed >>> 0;
-  const values: number[] = [];
+  const values = [];
   for (let i = 0; i < count; i++) {
     s ^= s << 13;
     s >>>= 0;
@@ -18,7 +12,7 @@ function randomInts(count: number, seed: number) {
   return values;
 }
 
-export const CORPUS: BenchProgram[] = [
+export const CORPUS = [
   { name: 'floyd-main', input: () => '800\n' },
   { name: 'floyd-helper', input: () => '800\n', sameAs: 'floyd-main' },
   { name: 'lcs-main', input: () => '5000\n' },

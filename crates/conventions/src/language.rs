@@ -76,7 +76,7 @@ fn pattern(before: &str, rest: &str) -> Option<usize> {
 impl Language {
     pub fn of(path: &str) -> Option<Self> {
         Some(match path.rsplit(['/', '.']).next()? {
-            "js" | "mjs" | "ts" => Self::Script,
+            "js" | "mjs" => Self::Script,
             "cpp" | "h" | "functional" | "type_traits" => Self::Cpp,
             "rs" => Self::Rust,
             "json" => Self::Json,

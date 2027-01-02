@@ -1,5 +1,5 @@
-import { expect, type Page } from '@playwright/test';
-import { openProblem, runAll, test, verdicts } from './support';
+import { expect } from '@playwright/test';
+import { openProblem, runAll, test, verdicts } from './support.js';
 
 const SUM = `#include <bits/stdc++.h>
 int main() { int n; std::cin >> n; int s = 0; for (int i = 0; i < n; i++) { int x; std::cin >> x; s += x; } std::cout << s << '\\n'; }
@@ -23,7 +23,7 @@ const WRONG_SUMS = `#include <iostream>
 int main() { std::cout << "11\\n5\\n12\\n"; }
 `;
 
-const outline = (page: Page) => page.locator('section.case').evaluate((card) => [card, ...card.querySelectorAll('*')].map((part) => ({
+const outline = (page) => page.locator('section.case').evaluate((card) => [card, ...card.querySelectorAll('*')].map((part) => ({
   tag: part.tagName,
   attributes: [...part.attributes].map(({ name, value }) => `${name}=${value}`).sort(),
   text: part instanceof HTMLTextAreaElement
@@ -31,13 +31,13 @@ const outline = (page: Page) => page.locator('section.case').evaluate((card) => 
     : [...part.childNodes].flatMap((node) => node instanceof Text ? node.data : []).join('').trim().replace(/^[\d.]+ (ms|KB|MB)$/, 'measured'),
 })));
 
-const tabs = (page: Page) => page.getByRole('navigation', { name: 'Sections' });
-const currentTab = (page: Page) => tabs(page).locator('[aria-current]');
-const example = (page: Page, name: string) => page.getByRole('figure', { name });
+const tabs = (page) => page.getByRole('navigation', { name: 'Sections' });
+const currentTab = (page) => tabs(page).locator('[aria-current]');
+const example = (page, name) => page.getByRole('figure', { name });
 
-async function exampleCode(page: Page, name: string) {
+async function exampleCode(page, name) {
   await page.goto('/docs');
-  return (await example(page, name).locator('pre').textContent()) ?? '';
+  return example(page, name).locator('pre').textContent();
 }
 
 test('Docs opens a tab of its own, which closes on the way back to the editor', async ({ page, context }) => {
@@ -53,7 +53,7 @@ test('Docs opens a tab of its own, which closes on the way back to the editor', 
 });
 
 test('once the editor is closed, its docs tab can become the editor', async ({ page, context }) => {
-  const openDocs = async (editor: Page) => {
+  const openDocs = async (editor) => {
     const [docs] = await Promise.all([context.waitForEvent('page'), editor.getByRole('link', { name: 'Docs' }).click()]);
     await expect(docs.getByRole('heading', { level: 1 })).toHaveText('Skeletal documentation');
     return docs;
@@ -98,7 +98,7 @@ for (const { computer, platform, modifier, tabKeys } of [
       Object.defineProperties(navigator, { platform: { value }, userAgentData: { value: undefined } });
     }, platform);
     await page.goto('/docs');
-    const keysTo = (action: string) => page.getByRole('row', { name: action }).locator('kbd:visible').allTextContents();
+    const keysTo = (action) => page.getByRole('row', { name: action }).locator('kbd:visible').allTextContents();
     expect(await keysTo('Download the whole problem')).toEqual([modifier, 'Shift', 'S']);
     expect(await keysTo('Make Tab leave the editor')).toEqual(tabKeys);
   });

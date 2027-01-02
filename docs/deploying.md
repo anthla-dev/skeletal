@@ -50,7 +50,7 @@ Both need two secrets, under **Settings → Secrets and variables → Actions**:
 
 ## Checking a deploy
 
-`e2e/site.live.ts` checks a deployed copy of the site. It waits until the new build is served, compares the security headers with `public/_headers`, checks that the browser may keep the compiler, runs a program, and opens the site again without a connection. Every preview and every deploy goes through it. To check any copy yourself, build the same code and give the address:
+`e2e/site.live.js` checks a deployed copy of the site. It waits until the new build is served, compares the security headers with `public/_headers`, checks that the browser may keep the compiler, runs a program, and opens the site again without a connection. Every preview and every deploy goes through it. To check any copy yourself, build the same code and give the address:
 
 ```bash
 npm run build
